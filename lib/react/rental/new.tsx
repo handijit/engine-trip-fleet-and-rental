@@ -31,7 +31,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { AddCustomer } from "../dialogs/customer";
 import type { CustomerCard } from "../dialogs/customer";
@@ -54,8 +54,8 @@ import type { RentalStart, Route } from "../routes";
 import { RangeFields } from "./ask";
 import { draftFromRental, draftFromReservation, draftFromStart } from "./draft";
 import type { Booking, Draft } from "./draft";
-import { DriverFields, driverOf } from "./drivers";
-import type { Driver } from "./drivers";
+import { DriverFields, driverOf, missingOfDriver } from "./drivers";
+import type { Driver, Eligibility } from "./drivers";
 import type { Rental } from "./types";
 
 type ClassPlace = {
@@ -127,6 +127,8 @@ const WizardForm = ({
   const navigation = useNavigation<Route>();
   const [draft, setDraft] = useState(initial);
   const [index, setIndex] = useState(0);
+  // What the limits said of each driver, by its key.
+  const checked = useRef(new Map<string, Eligibility | null>());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const opening = useSave();
   const set = (patch: Partial<Draft>): void => {
@@ -578,10 +580,13 @@ const WizardForm = ({
             ? { drivers: "En az bir sürücü ekleyin." }
             : {}),
           ...Object.fromEntries(
-            drivers.flatMap(({ customer }, at) =>
-              customer === null
-                ? [[`drivers.${String(at)}.customer`, "Sürücüyü seçin."]]
-                : []
+            drivers.flatMap((driver, at) =>
+              Object.entries(
+                missingOfDriver(driver, checked.current.get(driver.key))
+              ).map(([name, message]) => [
+                `drivers.${String(at)}.${name}`,
+                message,
+              ])
             )
           ),
         }),
@@ -687,6 +692,7 @@ const WizardForm = ({
                 })
               )}
               onChange={(next) => setDriver(at, next)}
+              onChecked={(answer) => checked.current.set(driver.key, answer)}
               {...(drivers.length > 1
                 ? { onRemove: () => setDriver(at, null) }
                 : {})}

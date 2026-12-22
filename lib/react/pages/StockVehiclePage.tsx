@@ -20,7 +20,6 @@ import {
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
-  Alert,
   Button,
   DataTable,
   formatPhone,
@@ -51,7 +50,7 @@ import { NewDealDialog } from "../gallery/deal-dialogs";
 import { WaitingFor } from "../gallery/wanted";
 import { DamageTab } from "../parts/damage";
 import { ExpenseDialog, ExpensesTab } from "../parts/expenses";
-import { FilesTab } from "../parts/files";
+import { FilesTab, MissingPapers } from "../parts/files";
 import type { Route } from "../routes";
 import { stockBadge } from "./StockPage";
 import type { StockRow } from "./StockPage";
@@ -245,7 +244,7 @@ const StockVehiclePage = ({
             frame: "cards",
             content:
               row === null || summary === null ? null : (
-                <SummaryTab row={row} summary={summary} />
+                <SummaryTab row={row} summary={summary} onChanged={changed} />
               ),
           },
           {
@@ -388,9 +387,11 @@ const StockVehiclePage = ({
 const SummaryTab = ({
   row,
   summary,
+  onChanged,
 }: {
   readonly row: StockVehicle;
   readonly summary: Summary;
+  readonly onChanged: () => void;
 }): ReactElement => {
   const open = useOpen();
   const isConsigned = row.ownership === "consignment";
@@ -408,9 +409,12 @@ const SummaryTab = ({
   return (
     <>
       {summary.missingFile.length > 0 && (
-        <Alert tone="warning" title="Belgesi eksik">
-          {`${summary.missingFile.join(", ")}: Belgeler sekmesine ekleyin.`}
-        </Alert>
+        <MissingPapers
+          title="Belgesi eksik"
+          id={row.id}
+          missing={summary.missingFile}
+          onAdded={onChanged}
+        />
       )}
       <ContentCard title="Maliyet ve kâr" testId="stock-figures">
         <TotalsList

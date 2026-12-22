@@ -282,7 +282,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
       }),
       // A handover written later may be whose a toll was.
       "charges.match": operation({
-        input: z.object({ charges: z.array(id).max(5_000).optional() }),
+        input: z.object({ charges: z.array(id).max(20_000).optional() }),
         undo: "Kayıtlar eşleştirildi",
         run: ({ charges: asked }) => {
           const rows = store
@@ -306,7 +306,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
       }),
       "charges.charge": operation({
         input: z.object({
-          charges: z.array(id).min(1).max(5_000),
+          charges: z.array(id).min(1).max(20_000),
           /** What the company adds for its work, to those the regulation does not hold for. */
           fee: z.number().int().min(0).max(10_000_000).default(0),
         }),
@@ -400,7 +400,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
         },
       }),
       "charges.waive": operation({
-        input: z.object({ charges: z.array(id).min(1).max(5_000), reason }),
+        input: z.object({ charges: z.array(id).min(1).max(20_000), reason }),
         write: true,
         run: ({ charges: asked, reason: why }) => {
           for (const charge of asked) charges.waive(charge, why);

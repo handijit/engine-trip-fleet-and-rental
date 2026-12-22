@@ -5,3 +5,4 @@ host/out/
 host/dist/
 host/test-results/
 host/qa-report/
+.vitest/

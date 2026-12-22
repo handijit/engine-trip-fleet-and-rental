@@ -26,13 +26,13 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
   {
     id: "return",
     title: "Aracı iade almak ve farkları kapatmak",
-    summary: "Kiralama > İade al, sonra Farkları kapat ve Kapat.",
+    summary: "Kiralama > İade al, sonra Farkları kapat ve Kiralamayı kapat.",
     body: (
       <p>
         İade al&apos;da dönüş km&apos;sini, yakıtı ve yeni hasarı yazın. Program
         km aşımını, eksik yakıtı ve gecikmeyi kendisi bulur; Farkları
         kapat&apos;ta tutarları onaylarsınız. Borç kalmayınca ve teminat geri
-        verilince Kapat&apos;a basın.
+        verilince Kiralamayı kapat&apos;a basın.
       </p>
     ),
     keywords: ["iade", "dönüş", "km aşımı", "gecikme", "yakıt", "depozito"],

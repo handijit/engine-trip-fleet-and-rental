@@ -139,15 +139,18 @@ const ChargeDialog = ({
   const save = useSave(["fee"]);
   const everyId = async (): Promise<string[]> => {
     const ids: string[] = [];
-    for (;;) {
-      const page = await call<Page<Charge>>("charges.chargeback:list", {
-        filters: MATCHED,
-        offset: ids.length,
-        limit: PAGE,
-      });
+    let cursor: string | null = null;
+    do {
+      const page: Page<Charge> & { readonly nextCursor: string | null } =
+        await call("charges.chargeback:list", {
+          filters: MATCHED,
+          limit: PAGE,
+          ...(cursor === null ? {} : { cursor }),
+        });
       ids.push(...page.rows.map(({ id }) => id));
-      if (page.rows.length < PAGE) return ids;
-    }
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    return ids;
   };
   return (
     <WriteFormDialog

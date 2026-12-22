@@ -13,7 +13,7 @@ import type { ReactElement } from "react";
 import type { CustomerCard } from "../dialogs/customer";
 import { CustomerField, dayText, TextField } from "../kit";
 import type { Named } from "../kit";
-import { isBlank, RecordFields } from "../parts/fields";
+import { isBlank, missingOf, RecordFields } from "../parts/fields";
 import type { Errors, Values } from "../parts/fields";
 
 /** What the contract writes of a driver; the renter's card keeps the same. */
@@ -69,6 +69,9 @@ type Eligibility = {
   readonly suitable: readonly string[];
 };
 
+const sentence = (text: string): string =>
+  text.charAt(0).toLocaleUpperCase("tr-TR") + text.slice(1);
+
 /** One driver: their identity and licence, and whether the class may be given to them. */
 const DriverFields = ({
   driver,
@@ -77,6 +80,7 @@ const DriverFields = ({
   pickupOn,
   errors,
   onChange,
+  onChecked,
   onRemove,
 }: {
   readonly driver: Driver;
@@ -85,6 +89,8 @@ const DriverFields = ({
   readonly pickupOn: string;
   readonly errors: Errors;
   readonly onChange: (driver: Driver) => void;
+  /** What the class's limits say of them, each time it is asked. */
+  readonly onChecked: (answer: Eligibility | null) => void;
   readonly onRemove?: () => void;
 }): ReactElement => {
   const { call } = useEngine();
@@ -93,30 +99,31 @@ const DriverFields = ({
     !isBlank(facts["birth_date"]) &&
     !isBlank(facts["licence_class"]) &&
     !isBlank(facts["licence_issued_on"]);
-  const check = useLoad(
-    () =>
-      isWhole
-        ? call<Eligibility>("rental.eligibility.check", {
-            vehicleClass,
-            birthOn: facts["birth_date"],
-            licenceClass: facts["licence_class"],
-            licenceIssuedOn: facts["licence_issued_on"],
-            licenceValidUntil: facts["licence_valid_until"] ?? null,
-            pickupOn,
-          })
-        : Promise.resolve(null),
-    [
-      vehicleClass,
-      pickupOn,
-      isWhole,
-      facts["birth_date"],
-      facts["licence_class"],
-      facts["licence_issued_on"],
-      facts["licence_valid_until"],
-    ]
-  );
+  const check = useLoad(async () => {
+    const said = isWhole
+      ? await call<Eligibility>("rental.eligibility.check", {
+          vehicleClass,
+          birthOn: facts["birth_date"],
+          licenceClass: facts["licence_class"],
+          licenceIssuedOn: facts["licence_issued_on"],
+          licenceValidUntil: facts["licence_valid_until"] ?? null,
+          pickupOn,
+        })
+      : null;
+    onChecked(said);
+    return said;
+  }, [
+    vehicleClass,
+    pickupOn,
+    isWhole,
+    facts["birth_date"],
+    facts["licence_class"],
+    facts["licence_issued_on"],
+    facts["licence_valid_until"],
+  ]);
   const answer = check.data;
-  const hasError = Object.values(errors).some((error) => error !== undefined);
+  // Something of the card is wrong: its fields are opened.
+  const hasError = FACTS.some((name) => errors[name] !== undefined);
   return (
     <fieldset className="trip-driver">
       <legend>{title}</legend>
@@ -174,7 +181,7 @@ const DriverFields = ({
         ))}
       {answer !== null && !answer.isEligible && (
         <Alert tone={answer.isBlocked ? "danger" : "warning"}>
-          {`${answer.text}.${
+          {`${sentence(answer.text)}.${
             answer.isBlocked
               ? " Bu sürücüye araç verilmez."
               : answer.suitable.length > 0
@@ -209,5 +216,20 @@ const DriverFields = ({
   );
 };
 
-export type { Driver };
-export { DriverFields, driverOf, FACTS };
+/** What a driver still wants before the next step, by the field it is said on. */
+const missingOfDriver = (
+  { customer, facts, overrideReason }: Driver,
+  answer: Eligibility | null | undefined
+): Readonly<Record<string, string>> => {
+  if (customer === null) return { customer: "Sürücüyü seçin." };
+  const blank = missingOf(NEEDED, facts) as Readonly<Record<string, string>>;
+  if (Object.keys(blank).length > 0) return blank;
+  if (answer?.isBlocked === true)
+    return { customer: "Bu sürücüye araç verilmez; başka sürücü seçin." };
+  return answer?.isEligible === false && overrideReason.trim() === ""
+    ? { overrideReason: "Nedenini yazın." }
+    : {};
+};
+
+export type { Driver, Eligibility };
+export { DriverFields, driverOf, FACTS, missingOfDriver };

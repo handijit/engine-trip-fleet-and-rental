@@ -31,7 +31,7 @@ import { CollectFor } from "../dialogs/collect";
 import { PaymentDialog } from "../dialogs/payment";
 import { ReasonDialog } from "../dialogs/reason";
 import { act, dayText, Fact, kmText, labelIn, useOpen } from "../kit";
-import { FilesTab } from "../parts/files";
+import { FilesTab, MissingPapers } from "../parts/files";
 import type { Route } from "../routes";
 import type { DealDetail } from "./deal";
 import { dealSource, isByCredit } from "./deal";
@@ -216,7 +216,7 @@ const DealPage = ({
                   id: "summary",
                   label: "Özet",
                   frame: "cards",
-                  content: <SummaryTab detail={data} />,
+                  content: <SummaryTab detail={data} onChanged={changed} />,
                 },
                 {
                   id: "account",
@@ -336,16 +336,21 @@ const DealPage = ({
 /** Özet: the vehicle and its buyer, how it is paid, and what the sale still waits for. */
 const SummaryTab = ({
   detail: { deal, exemption, missing, vehicle },
+  onChanged,
 }: {
   readonly detail: DealDetail;
+  readonly onChanged: () => void;
 }): ReactElement => {
   const open = useOpen();
   return (
     <>
       {missing.length > 0 && deal.stage !== "cancelled" && (
-        <Alert tone="warning" title="Teslimden önce tamamlayın">
-          {`${missing.join(", ")}: aracın Belgeler sekmesine ekleyin.`}
-        </Alert>
+        <MissingPapers
+          title="Teslimden önce tamamlayın"
+          id={vehicle.id}
+          missing={missing}
+          onAdded={onChanged}
+        />
       )}
       {exemption !== "" && <Alert tone="info">{exemption}</Alert>}
       <ContentCard title="Satış">

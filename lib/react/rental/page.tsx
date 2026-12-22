@@ -186,7 +186,7 @@ const RentalPage = ({
     return money.open > 0
       ? { label: "Tahsil et", onClick: () => setDialog("collect") }
       : {
-          label: "Kapat",
+          label: "Kiralamayı kapat",
           onClick: () =>
             void act(async () => {
               await call("rental.contract.close", { contract: id });
