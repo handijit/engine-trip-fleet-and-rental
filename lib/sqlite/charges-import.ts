@@ -328,11 +328,19 @@ const createRoadImport = ({ cards, data }: TripWorld): RoadImport => {
         rows: missing.length > 0 ? [] : read(request, mapping),
       };
     },
-    remember: (request: RoadRequest, mapping: ColumnMapping): void => {
-      remember(
-        request.file,
-        toImportProfile({ mapping, headers: request.headers })
+    remember: (
+      { file, headers }: RoadRequest,
+      mapping: ColumnMapping
+    ): void => {
+      // A field left out is remembered so only where this file had a column for it; what this file
+      // did not have, the next one may.
+      const offered = suggestMapping(headers, ROAD_FIELDS[file]);
+      const chosen = Object.fromEntries(
+        Object.entries(mapping).filter(
+          ([key, column]) => column !== null || offered[key] !== null
+        )
       );
+      remember(file, toImportProfile({ mapping: chosen, headers }));
     },
   };
 };

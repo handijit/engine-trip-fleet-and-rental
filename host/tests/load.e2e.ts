@@ -6,7 +6,17 @@ import { join } from "node:path";
 import { expect } from "@playwright/test";
 
 import { answerDialogs, ask, button, dialog, menu } from "./drive";
-import { at, closed, day, fact, next, save, start, test } from "./scenes";
+import {
+  at,
+  closed,
+  day,
+  DRIVER,
+  fact,
+  next,
+  openCompany,
+  start,
+  test,
+} from "./scenes";
 
 const VEHICLES = 40;
 const ROWS = 10_000;
@@ -14,30 +24,17 @@ const ROWS = 10_000;
 test("ten thousand tolls are loaded, matched and charged", async () => {
   test.setTimeout(600_000);
   const { app, page } = await start("Kaya Rent");
-  const renter = await save(page, "party.account", {
-    name: "Veli Kaya",
-    phone: "0532 610 44 18",
-    id_kind: "tckn",
-    id_no: "10000000146",
-    address: "Lale Sokak 5 Kadıköy",
-    birth_date: "1990-05-01",
-    licence_no: "123456",
-    licence_class: "B",
-    licence_issued_on: "2012-01-01",
-  });
+  const { car, person } = await openCompany(
+    page,
+    [1_200, 1_000, 900, 800, 700]
+  );
+  const renter = await person("Veli Kaya", DRIVER);
   const plates = Array.from(
     { length: VEHICLES },
     (_, index) => `34 HGS ${String(100 + index)}`
   );
   for (const plate of plates) {
-    const vehicle = await save(page, "vehicles.vehicle", {
-      plate,
-      make: "Renault",
-      model: "Clio",
-      body: "hatchback",
-      model_year: 2024,
-      km: null,
-    });
+    const vehicle = await car(plate, { km: null });
     const contract = await ask<{ id: string }>(page, "rental.contract.save", {
       isConsumer: true,
       coverKind: "kasko",

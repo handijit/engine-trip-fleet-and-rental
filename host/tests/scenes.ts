@@ -74,3 +74,74 @@ export const start = async (company: string) => {
   await passFirstStart(host.page, { company, isSample: false });
   return host;
 };
+
+export const DRIVER = {
+  id_kind: "tckn",
+  id_no: "10000000146",
+  address: "Lale Sokak 5 Kadıköy",
+  birth_date: "1990-05-01",
+  licence_no: "123456",
+  licence_class: "B",
+  licence_issued_on: "2012-01-01",
+};
+
+/** A rental company ready to work: its papers' facts, a class with its prices, a vehicle. */
+export const openCompany = async (
+  page: Page,
+  prices: readonly number[],
+  deposit: number | null = null
+) => {
+  const { version } = await ask<Row>(page, "core.company.get");
+  await ask(page, "core.company.save", {
+    version,
+    name: "Kaya Rent",
+    legal_name: "Kaya Araç Kiralama Ltd. Şti.",
+    tax_number: "1234567890",
+    tax_office: "Kadıköy",
+    address: "Moda Cad. 1 Kadıköy",
+    phone: "0216 123 45 67",
+  });
+  await ask(page, "core.settings.save", {
+    key: "company.mersisNo",
+    value: "0123456789000015",
+  });
+  const economy = await save(page, "rates.vehicle-class", {
+    code: "EKO",
+    name: "Ekonomi",
+    min_driver_age: 21,
+    min_licence_years: 1,
+    daily_km_limit: 300,
+    extra_km_price: 20_000,
+    deposit_amount: deposit === null ? null : kurus(deposit),
+  });
+  const draft = await ask<Row>(page, "rates.tariff.save", {
+    effectiveFrom: day(-24 * 400),
+    version: null,
+    lines: [
+      {
+        classId: economy.id,
+        season: null,
+        prices: prices.map(kurus),
+        weekend: null,
+      },
+    ],
+  });
+  await ask(page, "rates.tariff.publish", {
+    revision: draft.id,
+    version: draft.version,
+  });
+  const car = (plate: string, more: object = {}) =>
+    save(page, "vehicles.vehicle", {
+      plate,
+      make: "Renault",
+      model: "Clio",
+      body: "hatchback",
+      model_year: 2024,
+      vehicle_class: economy.id,
+      km: 40_000,
+      ...more,
+    });
+  const person = (name: string, more: object = {}) =>
+    save(page, "party.account", { name, phone: "0532 610 44 18", ...more });
+  return { economy, car, person };
+};

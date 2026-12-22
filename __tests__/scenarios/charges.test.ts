@@ -248,6 +248,33 @@ describe("a month's tolls and fines (S04)", () => {
     undo.undo();
     expect(rental.list(CHARGE).total).toBe(0);
   });
+
+  it("finds a column the last file did not have; one left out stays out", () => {
+    const { rental, plate } = given();
+    const day = { file: "toll", headers: [...HGS, "Saat"] };
+    const shown = (request: Values) =>
+      rental.call<Preview>("charges.import.preview", request);
+    rental.call("charges.import", {
+      file: "toll",
+      headers: HGS,
+      rows: [[plate, "2026-12-23T10:10:00", "Kurtköy", "Gebze", 12.5]],
+      mapping: { plate: 0, at: 1, time: null, from: null, place: 3, amount: 4 },
+    });
+    const next = {
+      ...day,
+      rows: [
+        [plate, "2026-12-23", "Kurtköy", "Gebze", 12.5, "23:59:59"],
+        [plate, "2026-12-23", "Kurtköy", "Gebze", 12.5, "00:00:00"],
+      ],
+    };
+    const { mapping, counts, rows } = shown(next);
+    expect(mapping).toMatchObject({ time: 5, from: null });
+    expect(counts).toMatchObject({ matched: 2, failed: 0 });
+    expect(rows.map(({ at }) => at).sort()).toEqual([
+      "2026-12-23T00:00",
+      "2026-12-23T23:59",
+    ]);
+  });
 });
 
 describe("a charge written by hand", () => {
