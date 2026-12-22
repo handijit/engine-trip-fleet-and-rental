@@ -35,6 +35,7 @@ import { useState } from "react";
 import { AskFirst } from "../dialogs/confirm";
 import { InterestDialog, ReturnDialog } from "../dialogs/stock";
 import {
+  useLanding,
   nextStepOn,
   act,
   dayText,
@@ -133,6 +134,7 @@ const StockVehiclePage = ({
 }): ReactElement => {
   const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
@@ -374,7 +376,7 @@ const StockVehiclePage = ({
           }}
           onClose={close}
           onSaved={(saved) =>
-            navigation.navigate({ view: "deal", id: saved, isNew: true })
+            landing.navigate({ view: "deal", id: saved, isNew: true })
           }
         />
       ) : dialog === "interest" ? (
@@ -389,7 +391,7 @@ const StockVehiclePage = ({
           onClose={close}
           onConfirm={async () => {
             await call("stock.vehicle:remove", { id, version: row.version });
-            navigation.navigate({ view: "stock" });
+            landing.navigate({ view: "stock" });
             toast.success(`${row.plate} silindi.`);
           }}
         />

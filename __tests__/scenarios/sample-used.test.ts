@@ -236,7 +236,7 @@ describe("the sample goes", { timeout: 60_000 }, () => {
           db
             .prepare(`SELECT * FROM "${name}"`)
             .all()
-            .map((row) => ({ ...row, updated_at: null })),
+            .map((row) => ({ ...(row as object), updated_at: null })),
         ])
       );
     // The till, the bank and the POS stay the company's once they are opened.

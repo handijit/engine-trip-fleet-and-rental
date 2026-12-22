@@ -32,6 +32,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import {
+  useLanding,
   attachPhotos,
   ChoiceField,
   kmText,
@@ -187,6 +188,7 @@ const HandoverForm = ({
   const { call, print } = useEngine();
   const files = useAttachments();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const isBack = kind === "in";
   const [index, setIndex] = useState(0);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
@@ -247,7 +249,8 @@ const HandoverForm = ({
       const at = Object.keys(refused ?? {})
         .map((field) => STEP_OF[field.split(".")[0] as string])
         .find((step) => step !== undefined);
-      if (refused === null || at === undefined) throw cause;
+      if (refused === null || at === undefined || !landing.isHere())
+        throw cause;
       setErrors(refused);
       setIndex(at);
       return;
@@ -278,7 +281,7 @@ const HandoverForm = ({
         },
       }
     );
-    navigation.replace(
+    landing.replace(
       isBack
         ? { view: "return", id: rental.id }
         : { view: "rental", id: rental.id }

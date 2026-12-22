@@ -23,7 +23,7 @@ import type { FieldChildProps } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, CustomerSelect } from "../kit";
+import { useLanding, CustomerField, CustomerSelect } from "../kit";
 import type { Named } from "../kit";
 import type { FieldRenderer } from "../parts/fields";
 import type { Route } from "../routes";
@@ -133,6 +133,7 @@ const NewCustomerDialog = ({
 }): ReactElement => {
   const { call, lower } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   return (
     <ProgramRecordDialog
       record="customer"
@@ -143,7 +144,7 @@ const NewCustomerDialog = ({
       onSaved={(row) => {
         const id = String(row.id);
         onClose();
-        navigation.navigate({ view: "customer", id });
+        landing.navigate({ view: "customer", id });
         void call<readonly Duplicate[]>("party.duplicates.find", {
           name: String(row["name"]),
           phone: String(row["phone"]),

@@ -15,7 +15,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { SendDialog } from "../dialogs/upkeep";
-import { act, kmText, labelIn, wallText } from "../kit";
+import { useLanding, act, kmText, labelIn, wallText } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import { Rules } from "../parts/panel";
 import type { Route, VehiclesTab } from "../routes";
@@ -175,6 +175,7 @@ const VehiclesPage = ({
 }): ReactElement => {
   const { call, has, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [isAdding, setAdding] = useState(false);
   const [sending, setSending] = useState<VehicleRow | null>(null);
   const [round, setRound] = useState(0);
@@ -261,7 +262,7 @@ const VehiclesPage = ({
           onClose={() => setAdding(false)}
           onSaved={(row) => {
             setAdding(false);
-            navigation.navigate({ view: "vehicle", id: String(row.id) });
+            landing.navigate({ view: "vehicle", id: String(row.id) });
           }}
         />
       )}

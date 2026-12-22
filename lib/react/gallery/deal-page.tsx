@@ -33,7 +33,15 @@ import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
 import { PaymentDialog } from "../dialogs/payment";
-import { act, dayText, Fact, kmText, labelIn, useOpen } from "../kit";
+import {
+  useLanding,
+  act,
+  dayText,
+  Fact,
+  kmText,
+  labelIn,
+  useOpen,
+} from "../kit";
 import { FilesTab, MissingPapers } from "../parts/files";
 import type { Route } from "../routes";
 import type { DealDetail } from "./deal";
@@ -87,6 +95,7 @@ const DealPage = ({
 }): ReactElement => {
   const { call, has, print } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(isNew ? "collect" : null);
   const [round, setRound] = useState(0);
   const load = useLoad(
@@ -113,7 +122,7 @@ const DealPage = ({
         (await call<{ id: string }>("billing.invoice.draft", {
           source: dealSource(id),
         }));
-      navigation.navigate({ view: "invoice", id: draft.id });
+      landing.navigate({ view: "invoice", id: draft.id });
     });
   const stepOf = ({
     deal: { credit_status, notary_on, payment_way, stage },
@@ -297,7 +306,7 @@ const DealPage = ({
           onDone={() => {
             changed();
             // What the sale left and to whom is what is looked at next.
-            navigation.replace({ view: "deal", id, tab: "shares" });
+            landing.replace({ view: "deal", id, tab: "shares" });
           }}
         />
       ) : dialog === "edit" ? (

@@ -50,6 +50,7 @@ import { useState } from "react";
 import { AskFirst } from "../dialogs/confirm";
 import { customerBox } from "../dialogs/customer";
 import {
+  useLanding,
   dayText,
   Fact,
   kmText,
@@ -276,6 +277,7 @@ const AppraisalForm = ({
 }): ReactElement => {
   const { call, client } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [values, setValues] = useState<Values>(
     () =>
       row ?? {
@@ -341,7 +343,7 @@ const AppraisalForm = ({
         ["findings"],
         APPRAISAL_STEPS.price,
       ].findIndex((names) => names.some((name) => found[name] !== undefined));
-      if (at < 0) throw cause;
+      if (at < 0 || !landing.isHere()) throw cause;
       setErrors(found);
       setIndex(at);
       return;
@@ -350,7 +352,7 @@ const AppraisalForm = ({
       await call("stock.appraisal.reject", { appraisal: id, note: why });
       toast.success("Değerlendirme reddedildi.");
     } else toast.success("Değerlendirme kaydedildi.");
-    navigation.replace(
+    landing.replace(
       decision === "buy"
         ? { view: "stock-new", appraisal: id }
         : { view: "appraisal", id }
@@ -508,6 +510,7 @@ const AppraisalPage = ({
 }): ReactElement => {
   const { call, has, print } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const open = useOpen();
   const [dialog, setDialog] = useState<"reject" | "remove" | null>(null);
   const [round, setRound] = useState(0);
@@ -701,7 +704,7 @@ const AppraisalPage = ({
           onConfirm={async () => {
             await call("stock.appraisal:remove", { id, version: row.version });
             toast.success("Değerlendirme silindi.");
-            navigation.navigate({ view: "appraisals" });
+            landing.navigate({ view: "appraisals" });
           }}
         />
       )}

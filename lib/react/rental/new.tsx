@@ -40,6 +40,7 @@ import { useRef, useState } from "react";
 import { AddCustomer } from "../dialogs/customer";
 import type { CustomerCard } from "../dialogs/customer";
 import {
+  useLanding,
   act,
   ChoiceField,
   CustomerField,
@@ -128,6 +129,7 @@ const WizardForm = ({
 }): ReactElement => {
   const { call, client, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [draft, setDraft] = useState(initial);
   const [index, setIndex] = useState(0);
   // What the limits said of each driver, by its key.
@@ -300,7 +302,7 @@ const WizardForm = ({
         }
       );
       toast.success(`${code} kaydedildi.`);
-      navigation.replace({
+      landing.replace({
         view: "rental",
         id,
         isNew: draft.id === null && (preview.data?.deposit ?? 0) > 0,
@@ -310,7 +312,8 @@ const WizardForm = ({
       const at = Object.keys(refused ?? {})
         .map((field) => STEP_OF[field.split(".")[0] as string])
         .find((step) => step !== undefined);
-      if (refused === null || at === undefined) throw cause;
+      if (refused === null || at === undefined || !landing.isHere())
+        throw cause;
       setErrors(refused);
       setIndex(at);
     }

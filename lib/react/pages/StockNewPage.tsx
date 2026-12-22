@@ -4,11 +4,7 @@ import {
   useNavigation,
   Wizard,
 } from "@handijitcom/app-kit/react";
-import {
-  sayError,
-  useEngine,
-  useLoad,
-} from "@handijitcom/app-kit/program-react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   createRecordClient,
   RecordRefusal,
@@ -25,6 +21,7 @@ import { useState } from "react";
 
 import { isBlank, missingOf, RecordFields } from "../parts/fields";
 import type { Errors, Values } from "../parts/fields";
+import { useLanding } from "../kit";
 import type { Route } from "../routes";
 
 /** Whether a field must be filled: the card's own, and what its ownership asks for. */
@@ -44,6 +41,7 @@ const StockForm = ({
 }): ReactElement => {
   const { client } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [values, setValues] = useState<Values>(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [index, setIndex] = useState(0);
@@ -67,7 +65,7 @@ const StockForm = ({
       toast.success(`${String(row["plate"])} stoğa girdi.`, {
         description: "Fotoğraf ve ruhsatını Belgeler sekmesine ekleyin.",
       });
-      navigation.replace({ view: "stock-vehicle", id: row.id, tab: "files" });
+      landing.replace({ view: "stock-vehicle", id: row.id, tab: "files" });
     } catch (cause) {
       if (!(cause instanceof RecordRefusal)) throw cause;
       const found: Errors = Object.fromEntries(
@@ -80,7 +78,7 @@ const StockForm = ({
       const at = steps.findIndex(({ fields }) =>
         fields.some((field) => found[field] !== undefined)
       );
-      if (at < 0) throw new Error(sayError(cause), { cause });
+      if (at < 0 || !landing.isHere()) throw cause;
       setIndex(at);
     }
   };

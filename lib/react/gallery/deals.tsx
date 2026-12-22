@@ -10,7 +10,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { act, dayText, labelIn, moneyText } from "../kit";
+import { useLanding, act, dayText, labelIn, moneyText } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import type { DealsTab, Route } from "../routes";
 import type { Deal } from "./deal";
@@ -100,6 +100,7 @@ const DealsPage = ({
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [isAdding, setAdding] = useState(isAsked);
   const [asked, setAsked] = useState<{
     readonly deal: Deal;
@@ -207,9 +208,7 @@ const DealsPage = ({
       {isAdding && (
         <NewDealDialog
           onClose={() => setAdding(false)}
-          onSaved={(id) =>
-            navigation.navigate({ view: "deal", id, isNew: true })
-          }
+          onSaved={(id) => landing.navigate({ view: "deal", id, isNew: true })}
         />
       )}
       {asked === null ? null : asked.step === "credit" ? (

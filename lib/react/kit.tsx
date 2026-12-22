@@ -5,7 +5,11 @@ import {
   todayIso,
   totalText,
 } from "@handijitcom/app-kit";
-import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
+import {
+  useNavigation,
+  useOnScreen,
+  useOpen as useOpenRoute,
+} from "@handijitcom/app-kit/react";
 import type { PaymentMethod, PhotoItem } from "@handijitcom/app-kit/react";
 import {
   sayError,
@@ -77,6 +81,28 @@ const attachPhotos = async (
   for (const outcome of outcomes)
     if (outcome.status === "rejected")
       toast.error(`${outcome.fileName}: ${outcome.message}`);
+};
+
+/**
+ * Where a screen goes once a save is answered. Whoever opened another page meanwhile stays there,
+ * and a refusal nobody would see on its field is thrown on, for the wizard to say in a notice.
+ */
+const useLanding = (): {
+  readonly isHere: () => boolean;
+  readonly navigate: (route: Route) => void;
+  readonly replace: (route: Route) => void;
+} => {
+  const navigation = useNavigation<Route>();
+  const isHere = useOnScreen();
+  return {
+    isHere,
+    navigate: (route) => {
+      if (isHere()) navigation.navigate(route);
+    },
+    replace: (route) => {
+      if (isHere()) navigation.replace(route);
+    },
+  };
 };
 
 /** What opens a record's page, for a `Reference`; nothing without an id. */
@@ -489,6 +515,7 @@ export {
   refusedFields,
   TextField,
   useAttachments,
+  useLanding,
   useOpen,
   wallText,
   WholeField,

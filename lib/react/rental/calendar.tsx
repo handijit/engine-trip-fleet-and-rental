@@ -6,7 +6,7 @@ import { Button, ChipGroup, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { labelIn, plusDays } from "../kit";
+import { useLanding, labelIn, plusDays } from "../kit";
 import type { Page as Rows } from "../kit";
 import type { RentalStart, Route } from "../routes";
 import { AskDialog } from "./ask";
@@ -66,6 +66,7 @@ const CalendarPage = ({
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const today = todayIso();
   const [date, setDate] = useState(today);
   const [view, setView] = useState<View>("twoWeeks");
@@ -214,7 +215,7 @@ const CalendarPage = ({
       {isAsking && (
         <AskDialog
           onClose={() => setAsking(false)}
-          onReserved={(id) => navigation.navigate({ view: "reservation", id })}
+          onReserved={(id) => landing.navigate({ view: "reservation", id })}
           onRent={rent}
         />
       )}

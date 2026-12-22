@@ -44,7 +44,7 @@ import { NewDealDialog } from "../gallery/deal-dialogs";
 import { dealColumns } from "../gallery/deals";
 import { wantedColumns, WantedDialog, WantedPanel } from "../gallery/wanted";
 import type { Wanted } from "../gallery/wanted";
-import { act, dayText, Fact, labelIn } from "../kit";
+import { useLanding, act, dayText, Fact, labelIn } from "../kit";
 import type { Named } from "../kit";
 import { FilesTab } from "../parts/files";
 import { Related } from "../parts/related";
@@ -125,6 +125,7 @@ const CustomerPage = ({
 }): ReactElement => {
   const { call, has, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [wanted, setWanted] = useState<Wanted | null>(null);
   // What the tabs read again after an act.
@@ -408,7 +409,7 @@ const CustomerPage = ({
           start={{ buyer: named }}
           onClose={close}
           onSaved={(deal) =>
-            navigation.navigate({ view: "deal", id: deal, isNew: true })
+            landing.navigate({ view: "deal", id: deal, isNew: true })
           }
         />
       ) : dialog === "merge" ? (
@@ -445,7 +446,7 @@ const CustomerPage = ({
               "party.account:remove",
               { id, version: customer.version }
             );
-            navigation.navigate({ view: "customers" });
+            landing.navigate({ view: "customers" });
             toast.success(`${customer.name} silindi.`, {
               action: {
                 label: "Geri al",

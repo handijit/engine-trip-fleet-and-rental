@@ -1,9 +1,9 @@
 // The files kept beside a vehicle and the backup, in the built host: closing the program takes a
 // backup, and that backup brings the files back in a program of its own.
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { qaFolder } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
@@ -35,7 +35,7 @@ const files = async (page: Page): Promise<void> => {
 
 test("closing takes a backup, and it brings the files back", async () => {
   test.setTimeout(180_000);
-  const chosen = mkdtempSync(join(tmpdir(), "files-"));
+  const chosen = qaFolder("qa-files-");
   const papers: Record<string, Buffer | string> = {
     "ruhsat.pdf": "%PDF-1.4\n%%EOF\n",
     "ekspertiz.txt": "Sol ön kapı boyalı.\n",

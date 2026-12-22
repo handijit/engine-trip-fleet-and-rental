@@ -77,7 +77,8 @@ export const tab = (page: Page, name: RegExp) =>
 /** The question before a draft is dropped; answered with staying. */
 export const stays = async (page: Page): Promise<void> => {
   const question = page
-    .locator('[role="dialog"], [role="alertdialog"]')
+    .getByRole("dialog")
+    .or(page.getByRole("alertdialog"))
     .filter({ hasText: "Kaydedilmemiş değişiklikler var" });
   await button(question, "Vazgeç").click();
   await expect(question).toHaveCount(0);
@@ -119,3 +120,26 @@ export const ask = async <T>(
     throw new Error(`${channel}: ${JSON.stringify(sent)}`);
   return (answer.ok === true ? (answer.row ?? answer.value) : answer) as T;
 };
+
+/** Holds the program's answer to one operation back, as a busy disk does. */
+export const slow = (
+  app: ElectronApplication,
+  channel: string,
+  milliseconds: number
+): Promise<void> =>
+  app.evaluate(
+    ({ ipcMain }, { channel: held, milliseconds: wait }) => {
+      type Handler = (event: unknown, ...args: unknown[]) => unknown;
+      const handlers = (
+        ipcMain as unknown as { _invokeHandlers: Map<string, Handler> }
+      )._invokeHandlers;
+      const answer = handlers.get("program:invoke") as Handler;
+      handlers.set("program:invoke", async (event, ...args) => {
+        const result = await answer(event, ...args);
+        if (JSON.stringify(args).includes(`"${held}"`))
+          await new Promise((done) => setTimeout(done, wait));
+        return result;
+      });
+    },
+    { channel, milliseconds }
+  );

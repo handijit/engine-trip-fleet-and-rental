@@ -18,7 +18,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { act, dayText, wallText } from "../kit";
+import { useLanding, act, dayText, wallText } from "../kit";
 import type { Route } from "../routes";
 
 type RoadFile = "fine" | "toll";
@@ -97,6 +97,7 @@ const sheetOf = (fileName: string, rows: readonly Cells[]): Sheet => {
 const ChargesImportPage = (): ReactElement => {
   const { call, client } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [file, setFile] = useState<RoadFile>("toll");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [mapping, setMapping] = useState<Mapping | null>(null);
@@ -149,7 +150,7 @@ const ChargesImportPage = (): ReactElement => {
         ? {}
         : { description: `${skipped.toLocaleString("tr")} satır alınmadı.` }
     );
-    navigation.replace({
+    landing.replace({
       view: "charges",
       tab: matched > 0 ? "matched" : "unmatched",
     });

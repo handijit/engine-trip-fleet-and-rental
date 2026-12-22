@@ -42,6 +42,7 @@ import {
 } from "../dialogs/upkeep";
 import type { Plan } from "../dialogs/upkeep";
 import {
+  useLanding,
   nextStepOn,
   act,
   dayText,
@@ -367,7 +368,7 @@ const Dialogs = ({
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const shared = { vehicle: about, onClose, onSaved: onChanged };
   switch (dialog.kind) {
     case "edit":
@@ -453,7 +454,7 @@ const Dialogs = ({
               id: vehicle.id,
               version: vehicle.version,
             });
-            navigation.navigate({ view: "vehicles" });
+            landing.navigate({ view: "vehicles" });
             toast.success(`${vehicle.plate} silindi.`);
           }}
         />

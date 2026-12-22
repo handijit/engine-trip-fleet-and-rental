@@ -14,7 +14,7 @@ import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
-import { act } from "../kit";
+import { useLanding, act } from "../kit";
 import type { Route } from "../routes";
 
 type Invoice = SalesInvoiceRow & {
@@ -36,6 +36,7 @@ const routeOf = ([first]: readonly SourceRef[]): Route | null =>
 const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, has, print, saveFile, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   // An act of the program's own (issued) draws the page anew.
   const [round, setRound] = useState(0);
   const read = {
@@ -142,7 +143,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
               "billing.invoice.return",
               { invoice: invoice.id }
             );
-            navigation.navigate({ view: "invoice", id: draft });
+            landing.navigate({ view: "invoice", id: draft });
           }}
         />
       )}
@@ -177,7 +178,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                       version: invoice.version,
                     });
                     toast.success("Fatura taslağı silindi.");
-                    navigation.navigate(
+                    landing.navigate(
                       routeOf(invoice.origins) ?? {
                         view: "till",
                         tab: "invoices",

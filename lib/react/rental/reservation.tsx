@@ -37,6 +37,7 @@ import { AskFirst } from "../dialogs/confirm";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
 import {
+  useLanding,
   act,
   Fact,
   labelIn,
@@ -210,6 +211,7 @@ type Dialog =
 const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const open = useOpen();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
@@ -457,7 +459,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
               version: row.version,
             });
             toast.success("Rezervasyon silindi.");
-            navigation.navigate({ view: "rentals", tab: "reservations" });
+            landing.navigate({ view: "rentals", tab: "reservations" });
           }}
         />
       ) : (

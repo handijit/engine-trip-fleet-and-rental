@@ -11,7 +11,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { labelIn, moneyText, wallText } from "../kit";
+import { useLanding, labelIn, moneyText, wallText } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import type { ListTab } from "../parts/list";
 import { Rules } from "../parts/panel";
@@ -186,9 +186,10 @@ const RentalRules = (): ReactElement => (
 const RentalsPage = ({ tab }: { readonly tab?: RentalsTab }): ReactElement => {
   const { term } = useEngine();
   const navigation = useNavigation<Route>();
+  const landing = useLanding();
   const [dialog, setDialog] = useState<"ask" | "reserve" | null>(null);
   const openReservation = (id: string): void =>
-    navigation.navigate({ view: "reservation", id });
+    landing.navigate({ view: "reservation", id });
   const reserve = {
     label: "Rezervasyon yap",
     onClick: () => setDialog("reserve"),

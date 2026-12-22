@@ -21,6 +21,7 @@ import {
   openRow,
   row,
   settings,
+  slow,
   stays,
   tab,
 } from "./drive";
@@ -197,6 +198,37 @@ test("a fleet and a gallery from the first start on", async () => {
     await expect(page.getByTestId("listing")).toContainText(
       "Volkswagen Passat"
     );
+  });
+
+  await test.step("who leaves before a save is answered stays where they went", async () => {
+    await slow(app, "stock.vehicle:save", 1_500);
+    // The second time the plate is in the stock already: the refusal has no field left to stand on.
+    for (const said of [/06 GLR 402 stoğa girdi/, /Bu plaka zaten stokta/]) {
+      await menu(page, "Stok araçlar");
+      await button(page, "Araç al").first().click();
+      await field(page, "Plaka").fill("06 GLR 402");
+      await field(page, "Marka").fill("Volkswagen");
+      await page
+        .getByLabel(/^Model(?! yılı)/)
+        .first()
+        .fill("Golf");
+      await button(page, "İleri").click();
+      await button(page, "İleri").click();
+      await field(page, "Alış fiyatı").fill("900000");
+      await button(page, "Stoğa al").click();
+      await menu(page, "Bugün");
+      await expect(
+        page
+          .getByRole("status")
+          .or(page.getByRole("alert"))
+          .filter({ hasText: said })
+          .first()
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Bugün" }).first()
+      ).toBeVisible();
+      await button(page, "Bildirimi kapat").first().click();
+    }
   });
 
   await test.step("a list of customers is brought from a file and taken back", async () => {
