@@ -65,7 +65,9 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
         add("party.account", {
           name,
           phone: `0537 220 31 ${String(40 + index)}`,
-          address: `Çınar Caddesi No: ${String(index + 11)} Ataşehir/İstanbul`,
+          address: `Çınar Caddesi No: ${String(index + 11)}`,
+          district: "Ataşehir",
+          city: "İstanbul",
           id_kind: "tckn",
           id_no: nationalId(200_000_000 + index * 9),
         })

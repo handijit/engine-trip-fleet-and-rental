@@ -130,7 +130,9 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
         add("party.account", {
           name,
           phone: `0532 610 40 ${String(10 + index)}`,
-          address: `Lale Sokak No: ${String(index + 3)} Kadıköy/İstanbul`,
+          address: `Lale Sokak No: ${String(index + 3)}`,
+          district: "Kadıköy",
+          city: "İstanbul",
           id_kind: "tckn",
           id_no: nationalId(100_000_000 + index * 7),
           birth_date: `19${String(75 + index)}-04-12`,
@@ -145,6 +147,11 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       name: "Demir Lojistik Ltd. Şti.",
       kind: "company",
       phone: "0216 555 10 20",
+      tax_number: "1234567890",
+      tax_office: "Ümraniye",
+      address: "Sanayi Caddesi No: 14",
+      district: "Ümraniye",
+      city: "İstanbul",
     });
     for (const index of [0, 15, 17, 19])
       call("upkeep.plan.set", {

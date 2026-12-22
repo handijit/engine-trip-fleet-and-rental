@@ -59,6 +59,34 @@ describe(
       ]);
     });
 
+    it("give every renter what an e-invoice's file asks for", () => {
+      const trip = openTrip({
+        program: without("stock", "wanted", "deals"),
+        sector: { sample: RENTAL_SAMPLE },
+      });
+      trip.call("sample.load");
+      const { version } = trip.call<{ version: number }>("core.company.get");
+      trip.call("core.company.save", {
+        version,
+        name: "Demir Rent",
+        legal_name: "Demir Araç Kiralama Ltd. Şti.",
+        tax_number: "1234567890",
+        tax_office: "Kadıköy",
+        address: "Moda Cad. 1",
+        district: "Kadıköy",
+        city: "İstanbul",
+      });
+      const drafts = trip.list("billing.invoice", { limit: 100 }).rows;
+      const renters = new Map(drafts.map((row) => [row["customer"], row]));
+      expect(renters.size).toBeGreaterThan(3);
+      for (const { id, version: seen } of renters.values()) {
+        trip.call("billing.invoice.issue", { invoice: id, version: seen });
+        expect(
+          trip.call("billing.invoice.eInvoice.check", { invoice: id })
+        ).toMatchObject({ issues: [] });
+      }
+    });
+
     it("fill a gallery's screens, and go away without a trace", () => {
       const trip = openTrip({
         program: without("rates", "rental", "charges"),
