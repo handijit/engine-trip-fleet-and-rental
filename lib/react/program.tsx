@@ -8,30 +8,49 @@ import {
   ProgramSearch,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
+import { useNavigation } from "@handijitcom/app-kit/react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import { createAttachmentClient } from "@handijitcom/domain-attachment";
 import {
   ALL_RECORDS,
   ATTACHMENTS_CHANNEL,
+  omit,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { TripProgramDefinition } from "@handijitcom/engine-trip-fleet-and-rental";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
-import { HELP } from "./help";
+import { helpOf } from "./help";
+import { ChargesImportPage } from "./charges/import";
+import { ChargesPage } from "./charges/page";
+import { AppraisalPage, AppraisalsPage } from "./gallery/appraisal";
+import { DealPage } from "./gallery/deal-page";
+import { DealsPage } from "./gallery/deals";
+import { WantedPage } from "./gallery/wanted";
 import { AttachmentsContext } from "./kit";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import { CustomerPage } from "./pages/CustomerPage";
 import { CustomersPage } from "./pages/CustomersPage";
+import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
+import { InvoicePage } from "./pages/InvoicePage";
 import { PricesPage } from "./pages/PricesPage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
 import { SettingsScreen } from "./pages/SettingsScreen";
+import { StaffPage } from "./pages/StaffPage";
 import { StockNewPage } from "./pages/StockNewPage";
 import { StockPage } from "./pages/StockPage";
 import { StockVehiclePage } from "./pages/StockVehiclePage";
+import { TillPage } from "./pages/TillPage";
 import { TodayPage } from "./pages/TodayPage";
 import { VehiclePage } from "./pages/VehiclePage";
 import { VehiclesPage } from "./pages/VehiclesPage";
+import { CalendarPage } from "./rental/calendar";
+import { HandoverPage } from "./rental/handover";
+import { RentalsPage } from "./rental/list";
+import { RentalNewPage } from "./rental/new";
+import { RentalPage } from "./rental/page";
+import { ReservationPage } from "./rental/reservation";
+import { ReturnPage } from "./rental/return";
 import type { Route } from "./routes";
 
 type TripProgramProps = {
@@ -45,19 +64,72 @@ const routeOf = ({ kind, id }: SearchHit): Route | null => {
   switch (kind) {
     case "vehicle":
     case "customer":
+    case "reservation":
+    case "deal":
       return { view: kind, id: String(id) };
     case "stock_vehicle":
       return { view: "stock-vehicle", id: String(id) };
+    case "contract":
+      return { view: "rental", id: String(id) };
     default:
       return null;
   }
 };
 
-/** A route's tab as its page takes it: none is the page's own first. */
-const tabOf = <Tab extends string>(route: {
-  readonly tab?: Tab;
-}): { readonly tab?: Tab } =>
-  route.tab === undefined ? {} : { tab: route.tab };
+type Command = "ask" | "new";
+/** What "yenisi" is on a gallery's screen; on the others a vehicle is bought. */
+const newOn = (view: Route["view"]): Route => {
+  switch (view) {
+    case "appraisals":
+    case "appraisal":
+      return { view: "appraisal", id: null };
+    case "deals":
+    case "deal":
+      return { view: "deals", isAdding: true };
+    case "wanted":
+      return { view: "wanted", isAdding: true };
+    case "customers":
+      return { view: "customers", isAdding: true };
+    case "staff":
+      return { view: "staff", isAdding: true };
+    default:
+      return { view: "stock-new" };
+  }
+};
+
+/** Runs a shortcut where the navigation is known: inside the frame. */
+const RunCommand = ({
+  command,
+  hasRental,
+  view,
+  onDone,
+}: {
+  readonly command: Command;
+  readonly hasRental: boolean;
+  readonly view: Route["view"];
+  readonly onDone: () => void;
+}): null => {
+  const navigation = useNavigation<Route>();
+  useEffect(() => {
+    onDone();
+    navigation.navigate(
+      command === "ask"
+        ? { view: "calendar", isAsking: true }
+        : hasRental
+          ? { view: "rental-new" }
+          : newOn(view)
+    );
+    // Once, when the key was pressed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [command]);
+  return null;
+};
+
+/** A list opened to add to is drawn anew: its form stands open. */
+const keyOf = (
+  imports: number,
+  route: { readonly isAdding?: boolean }
+): string => `${String(imports)}:${String(route.isAdding ?? false)}`;
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const TripProgram: FC<TripProgramProps> = ({ program, bridge }) => {
@@ -91,28 +163,105 @@ const TripProgram: FC<TripProgramProps> = ({ program, bridge }) => {
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
     [items]
   );
+  const help = useMemo(() => helpOf(program.isModuleOn), [program]);
+  const hasRental = program.isModuleOn("rental");
+  const [command, setCommand] = useState<Command | null>(null);
+  const shortcuts = useMemo(
+    () => [
+      {
+        id: "trip.new",
+        shortcut: "Mod+N",
+        label: hasRental ? "Yeni kiralama" : "Açık listeye yeni kayıt",
+        group: "Program",
+        run: () => setCommand("new"),
+      },
+      ...(hasRental
+        ? [
+            {
+              id: "trip.ask",
+              shortcut: "F2",
+              label: "Müsaitlik sor",
+              group: "Program",
+              run: () => setCommand("ask"),
+            },
+          ]
+        : []),
+    ],
+    [hasRental]
+  );
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
         return <TodayPage key={imports} />;
-      case "vehicles":
-        return <VehiclesPage key={imports} {...tabOf(route)} />;
-      case "vehicle":
-        return <VehiclePage key={route.id} id={route.id} {...tabOf(route)} />;
-      case "stock":
-        return <StockPage key={imports} {...tabOf(route)} />;
-      case "stock-new":
-        return <StockNewPage />;
-      case "stock-vehicle":
+      case "calendar":
         return (
-          <StockVehiclePage key={route.id} id={route.id} {...tabOf(route)} />
+          <CalendarPage
+            key={String(route.isAsking ?? false)}
+            {...omit(route, "view")}
+          />
+        );
+      case "rentals":
+        return <RentalsPage key={imports} {...omit(route, "view")} />;
+      case "rental-new":
+        return <RentalNewPage {...omit(route, "view")} />;
+      case "rental":
+        return <RentalPage key={route.id} {...omit(route, "view")} />;
+      case "reservation":
+        return <ReservationPage key={route.id} id={route.id} />;
+      case "handover":
+        return <HandoverPage key={route.id} {...omit(route, "view")} />;
+      case "return":
+        return <ReturnPage key={route.id} id={route.id} />;
+      case "vehicles":
+        return <VehiclesPage key={imports} {...omit(route, "view")} />;
+      case "vehicle":
+        return <VehiclePage key={route.id} {...omit(route, "view")} />;
+      case "charges":
+        return <ChargesPage {...omit(route, "view")} />;
+      case "charges-import":
+        return <ChargesImportPage />;
+      case "stock":
+        return <StockPage key={imports} {...omit(route, "view")} />;
+      case "stock-new":
+        return <StockNewPage {...omit(route, "view")} />;
+      case "stock-vehicle":
+        return <StockVehiclePage key={route.id} {...omit(route, "view")} />;
+      case "appraisals":
+        return <AppraisalsPage {...omit(route, "view")} />;
+      case "appraisal":
+        return (
+          <AppraisalPage key={route.id ?? "new"} {...omit(route, "view")} />
+        );
+      case "deals":
+        return (
+          <DealsPage key={keyOf(imports, route)} {...omit(route, "view")} />
+        );
+      case "deal":
+        return <DealPage key={route.id} {...omit(route, "view")} />;
+      case "wanted":
+        return (
+          <WantedPage key={keyOf(imports, route)} {...omit(route, "view")} />
         );
       case "customers":
-        return <CustomersPage key={imports} {...tabOf(route)} />;
+        return (
+          <CustomersPage key={keyOf(imports, route)} {...omit(route, "view")} />
+        );
       case "customer":
-        return <CustomerPage key={route.id} id={route.id} {...tabOf(route)} />;
+        return <CustomerPage key={route.id} {...omit(route, "view")} />;
+      case "till":
+        return <TillPage {...omit(route, "view")} />;
+      case "invoice":
+        return <InvoicePage key={route.id} id={route.id} />;
+      case "day-end":
+        return <DayEndPage />;
+      case "day-ends":
+        return <DayEndsPage />;
       case "prices":
-        return <PricesPage />;
+        return <PricesPage {...omit(route, "view")} />;
+      case "staff":
+        return (
+          <StaffPage key={keyOf(imports, route)} {...omit(route, "view")} />
+        );
       case "reports":
         return <ReportsScreen />;
       case "report":
@@ -127,12 +276,7 @@ const TripProgram: FC<TripProgramProps> = ({ program, bridge }) => {
         );
       case "settings":
         // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
-        return (
-          <SettingsScreen
-            bridge={bridge}
-            {...(route.section === undefined ? {} : { section: route.section })}
-          />
-        );
+        return <SettingsScreen bridge={bridge} {...omit(route, "view")} />;
     }
   };
   return (
@@ -143,18 +287,26 @@ const TripProgram: FC<TripProgramProps> = ({ program, bridge }) => {
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      shortcuts={shortcuts}
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}
-          placeholder="Plaka, şasi, müşteri ya da telefon ara"
+          placeholder={
+            hasRental
+              ? "Plaka, müşteri, telefon ya da sözleşme no ara"
+              : "Plaka, şasi, müşteri ya da telefon ara"
+          }
           kindLabels={{
             vehicle: program.term("vehicle"),
             stock_vehicle: program.term("stockVehicle"),
             customer: program.term("customer"),
+            contract: program.term("contract"),
+            reservation: program.term("reservation"),
+            deal: program.term("deal"),
           }}
         />
       }
-      help={HELP}
+      help={help}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
         <FirstStart
@@ -172,6 +324,14 @@ const TripProgram: FC<TripProgramProps> = ({ program, bridge }) => {
           records={ALL_RECORDS}
         >
           <AttachmentsContext value={files}>
+            {command !== null && (
+              <RunCommand
+                command={command}
+                hasRental={hasRental}
+                view={route.view}
+                onDone={() => setCommand(null)}
+              />
+            )}
             {screenOf(route)}
           </AttachmentsContext>
         </EngineProvider>

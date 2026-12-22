@@ -8,18 +8,21 @@ const AskFirst = ({
   title,
   description,
   confirmLabel,
+  isDanger = true,
   onConfirm,
   onClose,
 }: {
   readonly title: string;
   readonly description: string;
   readonly confirmLabel: string;
+  /** Whether it takes something away; a plain question otherwise. */
+  readonly isDanger?: boolean;
   readonly onConfirm: () => Promise<void>;
   readonly onClose: () => void;
 }): ReactElement => (
   <ConfirmDialog
     isOpen
-    variant="destructive"
+    variant={isDanger ? "destructive" : "neutral"}
     title={title}
     description={description}
     confirmLabel={confirmLabel}

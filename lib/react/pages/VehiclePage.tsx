@@ -48,11 +48,15 @@ import {
   Fact,
   kmText,
   labelIn,
+  moneyText,
   wallText,
 } from "../kit";
 import { DamageTab } from "../parts/damage";
 import { ExpenseDialog, ExpensesTab } from "../parts/expenses";
 import { FilesTab } from "../parts/files";
+import { Related } from "../parts/related";
+import { contractColumns } from "../rental/list";
+import type { ContractRow } from "../rental/list";
 import type { Route } from "../routes";
 
 type Vehicle = {
@@ -109,14 +113,20 @@ const VehiclePage = ({
   // What the tabs read again after an act.
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
-    const [vehicle, plans, readings] = await Promise.all([
+    const year = todayIso().slice(0, 4);
+    const [vehicle, plans, readings, profit] = await Promise.all([
       call<Vehicle>("vehicles.vehicle:get", id),
       has("upkeep")
         ? call<readonly Plan[]>("upkeep.plan.list", { vehicle: id })
         : [],
       call<readonly Reading[]>("vehicles.meter.history", { vehicle: id }),
+      call<Profit>("vehicles.profit", {
+        vehicle: id,
+        from: `${year}-01-01`,
+        to: `${year}-12-31`,
+      }),
     ]);
-    return { vehicle, plans, readings };
+    return { vehicle, plans, readings, profit };
   }, [id, round]);
   const vehicle = load.data?.vehicle ?? null;
   const plans = load.data?.plans ?? [];
@@ -235,9 +245,10 @@ const VehiclePage = ({
             label: "Özet",
             frame: "cards",
             content:
-              vehicle === null ? null : (
+              load.data === null ? null : (
                 <SummaryTab
-                  vehicle={vehicle}
+                  vehicle={load.data.vehicle}
+                  profit={load.data.profit}
                   plans={plans}
                   onPapers={ask("papers")}
                 />
@@ -296,6 +307,28 @@ const VehiclePage = ({
                   label: "Belgeler",
                   content: (
                     <FilesTab type={TRIP_RECORD_TYPES.vehicle} id={id} />
+                  ),
+                },
+              ]
+            : []),
+          ...(has("rental")
+            ? [
+                {
+                  id: "rentals",
+                  label: term("contract.plural"),
+                  frame: "cards" as const,
+                  content: (
+                    <Related<ContractRow>
+                      title={term("contract.plural")}
+                      channel="rental.contract"
+                      filters={{ vehicle: [id] }}
+                      columns={contractColumns("vehicle")}
+                      noun="kiralama"
+                      empty="Bu araç henüz kiralanmadı."
+                      onOpen={(row) =>
+                        navigation.navigate({ view: "rental", id: row.id })
+                      }
+                    />
                   ),
                 },
               ]
@@ -427,13 +460,22 @@ const Dialogs = ({
   }
 };
 
-/** Özet: why it is away, the papers' end days, the next maintenance, the card. */
+/** What the vehicle brought and cost in this year (`vehicles.profit`). */
+type Profit = {
+  readonly income: number;
+  readonly expense: number;
+  readonly net: number;
+};
+
+/** Özet: why it is away, the papers' end days, the next maintenance, its profit, the card. */
 const SummaryTab = ({
   vehicle,
+  profit,
   plans,
   onPapers,
 }: {
   readonly vehicle: Vehicle;
+  readonly profit: Profit;
   readonly plans: readonly Plan[];
   readonly onPapers: () => void;
 }): ReactElement => {
@@ -465,6 +507,7 @@ const SummaryTab = ({
         title="Evrak bitişleri"
         actions={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             size={UISize.XSMALL}
             onClick={onPapers}
@@ -491,6 +534,13 @@ const SummaryTab = ({
           </FormGrid>
         </ContentCard>
       )}
+      <ContentCard title="Bu yılın kârlılığı">
+        <FormGrid>
+          <Fact label="Gelir (KDV hariç)">{moneyText(profit.income)}</Fact>
+          <Fact label="Masraf (KDV hariç)">{moneyText(profit.expense)}</Fact>
+          <Fact label="Net">{moneyText(profit.net)}</Fact>
+        </FormGrid>
+      </ContentCard>
       <ContentCard title="Araç bilgileri">
         <FormGrid>
           <Fact label="Km">{kmText(vehicle.km)}</Fact>
@@ -538,12 +588,14 @@ const UpkeepTab = ({
         toolbar={
           <>
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               onClick={() => onDialog({ kind: "plan", plan: null })}
             >
               Plan ekle
             </WriteButton>
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               onClick={() => onDialog({ kind: "upkeep", plan: null })}
             >
@@ -601,6 +653,7 @@ const UpkeepTab = ({
               isPrintHidden: true,
               render: (row) => (
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   onClick={(event) => {
@@ -619,6 +672,7 @@ const UpkeepTab = ({
         title="Km kayıtları"
         toolbar={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => onDialog({ kind: "meter" })}
           >
@@ -671,6 +725,7 @@ const UpkeepTab = ({
                   <>
                     {!row.isTrusted && (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         size={UISize.XSMALL}
                         onClick={() => onConfirm(row)}
@@ -679,6 +734,7 @@ const UpkeepTab = ({
                       </WriteButton>
                     )}{" "}
                     <WriteButton
+                      type="button"
                       variant={UIVariant.SECONDARY}
                       size={UISize.XSMALL}
                       onClick={() => onDialog({ kind: "void", reading: row })}

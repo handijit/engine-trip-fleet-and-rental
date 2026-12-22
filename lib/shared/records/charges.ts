@@ -105,6 +105,11 @@ const CHARGEBACK = defineRecord({
       readOnly: true,
       options: CHARGE_STATES,
     },
+    is_matched: {
+      kind: "boolean",
+      label: "Kiralamaya bağlı",
+      readOnly: true,
+    },
     driver_notice_on: {
       kind: "date",
       label: "Bildirim yazısı",
@@ -130,6 +135,12 @@ const CHARGEBACK = defineRecord({
       { id: "state", label: "Durum", field: "state", kind: "choice" },
       { id: "kind", label: "Tür", field: "charge_kind", kind: "choice" },
       { id: "vehicle", label: "Araç", field: "vehicle", kind: "ref" },
+      {
+        id: "matched",
+        label: "Kiralamaya bağlı",
+        field: "is_matched",
+        kind: "boolean",
+      },
     ],
   },
   import: false,

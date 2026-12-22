@@ -46,6 +46,9 @@ import {
   useOpen,
   wallText,
 } from "../kit";
+import type { Named, Page } from "../kit";
+import { NewDealDialog } from "../gallery/deal-dialogs";
+import { WaitingFor } from "../gallery/wanted";
 import { DamageTab } from "../parts/damage";
 import { ExpenseDialog, ExpensesTab } from "../parts/expenses";
 import { FilesTab } from "../parts/files";
@@ -108,7 +111,8 @@ const FORMS = {
   listing: { title: "İlan", fields: FORM_FIELDS.stockListing },
 } as const;
 
-type Dialog = keyof typeof FORMS | "expense" | "interest" | "return" | "remove";
+type Dialog =
+  keyof typeof FORMS | "deal" | "expense" | "interest" | "return" | "remove";
 
 /** Stok araç: what it cost and leaves, its expenses, damage, who asked, its files and listing. */
 const StockVehiclePage = ({
@@ -123,11 +127,20 @@ const StockVehiclePage = ({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
-    const [row, summary] = await Promise.all([
+    const [row, summary, deals] = await Promise.all([
       call<StockVehicle>("stock.vehicle:get", id),
       call<Summary>("stock.summary", { vehicle: id }),
+      has("deals")
+        ? call<Page<Named>>("deals.deal:list", {
+            filters: {
+              vehicle: [id],
+              stage: ["deposit", "credit_pending", "notary"],
+            },
+            limit: 1,
+          })
+        : null,
     ]);
-    return { row, summary };
+    return { row, summary, deal: deals?.rows[0]?.id ?? null };
   }, [id, round]);
   const row = load.data?.row ?? null;
   const summary = load.data?.summary ?? null;
@@ -145,11 +158,19 @@ const StockVehiclePage = ({
     isWrite: true,
     onSelect: ask(which),
   });
-  const step = nextStepOn(tab, {
-    label: "Masraf ekle",
-    isWrite: true,
-    onClick: ask("expense"),
-  });
+  const deal = row?.status === "reserved" ? (load.data?.deal ?? null) : null;
+  const step = nextStepOn(
+    tab,
+    !has("deals")
+      ? { label: "Masraf ekle", isWrite: true, onClick: ask("expense") }
+      : deal !== null
+        ? {
+            label: "Satışı aç",
+            isWrite: false,
+            onClick: () => navigation.navigate({ view: "deal", id: deal }),
+          }
+        : { label: "Satış aç", isWrite: true, onClick: ask("deal") }
+  );
   return (
     <>
       <RecordPage
@@ -175,6 +196,7 @@ const StockVehiclePage = ({
           ...(isHere
             ? [
                 ...step.menu,
+                ...(has("deals") ? [write("expense", "Masraf ekle")] : []),
                 write("price", "Fiyatı değiştir"),
                 write("card", "Araç bilgilerini düzenle"),
                 write("trade", "Alış ve sahipliği düzenle"),
@@ -259,11 +281,24 @@ const StockVehiclePage = ({
             label: "İlgilenenler",
             frame: "cards",
             content: (
-              <InterestsTab
-                vehicle={id}
-                round={round}
-                onAdd={ask("interest")}
-              />
+              <>
+                {has("wanted") && isHere && row !== null && (
+                  <WaitingFor
+                    vehicle={id}
+                    about={{
+                      title: row.title,
+                      model_year: row.model_year,
+                      km: row.km,
+                      price: row.list_price,
+                    }}
+                  />
+                )}
+                <InterestsTab
+                  vehicle={id}
+                  round={round}
+                  onAdd={ask("interest")}
+                />
+              </>
             ),
           },
           ...(has("attachments")
@@ -304,6 +339,20 @@ const StockVehiclePage = ({
           plate={row.plate}
           onClose={close}
           onSaved={changed}
+        />
+      ) : dialog === "deal" ? (
+        <NewDealDialog
+          start={{
+            vehicle: {
+              id,
+              name: `${row.plate} · ${row.title}`,
+              price: row.list_price,
+            },
+          }}
+          onClose={close}
+          onSaved={(saved) =>
+            navigation.navigate({ view: "deal", id: saved, isNew: true })
+          }
         />
       ) : dialog === "interest" ? (
         <InterestDialog vehicle={row} onClose={close} onSaved={changed} />
@@ -500,7 +549,11 @@ const InterestsTab = ({
     <TableCard
       title="İlgilenenler"
       toolbar={
-        <WriteButton variant={UIVariant.SECONDARY} onClick={onAdd}>
+        <WriteButton
+          type="button"
+          variant={UIVariant.SECONDARY}
+          onClick={onAdd}
+        >
           İlgi kaydı ekle
         </WriteButton>
       }
@@ -578,6 +631,7 @@ const ListingTab = ({
           <>
             {isHere && (
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
                 size={UISize.XSMALL}
                 onClick={onEdit}
@@ -586,6 +640,7 @@ const ListingTab = ({
               </WriteButton>
             )}
             <Button
+              type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               disabled={text === ""}
@@ -610,6 +665,7 @@ const ListingTab = ({
           ? {
               actions: (
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   onClick={onShown}

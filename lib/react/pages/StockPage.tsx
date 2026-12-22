@@ -1,22 +1,19 @@
 import { formatMoney } from "@handijitcom/app-kit";
-import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
-import {
-  loadTiles,
-  useEngine,
-  useLoad,
-} from "@handijitcom/app-kit/program-react";
+import { useNavigation } from "@handijitcom/app-kit/react";
+import { useEngine } from "@handijitcom/app-kit/program-react";
 import {
   STOCK_STATUS_TONES,
   STOCK_STATUSES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { DataTable, StatusBadge } from "@handijitcom/ui";
-import type { StatusTone } from "@handijitcom/ui";
+import { StatusBadge } from "@handijitcom/ui";
+import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
 
-import { countText, kmText, labelIn, LIST_LIMIT, moneyText } from "../kit";
-import type { Page } from "../kit";
+import { kmText, labelIn, moneyText } from "../kit";
+import { listTab, TabbedList } from "../parts/list";
+import { Rules } from "../parts/panel";
 import type { Route, StockTab } from "../routes";
+import { useStockSettings } from "./settings-sections";
 
 /** A stock vehicle as the program lists it (`stock.vehicle:list`). */
 type StockRow = {
@@ -33,16 +30,19 @@ type StockRow = {
   readonly is_file_missing: boolean;
 };
 
+type StockList = Exclude<StockTab, "rules">;
+
 const ACTIVE = ["in_stock", "reserved"];
-const FILTERS: Readonly<Record<StockTab, Readonly<Record<string, unknown>>>> = {
-  in_stock: { status: ["in_stock"] },
-  reserved: { status: ["reserved"] },
-  consignment: { ownership: ["consignment"], status: ACTIVE },
-  partnership: { ownership: ["partnership"], status: ACTIVE },
-  sold: { status: ["sold", "returned_to_owner"] },
-  all: {},
-};
-const LABELS: Readonly<Record<StockTab, string>> = {
+const FILTERS: Readonly<Record<StockList, Readonly<Record<string, unknown>>>> =
+  {
+    in_stock: { status: ["in_stock"] },
+    reserved: { status: ["reserved"] },
+    consignment: { ownership: ["consignment"], status: ACTIVE },
+    partnership: { ownership: ["partnership"], status: ACTIVE },
+    sold: { status: ["sold", "returned_to_owner"] },
+    all: {},
+  };
+const LABELS: Readonly<Record<StockList, string>> = {
   in_stock: "Satışta",
   reserved: "Kaporalı",
   consignment: "Konsinye",
@@ -50,7 +50,7 @@ const LABELS: Readonly<Record<StockTab, string>> = {
   sold: "Satılan",
   all: "Tümü",
 };
-const TABS = Object.keys(LABELS) as StockTab[];
+const TABS = Object.keys(LABELS) as StockList[];
 
 /** What a stock vehicle's state is, a red one first: too long here, or its file not whole. */
 const stockBadge = (
@@ -65,42 +65,60 @@ const stockBadge = (
           tone: STOCK_STATUS_TONES[row.status] ?? "neutral",
         };
 
+const COLUMNS: readonly DataTableColumn<StockRow>[] = [
+  {
+    key: "plate",
+    label: "Plaka",
+    isAlwaysVisible: true,
+    render: (row) => row.plate,
+  },
+  {
+    key: "title",
+    label: "Araç",
+    render: (row) => row.title,
+  },
+  {
+    key: "km",
+    label: "Km",
+    isNumeric: true,
+    render: (row) => kmText(row.km) ?? "–",
+  },
+  {
+    key: "days",
+    label: "Stok günü",
+    isNumeric: true,
+    render: (row) => row.stock_days,
+  },
+  {
+    key: "cost",
+    label: "Maliyet",
+    isMoney: true,
+    render: (row) => formatMoney(row.cost as never),
+  },
+  {
+    key: "price",
+    label: "Liste fiyatı",
+    isMoney: true,
+    render: (row) => moneyText(row.list_price) ?? "–",
+  },
+  {
+    key: "status",
+    label: "Durum",
+    render: (row) => {
+      const { label, tone } = stockBadge(row);
+      return <StatusBadge tone={tone}>{label}</StatusBadge>;
+    },
+  },
+];
+
+const StockRules = (): ReactElement => (
+  <Rules title="Kurallar" settings={useStockSettings()} />
+);
+
 /** Stok araçlar: the vehicles for sale, the one that has waited longest first. */
-const StockPage = ({
-  tab = "in_stock",
-}: {
-  readonly tab?: StockTab;
-}): ReactElement => {
-  const { call, saveFile, term, lower } = useEngine();
+const StockPage = ({ tab }: { readonly tab?: StockTab }): ReactElement => {
+  const { saveFile, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
-  const counts = useLoad(
-    () =>
-      loadTiles(
-        Object.fromEntries(
-          TABS.map((id) => [
-            id,
-            async () =>
-              (
-                await call<Page<unknown>>("stock.vehicle:list", {
-                  filters: FILTERS[id],
-                  limit: 1,
-                })
-              ).total,
-          ])
-        ) as Record<StockTab, () => Promise<number>>
-      ),
-    []
-  );
-  const page = useLoad(
-    () =>
-      call<Page<StockRow>>("stock.vehicle:list", {
-        ...(search === "" ? {} : { search }),
-        filters: FILTERS[tab],
-        limit: LIST_LIMIT,
-      }),
-    [tab, search]
-  );
   const add = {
     label: "Araç al",
     onClick: () => navigation.navigate({ view: "stock-new" }),
@@ -116,106 +134,43 @@ const StockPage = ({
       }),
   });
   return (
-    <ListPage
+    <TabbedList
       title={term("stockVehicle.plural")}
+      tab={tab}
+      onTab={(id) => navigation.replace({ view: "stock", tab: id as StockTab })}
       primaryAction={add}
       moreActions={[
         feed("csv", "Stok listesini kaydet (Excel, CSV)"),
         feed("xml", "Stok listesini kaydet (XML)"),
       ]}
-      tabs={{
-        items: TABS.map((id) => ({
+      tabs={TABS.map((id) =>
+        listTab<StockRow>({
           id,
           label: LABELS[id],
-          count: counts.data?.[id] ?? null,
-        })),
-        activeId: tab,
-        onChange: (id) => {
-          setSearch("");
-          navigation.replace({ view: "stock", tab: id as StockTab });
-        },
-      }}
-      search={{
-        value: search,
-        onChange: setSearch,
-        placeholder: "Plaka, marka, model, şasi, ilan no ya da yer",
-      }}
-      footer={{ count: countText(page.data, "araç") }}
-      isLoading={page.isLoading && page.data === null}
-      error={page.error}
-      onRetry={page.reload}
-      isEmpty={page.data?.rows.length === 0}
-      isFiltered={search !== ""}
-      onClearFilter={() => setSearch("")}
-      empty={
-        tab === "in_stock" || tab === "all"
-          ? {
-              title: `Henüz ${lower("stockVehicle")} yok.`,
-              description:
-                "Araç al'dan ekleyin ya da Ayarlar › İçe ve dışa aktarma'dan Excel listenizi alın.",
-              action: add,
-            }
-          : {
-              title: `${LABELS[tab]} araç yok.`,
-              description: "Öteki araçlar Tümü sekmesindedir.",
-            }
-      }
+          channel: "stock.vehicle",
+          filters: FILTERS[id],
+          noun: "araç",
+          placeholder: "Plaka, marka, model, şasi, ilan no ya da yer",
+          columns: COLUMNS,
+          onOpen: (row) =>
+            navigation.navigate({ view: "stock-vehicle", id: row.id }),
+          empty:
+            id === "in_stock" || id === "all"
+              ? {
+                  title: `Henüz ${lower("stockVehicle")} yok.`,
+                  description:
+                    "Araç al'dan ekleyin ya da Ayarlar › İçe ve dışa aktarma'dan Excel listenizi alın.",
+                  action: add,
+                }
+              : {
+                  title: `${LABELS[id]} araç yok.`,
+                  description: "Öteki araçlar Tümü sekmesindedir.",
+                },
+        })
+      )}
+      panels={[{ id: "rules", label: "Kurallar", content: <StockRules /> }]}
       testId="stock"
-    >
-      <DataTable<StockRow>
-        label={term("stockVehicle.plural")}
-        rows={page.data?.rows ?? []}
-        getRowKey={(row) => row.id}
-        onRowActivate={(row) =>
-          navigation.navigate({ view: "stock-vehicle", id: row.id })
-        }
-        columns={[
-          {
-            key: "plate",
-            label: "Plaka",
-            isAlwaysVisible: true,
-            render: (row) => row.plate,
-          },
-          {
-            key: "title",
-            label: "Araç",
-            render: (row) => row.title,
-          },
-          {
-            key: "km",
-            label: "Km",
-            isNumeric: true,
-            render: (row) => kmText(row.km) ?? "–",
-          },
-          {
-            key: "days",
-            label: "Stok günü",
-            isNumeric: true,
-            render: (row) => row.stock_days,
-          },
-          {
-            key: "cost",
-            label: "Maliyet",
-            isMoney: true,
-            render: (row) => formatMoney(row.cost as never),
-          },
-          {
-            key: "price",
-            label: "Liste fiyatı",
-            isMoney: true,
-            render: (row) => moneyText(row.list_price) ?? "–",
-          },
-          {
-            key: "status",
-            label: "Durum",
-            render: (row) => {
-              const { label, tone } = stockBadge(row);
-              return <StatusBadge tone={tone}>{label}</StatusBadge>;
-            },
-          },
-        ]}
-      />
-    </ListPage>
+    />
   );
 };
 

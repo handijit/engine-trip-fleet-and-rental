@@ -7,13 +7,37 @@ import { ENGINE_TERMS } from "./terms";
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
 const MENU_ITEMS = Object.freeze([
   "today",
+  "calendar",
+  "rentals",
   "vehicles",
+  "charges",
   "stock",
+  "appraisals",
+  "deals",
+  "wanted",
   "customers",
+  "till",
+  "prices",
+  "staff",
   "reports",
 ] as const);
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
+
+/** The module an item's page is of; the others every program has. */
+const ITEM_MODULES: Readonly<Partial<Record<MenuItemId, string>>> = {
+  calendar: "rental",
+  rentals: "rental",
+  vehicles: "rates",
+  charges: "charges",
+  stock: "stock",
+  appraisals: "stock",
+  deals: "deals",
+  wanted: "wanted",
+  till: "billing",
+  prices: "rates",
+  staff: "staff",
+};
 
 /** What a program's sector file says (engine document section 8). */
 type TripProgramSpec = {
@@ -23,7 +47,7 @@ type TripProgramSpec = {
   readonly name: string;
   /** The logo's pictogram (`@handijitcom/program-identity`). */
   readonly glyph: string;
-  /** The sidebar, in order; default every item of the engine. */
+  /** The sidebar, in order; default every item its modules have a page for. */
   readonly menu?: readonly MenuItemId[];
   /** The program's modules; default every module of the engine. */
   readonly modules?: readonly string[];
@@ -47,8 +71,10 @@ const defineTripProgram = ({
   id,
   name,
   glyph,
-  menu = MENU_ITEMS,
   modules = MODULE_LIST,
+  menu = MENU_ITEMS.filter((item) =>
+    modules.includes(ITEM_MODULES[item] ?? "core")
+  ),
   terms = {},
 }: TripProgramSpec): TripProgramDefinition => {
   checkProfile(

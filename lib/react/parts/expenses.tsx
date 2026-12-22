@@ -85,7 +85,11 @@ const ExpensesTab = ({
       <TableCard
         title="Masraflar"
         toolbar={
-          <WriteButton variant={UIVariant.SECONDARY} onClick={onAdd}>
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={onAdd}
+          >
             Masraf ekle
           </WriteButton>
         }
@@ -145,6 +149,7 @@ const ExpensesTab = ({
               isPrintHidden: true,
               render: (row) => (
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   onClick={() => setUndoing(row)}

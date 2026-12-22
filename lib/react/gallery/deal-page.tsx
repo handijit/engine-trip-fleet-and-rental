@@ -1,0 +1,650 @@
+import { formatDay, formatMoney } from "@handijitcom/app-kit";
+import {
+  ContentCard,
+  RecordPage,
+  Reference,
+  TableCard,
+  useNavigation,
+} from "@handijitcom/app-kit/react";
+import type { RecordAction } from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  CREDIT_STATUS_TONES,
+  CREDIT_STATUSES,
+  DEAL_PAYMENT_WAYS,
+  DEAL_STAGE_TONES,
+  DEAL_STAGES,
+  PAYMENT_WAYS,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  Alert,
+  DataTable,
+  FormGrid,
+  StatusBadge,
+  toast,
+  TotalsList,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { CollectFor } from "../dialogs/collect";
+import { PaymentDialog } from "../dialogs/payment";
+import { ReasonDialog } from "../dialogs/reason";
+import { act, dayText, Fact, kmText, labelIn, useOpen } from "../kit";
+import { FilesTab } from "../parts/files";
+import type { Route } from "../routes";
+import type { DealDetail } from "./deal";
+import { dealSource, isByCredit } from "./deal";
+import {
+  CancelDealDialog,
+  CreditDialog,
+  DeliverDialog,
+  EditDealDialog,
+  NotaryDialog,
+} from "./deal-dialogs";
+
+/** `deals.distribution.preview`. */
+type Distribution = {
+  readonly isWritten: boolean;
+  readonly price: number;
+  readonly cost: number;
+  readonly rows: readonly {
+    readonly role: string;
+    readonly amount: number;
+    readonly customer: string | null;
+    readonly name: string | null;
+  }[];
+};
+const ROLES: Readonly<Record<string, string>> = {
+  gallery: "Bizim payımız",
+  commission: "Komisyonumuz",
+  partner: "Ortak",
+  consignor: "Aracın sahibi",
+};
+
+type Dialog =
+  | "back"
+  | "cancel"
+  | "collect"
+  | "credit"
+  | "deliver"
+  | "edit"
+  | "notary"
+  | { readonly payment: string };
+
+/** Satış: one sale from its down payment to the delivery, with one next step at a time. */
+const DealPage = ({
+  id,
+  tab = "summary",
+  isNew = false,
+}: {
+  readonly id: string;
+  readonly tab?: string;
+  readonly isNew?: boolean;
+}): ReactElement => {
+  const { call, has, print } = useEngine();
+  const navigation = useNavigation<Route>();
+  const [dialog, setDialog] = useState<Dialog | null>(isNew ? "collect" : null);
+  const [round, setRound] = useState(0);
+  const load = useLoad(
+    () => call<DealDetail>("deals.detail", { deal: id }),
+    [id, round]
+  );
+  const data = load.data;
+  const deal = data?.deal ?? null;
+  const close = (): void => setDialog(null);
+  const changed = (): void => {
+    close();
+    setRound((value) => value + 1);
+  };
+  const isOpen =
+    deal !== null && !["delivered", "cancelled"].includes(deal.stage);
+  const invoice = (): void =>
+    void act(async () => {
+      const draft =
+        data?.invoices[0] ??
+        (await call<{ id: string }>("billing.invoice.draft", {
+          source: dealSource(id),
+        }));
+      navigation.navigate({ view: "invoice", id: draft.id });
+    });
+  const stepOf = ({
+    deal: { credit_status, notary_on, payment_way, stage },
+    invoices,
+    money,
+  }: DealDetail): { label: string; onClick: () => void } | null => {
+    const ask = (which: Dialog) => (): void => setDialog(which);
+    if (stage === "cancelled") return null;
+    if (stage === "delivered")
+      return money.open > 0
+        ? { label: "Tahsil et", onClick: ask("collect") }
+        : invoices.some(({ isFinal }) => isFinal)
+          ? null
+          : { label: "Fatura hazırla", onClick: invoice };
+    if (money.advance === 0 && stage === "deposit")
+      return { label: "Kapora al", onClick: ask("collect") };
+    if (isByCredit({ payment_way }) && credit_status !== "approved")
+      return { label: "Kredi sonucu", onClick: ask("credit") };
+    return stage !== "notary" || notary_on === null
+      ? { label: "Noter günü", onClick: ask("notary") }
+      : { label: "Teslim et", onClick: ask("deliver") };
+  };
+  const step = data === null ? null : stepOf(data);
+  const write = (which: Dialog & string, label: string): RecordAction => ({
+    id: which,
+    label,
+    isWrite: true,
+    onSelect: () => setDialog(which),
+  });
+  const paper = (output: string, label: string): RecordAction => ({
+    id: output,
+    label,
+    onSelect: () => void print({ output, record: id }),
+  });
+  const actions: RecordAction[] =
+    deal === null || data === null
+      ? []
+      : [
+          ...(isOpen
+            ? [
+                ...(step?.label === "Kapora al"
+                  ? []
+                  : [write("collect", "Tahsil et")]),
+                ...(step?.label === "Noter günü"
+                  ? []
+                  : [write("notary", "Noter gününü yaz")]),
+                write("edit", "Düzenle"),
+              ]
+            : []),
+          paper("sale-protocol", "Ön protokolü yazdır"),
+          ...(deal.stage === "delivered"
+            ? [
+                paper("delivery-slip", "Teslim belgesini yazdır"),
+                paper("profit-statement", "Kâr dağıtım dökümünü yazdır"),
+                ...(step?.label === "Fatura hazırla"
+                  ? []
+                  : [
+                      {
+                        id: "invoice",
+                        label: "Faturayı aç",
+                        isWrite: true,
+                        onSelect: invoice,
+                      },
+                    ]),
+                { ...write("back", "Teslimi geri al"), isDanger: true },
+              ]
+            : []),
+          ...(isOpen
+            ? [{ ...write("cancel", "Satışı iptal et"), isDanger: true }]
+            : []),
+        ];
+  return (
+    <>
+      <RecordPage
+        title={deal === null ? "Satış" : `${deal.plate} · ${deal.buyer_name}`}
+        {...(deal === null
+          ? {}
+          : {
+              reference: deal.code,
+              status: {
+                label: labelIn(DEAL_STAGES, deal.stage) ?? "",
+                tone: DEAL_STAGE_TONES[deal.stage] ?? "neutral",
+              },
+              meta: [deal.code, deal.title, formatMoney(deal.price as never)]
+                .filter(Boolean)
+                .join(" · "),
+            })}
+        {...(step === null ? {} : { nextStep: { ...step, isWrite: true } })}
+        back={{
+          label: "Satışlar",
+          onClick: () => navigation.navigate({ view: "deals" }),
+        }}
+        actions={actions}
+        isLoading={load.isLoading && data === null}
+        error={load.error}
+        onRetry={load.reload}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "deal", id, tab: next })
+        }
+        testId="deal"
+        tabs={
+          data === null
+            ? []
+            : [
+                {
+                  id: "summary",
+                  label: "Özet",
+                  frame: "cards",
+                  content: <SummaryTab detail={data} />,
+                },
+                {
+                  id: "account",
+                  label: "Tahsilat",
+                  frame: "cards",
+                  content: (
+                    <MoneyTab
+                      detail={data}
+                      onPayment={(payment) => setDialog({ payment })}
+                    />
+                  ),
+                },
+                {
+                  id: "tradein",
+                  label: "Takas",
+                  frame: "cards",
+                  content: <TradeinTab detail={data} />,
+                },
+                ...(has("attachments")
+                  ? [
+                      {
+                        id: "files",
+                        label: "Belgeler",
+                        content: (
+                          <FilesTab type={dealSource(id).type} id={id} />
+                        ),
+                      },
+                    ]
+                  : []),
+                {
+                  id: "shares",
+                  label: "Kâr dağıtımı",
+                  frame: "cards",
+                  content: <SharesTab key={round} deal={id} />,
+                },
+              ]
+        }
+      />
+      {data === null ||
+      deal === null ||
+      dialog === null ? null : typeof dialog === "object" ? (
+        <PaymentDialog
+          movement={dialog.payment}
+          onClose={close}
+          onChanged={changed}
+        />
+      ) : dialog === "collect" ? (
+        <CollectFor
+          source={dealSource(id)}
+          name={deal.buyer_name}
+          verb={data.money.advance === 0 && isOpen ? "Kapora al" : "Tahsil et"}
+          suggested={
+            isOpen
+              ? data.money.advance === 0
+                ? 0
+                : deal.left
+              : data.money.open
+          }
+          onClose={close}
+          onCollected={changed}
+        />
+      ) : dialog === "credit" ? (
+        <CreditDialog deal={deal} onClose={close} onDone={changed} />
+      ) : dialog === "notary" ? (
+        <NotaryDialog deal={deal} onClose={close} onDone={changed} />
+      ) : dialog === "deliver" ? (
+        <DeliverDialog
+          deal={deal}
+          km={data.vehicle.km}
+          onClose={close}
+          onDone={() => {
+            changed();
+            // What the sale left and to whom is what is looked at next.
+            navigation.replace({ view: "deal", id, tab: "shares" });
+          }}
+        />
+      ) : dialog === "edit" ? (
+        <EditDealDialog
+          deal={deal}
+          tradein={
+            data.tradein === null
+              ? null
+              : {
+                  id: data.tradein.id,
+                  name: [data.tradein.plate, data.tradein.title]
+                    .filter(Boolean)
+                    .join(" · "),
+                }
+          }
+          onClose={close}
+          onDone={changed}
+        />
+      ) : dialog === "cancel" ? (
+        <CancelDealDialog
+          deal={deal}
+          advance={data.money.advance}
+          onClose={close}
+          onDone={changed}
+        />
+      ) : (
+        <ReasonDialog
+          title={`Teslimi geri al · ${deal.plate}`}
+          description="Araç yeniden satışta olur; alıcının borcu ve pay kayıtları kalkar, alınan para hesabında durur."
+          submitLabel="Teslimi geri al"
+          onClose={close}
+          onSubmit={async (reason) => {
+            await call("deals.deliver.reverse", { deal: id, reason });
+            toast.success("Teslim geri alındı.");
+            changed();
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+/** Özet: the vehicle and its buyer, how it is paid, and what the sale still waits for. */
+const SummaryTab = ({
+  detail: { deal, exemption, missing, vehicle },
+}: {
+  readonly detail: DealDetail;
+}): ReactElement => {
+  const open = useOpen();
+  return (
+    <>
+      {missing.length > 0 && deal.stage !== "cancelled" && (
+        <Alert tone="warning" title="Teslimden önce tamamlayın">
+          {`${missing.join(", ")}: aracın Belgeler sekmesine ekleyin.`}
+        </Alert>
+      )}
+      {exemption !== "" && <Alert tone="info">{exemption}</Alert>}
+      <ContentCard title="Satış">
+        <FormGrid>
+          <Fact label="Araç">
+            <Reference
+              text={`${vehicle.plate} · ${vehicle.title}`}
+              onOpen={open("stock-vehicle", vehicle.id)}
+            />
+          </Fact>
+          <Fact label="Alıcı">
+            <Reference
+              text={deal.buyer_name}
+              onOpen={open("customer", deal.buyer)}
+            />
+          </Fact>
+          <Fact label="Satış fiyatı">{formatMoney(deal.price as never)}</Fact>
+          <Fact label="Ödeme yolu">
+            {labelIn(DEAL_PAYMENT_WAYS, deal.payment_way)}
+          </Fact>
+          <Fact label="Noter günü">{dayText(deal.notary_on)}</Fact>
+          <Fact label="Teslim günü">{dayText(deal.delivered_on)}</Fact>
+          {isByCredit(deal) && (
+            <>
+              <Fact label="Kredi">
+                {[
+                  deal.credit_bank,
+                  deal.credit_amount === null
+                    ? null
+                    : formatMoney(deal.credit_amount as never),
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || null}
+              </Fact>
+              <Fact label="Kredi durumu">
+                {deal.credit_status === null ? null : (
+                  <StatusBadge
+                    tone={CREDIT_STATUS_TONES[deal.credit_status] ?? "neutral"}
+                  >
+                    {labelIn(CREDIT_STATUSES, deal.credit_status)}
+                  </StatusBadge>
+                )}
+              </Fact>
+            </>
+          )}
+          {deal.stage === "delivered" && (
+            <>
+              <Fact label="Teslimdeki km">
+                {kmText(deal.km_at_delivery ?? null)}
+              </Fact>
+              <Fact label="Araçla verilenler">{deal.handed_items}</Fact>
+            </>
+          )}
+          {deal.below_min_reason !== null && (
+            <Fact label="En düşük fiyatın altında satma nedeni" span={12}>
+              {deal.below_min_reason}
+            </Fact>
+          )}
+          {deal.cancel_reason !== null && (
+            <Fact label="İptal nedeni" span={12}>
+              {deal.cancel_reason}
+            </Fact>
+          )}
+          <Fact label="Not" span={12}>
+            {deal.note}
+          </Fact>
+        </FormGrid>
+      </ContentCard>
+    </>
+  );
+};
+
+/** Tahsilat: what the buyer pays with, what came and what is left. */
+const MoneyTab = ({
+  detail: { deal, invoices, money },
+  onPayment,
+}: {
+  readonly detail: DealDetail;
+  readonly onPayment: (id: string) => void;
+}): ReactElement => {
+  const open = useOpen();
+  return (
+    <>
+      <ContentCard title="Hesap" testId="deal-money">
+        <TotalsList
+          items={[
+            {
+              term: "Satış fiyatı",
+              description: formatMoney(deal.price as never),
+            },
+            ...(deal.tradein_value === null
+              ? []
+              : [
+                  {
+                    term: "Takas değeri",
+                    description: formatMoney(-deal.tradein_value as never),
+                  },
+                ]),
+            {
+              term: "Tahsil edilen",
+              description: formatMoney(deal.paid as never),
+            },
+            {
+              term: "Kalan",
+              description: formatMoney(deal.left as never),
+              isTotal: true,
+            },
+          ]}
+        />
+      </ContentCard>
+      <TableCard title="Alınan ödemeler">
+        <DataTable
+          label="Alınan ödemeler"
+          rows={money.payments}
+          getRowKey={(row) => row.id}
+          onRowActivate={(row) => onPayment(row.id)}
+          emptyMessage="Henüz ödeme alınmadı."
+          columns={[
+            {
+              key: "date",
+              label: "Tarih",
+              isAlwaysVisible: true,
+              render: (row) => formatDay(row.date),
+            },
+            {
+              key: "number",
+              label: "Makbuz",
+              render: (row) => row.number ?? "–",
+            },
+            {
+              key: "method",
+              label: "Ödeme türü",
+              render: (row) => labelIn(PAYMENT_WAYS, row.method) ?? "–",
+            },
+            {
+              key: "amount",
+              label: "Tutar",
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: (row) => formatMoney(row.amount as never),
+            },
+          ]}
+        />
+      </TableCard>
+      {invoices.length > 0 && (
+        <TableCard title="Faturalar">
+          <DataTable
+            label="Faturalar"
+            rows={invoices}
+            getRowKey={(row) => row.id}
+            columns={[
+              {
+                key: "number",
+                label: "No",
+                isAlwaysVisible: true,
+                render: (row) => (
+                  <Reference
+                    text={row.number ?? "Taslak"}
+                    onOpen={open("invoice", row.id)}
+                  />
+                ),
+              },
+              {
+                key: "date",
+                label: "Tarih",
+                render: (row) => formatDay(row.date),
+              },
+              {
+                key: "payable",
+                label: "Tutar",
+                isMoney: true,
+                isAlwaysVisible: true,
+                render: (row) => formatMoney(row.payable as never),
+              },
+            ]}
+          />
+        </TableCard>
+      )}
+    </>
+  );
+};
+
+/** Takas: the vehicle the buyer gives in part payment. */
+const TradeinTab = ({
+  detail: { deal, tradein },
+}: {
+  readonly detail: DealDetail;
+}): ReactElement => {
+  const open = useOpen();
+  return (
+    <ContentCard title="Takas aracı">
+      {tradein === null ? (
+        <p>
+          Bu satışta takas yok. Takas aracını önce Alım ve takas&apos;ta
+          değerlendirin, sonra satışı düzenleyip seçin.
+        </p>
+      ) : (
+        <FormGrid>
+          <Fact label="Araç">
+            <Reference
+              text={[tradein.plate, tradein.title].filter(Boolean).join(" · ")}
+              onOpen={open("appraisal", tradein.id)}
+            />
+          </Fact>
+          <Fact label="Takas değeri">
+            {deal.tradein_value === null
+              ? null
+              : formatMoney(deal.tradein_value as never)}
+          </Fact>
+          <Fact label="Stok araç">
+            {tradein.stockVehicle === null ? (
+              "Teslimde stoğa girer"
+            ) : (
+              <Reference
+                text={tradein.plate}
+                onOpen={open("stock-vehicle", tradein.stockVehicle)}
+              />
+            )}
+          </Fact>
+        </FormGrid>
+      )}
+    </ContentCard>
+  );
+};
+
+/** Kâr dağıtımı: what the sale leaves and whose it is; written when the vehicle is given. */
+const SharesTab = ({ deal }: { readonly deal: string }): ReactElement => {
+  const { call } = useEngine();
+  const open = useOpen();
+  const load = useLoad(
+    () => call<Distribution>("deals.distribution.preview", { deal }),
+    [deal]
+  );
+  const data = load.data;
+  return (
+    <>
+      {data !== null && !data.isWritten && (
+        <Alert tone="info">
+          Bugünkü maliyetle hesaplandı; paylar araç teslim edilince hesaplara
+          yazılır.
+        </Alert>
+      )}
+      {data !== null && (
+        <ContentCard title="Satıştan kalan" testId="deal-profit">
+          <TotalsList
+            items={[
+              {
+                term: "Satış fiyatı",
+                description: formatMoney(data.price as never),
+              },
+              { term: "Maliyet", description: formatMoney(data.cost as never) },
+              {
+                term: "Kalan",
+                description: formatMoney((data.price - data.cost) as never),
+                isTotal: true,
+              },
+            ]}
+          />
+        </ContentCard>
+      )}
+      <TableCard title="Paylar">
+        <DataTable
+          label="Paylar"
+          rows={data?.rows ?? []}
+          getRowKey={(row) => `${row.role}:${row.customer ?? ""}`}
+          isLoading={load.isLoading && data === null}
+          error={load.error}
+          columns={[
+            {
+              key: "role",
+              label: "Kimin",
+              isAlwaysVisible: true,
+              render: (row) =>
+                row.customer === null ? (
+                  (ROLES[row.role] ?? row.role)
+                ) : (
+                  <Reference
+                    text={row.name}
+                    onOpen={open("customer", row.customer)}
+                  />
+                ),
+            },
+            {
+              key: "kind",
+              label: "Pay",
+              render: (row) => ROLES[row.role] ?? row.role,
+            },
+            {
+              key: "amount",
+              label: "Tutar",
+              isMoney: true,
+              isAlwaysVisible: true,
+              render: (row) => formatMoney(row.amount as never),
+            },
+          ]}
+        />
+      </TableCard>
+    </>
+  );
+};
+
+export { DealPage };

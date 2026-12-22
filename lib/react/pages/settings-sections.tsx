@@ -1,9 +1,5 @@
 import { todayIso } from "@handijitcom/app-kit";
-import {
-  useNavigation,
-  WholeNumberInput,
-  WriteButton,
-} from "@handijitcom/app-kit/react";
+import { WholeNumberInput, WriteButton } from "@handijitcom/app-kit/react";
 import {
   RecordListSettings,
   useCompanySettings,
@@ -19,7 +15,6 @@ import {
 import type { Season } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
-  Button,
   Checkbox,
   DateField,
   Field,
@@ -35,9 +30,8 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { Fragment, useState } from "react";
 
-import { act, labelIn, moneyText } from "../kit";
+import { act, labelIn, MoneyField, moneyText } from "../kit";
 import type { Page } from "../kit";
-import type { Route } from "../routes";
 
 type ClassRow = {
   readonly id: string;
@@ -72,6 +66,7 @@ type NumberSetting = {
   readonly unit: string;
   readonly hint?: string;
 };
+const TANK = "rental.tankLitres";
 const RENTAL_NUMBERS: readonly NumberSetting[] = [
   {
     key: "rental.graceMinutes",
@@ -90,6 +85,12 @@ const RENTAL_NUMBERS: readonly NumberSetting[] = [
     label: "Günlük km sınırı",
     unit: "km",
     hint: "Araç sınıfında ayrı bir sınır yazılmadıysa bu geçerlidir.",
+  },
+  {
+    key: TANK,
+    label: "Yakıt deposu",
+    unit: "litre",
+    hint: "İadede eksik yakıtın kaç litre olduğu bundan hesaplanır.",
   },
 ];
 const VEHICLE_NUMBERS: readonly NumberSetting[] = [
@@ -192,46 +193,159 @@ const useNumberSettings = (
     ),
   };
 };
-const useRentalSettings = (): SettingsSectionState =>
-  useNumberSettings(RENTAL_NUMBERS);
+/** Kiralama kuralları: the numbers, and what a litre missing from the tank costs. */
+const useRentalSettings = (): SettingsSectionState => {
+  const price = "rental.fuelPrice";
+  const settings = useSettingsForm<NumberForm>({
+    keys: [...RENTAL_NUMBERS.map(({ key }) => key), price],
+    read: (values) =>
+      Object.fromEntries(
+        Object.entries(values).map(([key, value]) => [key, String(value ?? "")])
+      ),
+    write: (form) =>
+      Object.fromEntries(
+        Object.entries(form).map(([key, value]) => [key, Number(value)])
+      ),
+    check: (form) => missingNumbers(RENTAL_NUMBERS, form),
+  });
+  return {
+    isDirty: settings.isDirty,
+    isSaving: settings.isSaving,
+    onSave: settings.save,
+    content: (
+      <FormGrid>
+        <FormGridItem span={12}>
+          <NumberFields
+            fields={RENTAL_NUMBERS}
+            form={settings.form}
+            errors={settings.errors}
+            onChange={settings.setForm}
+          />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <MoneyField
+            label="Yakıtın litre fiyatı"
+            hint="Eksik yakıt bu fiyatla önerilir; iadede değiştirebilirsiniz."
+            value={Number(settings.form?.[price] ?? 0)}
+            onChange={(kurus) =>
+              settings.setForm({
+                ...settings.form,
+                [price]: String(kurus ?? 0),
+              })
+            }
+            error={settings.errors[price]}
+          />
+        </FormGridItem>
+      </FormGrid>
+    ),
+  };
+};
+
+/** Kontrol listesi: what is looked over with the renter at the handover, a line each. */
+const useChecklistSettings = (): SettingsSectionState => {
+  const key = "rental.checklist";
+  const settings = useSettingsForm<{ readonly text: string }>({
+    keys: [key],
+    read: (values) => ({
+      text: ((values[key] ?? []) as readonly string[]).join("\n"),
+    }),
+    write: ({ text }) => ({
+      [key]: text
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line !== ""),
+    }),
+  });
+  return {
+    isDirty: settings.isDirty,
+    isSaving: settings.isSaving,
+    onSave: settings.save,
+    content: (
+      <Field
+        label="Kontrol edilecekler"
+        hint="Her satıra bir madde. Teslimde ve iadede kiracıyla birlikte işaretlenir, tutanağa yazılır."
+        error={
+          settings.errors[key] ??
+          Object.entries(settings.errors).find(([field]) =>
+            field.startsWith(key)
+          )?.[1]
+        }
+      >
+        {(props) => (
+          <Textarea
+            {...props}
+            rows={10}
+            value={settings.form?.text ?? ""}
+            onChange={(event) => settings.setForm({ text: event.target.value })}
+          />
+        )}
+      </Field>
+    ),
+  };
+};
 const useVehicleSettings = (): SettingsSectionState =>
   useNumberSettings(VEHICLE_NUMBERS);
 
-/** Firma: app-kit's section, and the dealer's licence number the papers print. */
+/** What the papers say of the company beside app-kit's section, by the setting that keeps it. */
+const FIRM_FIELDS = [
+  {
+    key: "company.licenceNo",
+    module: "core",
+    label: "Yetki belgesi no",
+    hint: "Sözleşmede, taşıt tanıtım kartında ve teslim belgelerinde yazar.",
+  },
+  {
+    key: "company.mersisNo",
+    module: "rental",
+    label: "MERSİS no",
+    hint: "Tacirler için zorunludur; kiralama sözleşmesinde yazar.",
+  },
+  {
+    key: "company.roadsidePhone",
+    module: "rental",
+    label: "Yol yardımı telefonu",
+    hint: "Kiracı arızada ve kazada bu numarayı arar. Boşsa firmanın telefonu yazılır.",
+  },
+] as const;
+
+/** Firma: app-kit's section, and what the regulations ask the papers to say. */
 const useFirmSettings = (): SettingsSectionState => {
+  const { has } = useEngine();
   const company = useCompanySettings();
-  const licence = useSettingsForm<{ readonly no: string }>({
-    keys: ["company.licenceNo"],
-    read: (values) => ({ no: String(values["company.licenceNo"] ?? "") }),
-    write: ({ no }) => ({ "company.licenceNo": no }),
+  const fields = FIRM_FIELDS.filter(({ module }) => has(module));
+  const own = useSettingsForm<NumberForm>({
+    keys: fields.map(({ key }) => key),
+    read: (values) =>
+      Object.fromEntries(
+        fields.map(({ key }) => [key, String(values[key] ?? "")])
+      ),
+    write: (form) => form,
   });
   return {
-    isDirty: company.isDirty || licence.isDirty,
-    isSaving: company.isSaving || licence.isSaving,
+    isDirty: company.isDirty || own.isDirty,
+    isSaving: company.isSaving || own.isSaving,
     onSave: async () => {
       if (company.isDirty) await company.onSave();
-      if (licence.isDirty) await licence.save();
+      if (own.isDirty) await own.save();
     },
     content: (
       <FormGrid>
         <FormGridItem span={12}>{company.content}</FormGridItem>
-        <FormGridItem span={6}>
-          <Field
-            label="Yetki belgesi no"
-            hint="Taşıt tanıtım kartında ve taşıt teslim belgesinde yazar."
-            error={licence.errors["company.licenceNo"]}
-          >
-            {(props) => (
-              <Input
-                {...props}
-                value={licence.form?.no ?? ""}
-                onChange={(event) =>
-                  licence.setForm({ no: event.target.value })
-                }
-              />
-            )}
-          </Field>
-        </FormGridItem>
+        {fields.map(({ key, label, hint }) => (
+          <FormGridItem key={key} span={6}>
+            <Field label={label} hint={hint} error={own.errors[key]}>
+              {(props) => (
+                <Input
+                  {...props}
+                  value={own.form?.[key] ?? ""}
+                  onChange={(event) =>
+                    own.setForm({ ...own.form, [key]: event.target.value })
+                  }
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        ))}
       </FormGrid>
     ),
   };
@@ -250,7 +364,9 @@ const useStockSettings = (): SettingsSectionState => {
         ])
       ),
     write: (form) => ({
-      "stock.agingDays": Number(form["stock.agingDays"]),
+      ...Object.fromEntries(
+        STOCK_NUMBERS.map((field) => [field.key, Number(form[field.key])])
+      ),
       [key]: form[key],
     }),
     check: (form) => missingNumbers(STOCK_NUMBERS, form),
@@ -311,6 +427,7 @@ const ClassSettings = (): ReactElement => {
           tone="info"
           action={
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               onClick={() =>
@@ -415,19 +532,13 @@ const dateOf = (day: string): string =>
 const dayOf = (date: string, yearly: boolean): string =>
   yearly ? date.slice(5) : date;
 
-/** Fiyatlar: the way to the price list, and the seasons it has lines for. */
-const usePriceSettings = (): SettingsSectionState => {
-  const { call } = useEngine();
-  const navigation = useNavigation<Route>();
+/** Sezonlar: the days the price list has lines of their own for. */
+const useSeasonSettings = (): SettingsSectionState => {
   const settings = useSettingsForm<SeasonForm>({
     keys: [KEY],
     read: (values) => (values[KEY] ?? []) as SeasonForm,
     write: (seasons) => ({ [KEY]: seasons }),
   });
-  const classes = useLoad(
-    () => call<Page<unknown>>("rates.vehicle-class:list", { limit: 1 }),
-    []
-  );
   const seasons = settings.form ?? [];
   const change = (index: number, patch: Partial<Season>): void =>
     settings.setForm(
@@ -443,25 +554,14 @@ const usePriceSettings = (): SettingsSectionState => {
     onSave: settings.save,
     content: (
       <FormGrid>
-        <FormGridItem span={12}>
-          <Alert
-            tone="info"
-            action={
-              <Button
-                variant={UIVariant.SECONDARY}
-                size={UISize.XSMALL}
-                disabled={classes.data?.total === 0}
-                onClick={() => navigation.navigate({ view: "prices" })}
-              >
-                Fiyat listesini aç
-              </Button>
-            }
-          >
-            {classes.data?.total === 0
-              ? "Fiyat yazmadan önce Araç sınıfları bölümünden sınıfları ekleyin."
-              : "Günlük fiyatlar sınıfa, sezona ve kiralama süresine göre yazılır."}
-          </Alert>
-        </FormGridItem>
+        {seasons.length === 0 && (
+          <FormGridItem span={12}>
+            <p>
+              Sezon yok; fiyatlar bütün yıl aynıdır. Sezon eklerseniz fiyat
+              listesinde o günler için ayrı satır açılır.
+            </p>
+          </FormGridItem>
+        )}
         {seasons.map((season, index) => (
           <Fragment key={season.code}>
             <FormGridItem span={3}>
@@ -521,6 +621,7 @@ const usePriceSettings = (): SettingsSectionState => {
                   }}
                 />
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   aria-label={`${season.name} sezonunu kaldır`}
@@ -536,6 +637,7 @@ const usePriceSettings = (): SettingsSectionState => {
         ))}
         <FormGridItem span={12}>
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() =>
               settings.setForm([
@@ -560,8 +662,9 @@ const usePriceSettings = (): SettingsSectionState => {
 export {
   ClassSettings,
   ExtraSettings,
+  useChecklistSettings,
   useFirmSettings,
-  usePriceSettings,
+  useSeasonSettings,
   useRentalSettings,
   useStockSettings,
   useVehicleSettings,

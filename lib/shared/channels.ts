@@ -43,6 +43,7 @@ const TRIP_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze({
   "treasury.session.read": "write",
   "treasury.session.close": "write",
   "treasury.session.list": "read",
+  "vehicles.profit": "read",
   "vehicles.meter.record": "write",
   "vehicles.meter.confirm": "write",
   "vehicles.meter.void": "write",

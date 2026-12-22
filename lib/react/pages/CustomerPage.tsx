@@ -11,6 +11,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
 import {
+  PhoneWithMessage,
   ProgramRecordDialog,
   useEngine,
   useLoad,
@@ -33,12 +34,22 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { CollectFor, PayDialog } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
 import { MergeDialog } from "../dialogs/customer";
+import { Message } from "../dialogs/message";
 import { ReasonDialog } from "../dialogs/reason";
-import { nextStepOn, act, dayText, Fact, labelIn } from "../kit";
+import type { Deal } from "../gallery/deal";
+import { NewDealDialog } from "../gallery/deal-dialogs";
+import { dealColumns } from "../gallery/deals";
+import { wantedColumns, WantedDialog, WantedPanel } from "../gallery/wanted";
+import type { Wanted } from "../gallery/wanted";
+import { act, dayText, Fact, labelIn } from "../kit";
 import type { Named } from "../kit";
 import { FilesTab } from "../parts/files";
+import { Related } from "../parts/related";
+import { contractColumns } from "../rental/list";
+import type { ContractRow } from "../rental/list";
 import type { Route } from "../routes";
 
 type Customer = {
@@ -91,7 +102,17 @@ const firstRange = (): StatementRange => {
   };
 };
 
-type Dialog = "edit" | "driver" | "merge" | "risky" | "remove";
+type Dialog =
+  | "collect"
+  | "deal"
+  | "driver"
+  | "edit"
+  | "merge"
+  | "message"
+  | "pay"
+  | "remove"
+  | "risky"
+  | "wanted";
 
 /** Müşteri: the card, the driver's papers and the account. */
 const CustomerPage = ({
@@ -104,6 +125,7 @@ const CustomerPage = ({
   const { call, has, term } = useEngine();
   const navigation = useNavigation<Route>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [wanted, setWanted] = useState<Wanted | null>(null);
   // What the tabs read again after an act.
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
@@ -126,11 +148,7 @@ const CustomerPage = ({
     close();
     setRound((value) => value + 1);
   };
-  const step = nextStepOn(tab, {
-    label: "Düzenle",
-    isWrite: true,
-    onClick: () => setDialog("edit"),
-  });
+  const debt = Math.max(0, balance.balance);
   return (
     <>
       <RecordPage
@@ -152,9 +170,24 @@ const CustomerPage = ({
           label: term("customer.plural"),
           onClick: () => navigation.navigate({ view: "customers" }),
         }}
-        {...step.button}
+        nextStep={{
+          label: "Tahsil et",
+          isWrite: true,
+          onClick: () => setDialog("collect"),
+        }}
         actions={[
-          ...step.menu,
+          {
+            id: "edit",
+            label: "Düzenle",
+            isWrite: true,
+            onSelect: () => setDialog("edit"),
+          },
+          {
+            id: "pay",
+            label: "Ödeme yap",
+            isWrite: true,
+            onSelect: () => setDialog("pay"),
+          },
           {
             id: "driver",
             label: "Kimlik ve ehliyet",
@@ -215,9 +248,84 @@ const CustomerPage = ({
                   customer={customer}
                   balance={balance}
                   onDriver={() => setDialog("driver")}
+                  onEdit={() => setDialog("edit")}
+                  onWrite={() => setDialog("message")}
                 />
               ),
           },
+          ...(has("rental")
+            ? [
+                {
+                  id: "rentals",
+                  label: term("contract.plural"),
+                  frame: "cards" as const,
+                  content: (
+                    <Related<ContractRow>
+                      title={term("contract.plural")}
+                      channel="rental.contract"
+                      filters={{ customer: [id] }}
+                      columns={contractColumns("customer")}
+                      noun="kiralama"
+                      empty="Henüz kiralaması yok."
+                      onOpen={(row) =>
+                        navigation.navigate({ view: "rental", id: row.id })
+                      }
+                    />
+                  ),
+                },
+              ]
+            : []),
+          ...(has("wanted")
+            ? [
+                {
+                  id: "wanted",
+                  label: term("wanted.plural"),
+                  frame: "cards" as const,
+                  content: (
+                    <Related<Wanted>
+                      title={term("wanted.plural")}
+                      channel="wanted.wanted"
+                      filters={{ customer: [id] }}
+                      columns={wantedColumns(true)}
+                      noun="arayış"
+                      empty="Aradığı araç yazılmadı."
+                      add={{
+                        label: "Arayış ekle",
+                        onClick: () => setDialog("wanted"),
+                      }}
+                      round={round}
+                      onOpen={setWanted}
+                    />
+                  ),
+                },
+              ]
+            : []),
+          ...(has("deals")
+            ? [
+                {
+                  id: "deals",
+                  label: term("deal.plural"),
+                  frame: "cards" as const,
+                  content: (
+                    <Related<Deal>
+                      title={term("deal.plural")}
+                      channel="deals.deal"
+                      filters={{ buyer: [id] }}
+                      columns={dealColumns("buyer")}
+                      noun="satış"
+                      empty="Henüz araç satmadınız."
+                      add={{
+                        label: "Satış aç",
+                        onClick: () => setDialog("deal"),
+                      }}
+                      onOpen={(row) =>
+                        navigation.navigate({ view: "deal", id: row.id })
+                      }
+                    />
+                  ),
+                },
+              ]
+            : []),
           {
             id: "account",
             label: "Hesap",
@@ -241,6 +349,16 @@ const CustomerPage = ({
             : []),
         ]}
       />
+      {wanted !== null && (
+        <WantedPanel
+          row={wanted}
+          onClose={() => setWanted(null)}
+          onChanged={() => {
+            setWanted(null);
+            changed();
+          }}
+        />
+      )}
       {customer === null || dialog === null ? null : dialog === "edit" ||
         dialog === "driver" ? (
         <ProgramRecordDialog
@@ -258,6 +376,36 @@ const CustomerPage = ({
           }
           onClose={close}
           onSaved={changed}
+        />
+      ) : dialog === "collect" ? (
+        <CollectFor
+          customer={id}
+          name={customer.name}
+          suggested={debt}
+          onClose={close}
+          onCollected={changed}
+        />
+      ) : dialog === "pay" ? (
+        <PayDialog
+          customer={named}
+          suggested={balance.balance < 0 ? -balance.balance : null}
+          onClose={close}
+          onPaid={changed}
+        />
+      ) : dialog === "message" ? (
+        <Message
+          to={{ name: customer.name, phone: customer.phone, asks: [] }}
+          onClose={close}
+        />
+      ) : dialog === "wanted" ? (
+        <WantedDialog customer={named} onClose={close} onSaved={changed} />
+      ) : dialog === "deal" ? (
+        <NewDealDialog
+          start={{ buyer: named }}
+          onClose={close}
+          onSaved={(deal) =>
+            navigation.navigate({ view: "deal", id: deal, isNew: true })
+          }
         />
       ) : dialog === "merge" ? (
         <MergeDialog
@@ -319,10 +467,14 @@ const SummaryTab = ({
   customer,
   balance,
   onDriver,
+  onEdit,
+  onWrite,
 }: {
   readonly customer: Customer;
   readonly balance: Parameters<typeof AccountState>[0]["balance"];
   readonly onDriver: () => void;
+  readonly onEdit: () => void;
+  readonly onWrite: () => void;
 }): ReactElement => {
   const isExpired =
     customer.licence_valid_until !== null &&
@@ -337,10 +489,24 @@ const SummaryTab = ({
       <ContentCard title="Hesap" testId="customer-balance">
         <AccountState balance={balance} />
       </ContentCard>
-      <ContentCard title="Bilgiler">
+      <ContentCard
+        title="Bilgiler"
+        actions={
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            size={UISize.XSMALL}
+            onClick={onEdit}
+          >
+            Bilgileri düzenle
+          </WriteButton>
+        }
+      >
         <FormGrid>
           <Fact label="Telefon">
-            {customer.phone === null ? null : formatPhone(customer.phone)}
+            {customer.phone === null ? null : (
+              <PhoneWithMessage phone={customer.phone} onWrite={onWrite} />
+            )}
           </Fact>
           <Fact label="E-posta">{customer.email}</Fact>
           <Fact label="Vergi ya da T.C. kimlik no">{customer.tax_number}</Fact>
@@ -356,6 +522,7 @@ const SummaryTab = ({
         title="Kimlik ve ehliyet"
         actions={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             size={UISize.XSMALL}
             onClick={onDriver}

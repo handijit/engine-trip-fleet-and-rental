@@ -26,4 +26,27 @@ const PER_DAY = "per_day";
 /** The name of the plan a vehicle's regular maintenance has. */
 const MAINTENANCE_PLAN: TextRef = "Periyodik bakım";
 
-export { MAINTENANCE_PLAN, PER_DAY, READY_CLASSES, READY_EXTRAS };
+/**
+ * The papers kept beside a rental. The first two are asked for before a consumer is charged for
+ * a damage and for a value loss (Kiralama Yön. md. 16/5, 16/9).
+ */
+const EXPERT_REPORT = "expert_report";
+const VALUE_LOSS_PAPER = "value_loss_agreement";
+const RENTAL_PAPERS = Object.freeze([
+  { value: EXPERT_REPORT, label: "Eksper raporu" },
+  { value: VALUE_LOSS_PAPER, label: "Değer kaybı anlaşması ya da kararı" },
+  { value: "accident_report", label: "Kaza tutanağı" },
+  { value: "invoice", label: "Fatura ya da fiş" },
+  { value: "signed_contract", label: "İmzalı sözleşme" },
+  { value: "other", label: "Diğer" },
+] as const);
+
+export {
+  EXPERT_REPORT,
+  RENTAL_PAPERS,
+  VALUE_LOSS_PAPER,
+  MAINTENANCE_PLAN,
+  PER_DAY,
+  READY_CLASSES,
+  READY_EXTRAS,
+};

@@ -167,6 +167,12 @@ const DEAL = defineRecord({
         kind: "ref",
       },
       { id: "buyer", label: "Alıcı", field: "buyer", kind: "ref" },
+      {
+        id: "vehicle",
+        label: { term: "stockVehicle" },
+        field: "vehicle",
+        kind: "ref",
+      },
     ],
   },
   import: false,

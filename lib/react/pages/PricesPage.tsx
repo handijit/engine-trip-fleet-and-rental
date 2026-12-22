@@ -2,7 +2,7 @@ import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   ContentCard,
   EditableGrid,
-  Page,
+  ListPage,
   TableCard,
   useNavigation,
   useUnsavedWork,
@@ -17,7 +17,6 @@ import type {
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
-  Button,
   DateField,
   Field,
   FormGrid,
@@ -32,7 +31,9 @@ import { AskFirst } from "../dialogs/confirm";
 import { RaiseDialog } from "../dialogs/raise";
 import { LIST_LIMIT, moneyText, useSave } from "../kit";
 import type { Page as RowPage } from "../kit";
-import type { Route } from "../routes";
+import { Rules } from "../parts/panel";
+import type { PricesTab, Route } from "../routes";
+import { ExtraSettings, useSeasonSettings } from "./settings-sections";
 
 type Revision = {
   readonly id: string;
@@ -87,10 +88,41 @@ const gridOf = (
 const isWritten = ({ prices, weekend }: PriceLine): boolean =>
   weekend !== null || prices.some((price) => price !== null);
 
-/** Fiyatlar: the whole price list, written as a draft and put in force on a day. */
-const PricesPage = (): ReactElement => {
-  const { call } = useEngine();
+const SeasonRules = (): ReactElement => (
+  <Rules title="Sezonlar" settings={useSeasonSettings()} />
+);
+
+/** Fiyatlar: the price list, what is added to a rental, and the seasons. */
+const PricesPage = ({
+  tab = "list",
+}: {
+  readonly tab?: PricesTab;
+}): ReactElement => {
+  const { term } = useEngine();
   const navigation = useNavigation<Route>();
+  const panels = [
+    { id: "list", label: "Fiyatlar", content: <PriceList /> },
+    { id: "extras", label: term("extra.plural"), content: <ExtraSettings /> },
+    { id: "rules", label: "Kurallar", content: <SeasonRules /> },
+  ];
+  return (
+    <ListPage
+      title="Fiyatlar"
+      tabs={{
+        items: panels.map(({ id, label }) => ({ id, label })),
+        activeId: tab,
+        onChange: (id) =>
+          navigation.replace({ view: "prices", tab: id as PricesTab }),
+      }}
+      panel={panels.find(({ id }) => id === tab)?.content}
+      testId="prices"
+    />
+  );
+};
+
+/** The whole price list, written as a draft and put in force on a day. */
+const PriceList = (): ReactElement => {
+  const { call } = useEngine();
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
     const [tariff, classes] = await Promise.all([
@@ -103,21 +135,7 @@ const PricesPage = (): ReactElement => {
     return { round, tariff, classes: classes.rows };
   }, [round]);
   return (
-    <Page
-      title="Fiyatlar"
-      subtitle="Günlük fiyatlar KDV dahildir."
-      actions={
-        <Button
-          variant={UIVariant.SECONDARY}
-          onClick={() =>
-            navigation.navigate({ view: "settings", section: "prices" })
-          }
-        >
-          Ayarlara dön
-        </Button>
-      }
-      testId="prices"
-    >
+    <>
       {load.error !== null && <Alert tone="danger">{load.error}</Alert>}
       {load.data !== null && (
         <PriceForm
@@ -128,7 +146,7 @@ const PricesPage = (): ReactElement => {
           onChanged={() => setRound((value) => value + 1)}
         />
       )}
-    </Page>
+    </>
   );
 };
 
@@ -233,6 +251,7 @@ const PriceForm = ({
         toolbar={
           <>
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               disabled={isDirty || shown === null}
               title={isDirty ? "Önce yazdıklarınızı kaydedin." : undefined}
@@ -242,6 +261,7 @@ const PriceForm = ({
             </WriteButton>
             {draft !== null && (
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() => setDialog("discard")}
               >
@@ -249,6 +269,7 @@ const PriceForm = ({
               </WriteButton>
             )}
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               isLoading={save.isSaving}
               onClick={() => void submit(false)}
@@ -256,6 +277,7 @@ const PriceForm = ({
               Taslağı kaydet
             </WriteButton>
             <WriteButton
+              type="button"
               variant={UIVariant.PRIMARY}
               isLoading={save.isSaving}
               onClick={() => void submit(true)}
@@ -314,7 +336,7 @@ const PriceForm = ({
           }}
           empty={{
             title: "Önce araç sınıflarını yazın.",
-            description: "Ayarlar › Araç sınıfları'ndan ekleyin.",
+            description: "Araçlar › Araç sınıfları'ndan ekleyin.",
           }}
           testId="price-grid"
         />

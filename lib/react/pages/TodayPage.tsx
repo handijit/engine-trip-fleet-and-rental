@@ -1,4 +1,3 @@
-import { FORM_FIELDS } from "@handijitcom/engine-trip-fleet-and-rental";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import { formatDay } from "@handijitcom/app-kit";
 import {
@@ -9,13 +8,11 @@ import {
 import type { HomeTile } from "@handijitcom/app-kit/react";
 import {
   loadTiles,
-  ProgramRecordDialog,
   useEngine,
   useLoad,
   useSeen,
 } from "@handijitcom/app-kit/program-react";
 import type { ReactElement } from "react";
-import { useState } from "react";
 
 import type { Page } from "../kit";
 import type { Route } from "../routes";
@@ -35,7 +32,7 @@ type Today = {
 };
 
 /** How many waiting lines Bugün draws; the most pressing stand first. */
-const WAITING = 8;
+const WAITING = 10;
 
 const BADGES = {
   danger: { label: "Gecikti", tone: "danger" },
@@ -44,19 +41,51 @@ const BADGES = {
 } as const;
 
 /** Where a waiting line opens. */
-const routeOf = (group: string, id: string): Route =>
-  group === "stock-file"
-    ? { view: "stock-vehicle", id, tab: "files" }
-    : { view: "vehicle", id, tab: group === "upkeep" ? "upkeep" : "summary" };
+const routeOf = (group: string, id: string): Route => {
+  switch (group) {
+    case "overdue":
+    case "returning":
+    case "leaving":
+      return { view: "rental", id };
+    case "papers":
+      return { view: "rental", id, tab: "handover" };
+    case "notices":
+      return { view: "rental", id, tab: "notice" };
+    case "deposits":
+      return { view: "rental", id, tab: "account" };
+    case "reservations":
+    case "plates":
+      return { view: "reservation", id };
+    case "refunds":
+      return { view: "customer", id, tab: "account" };
+    case "charges":
+      return id === "matched" || id === "unmatched"
+        ? { view: "charges", tab: id }
+        : { view: "charges", tab: "all", charge: id };
+    case "stock-file":
+      return { view: "stock-vehicle", id, tab: "files" };
+    case "appraisals":
+      return { view: "appraisal", id };
+    case "wanted":
+      return { view: "wanted", tab: "matched" };
+    case "deals":
+      return { view: "deal", id };
+    default:
+      return {
+        view: "vehicle",
+        id,
+        tab: group === "upkeep" ? "upkeep" : "summary",
+      };
+  }
+};
 
-/** Bugün: the vehicles by what they are doing, and what waits: papers, maintenance, files. */
+/** Bugün: what is done today and what waits, the most pressing first. */
 const TodayPage = (): ReactElement => {
-  const { call, has, lower, term } = useEngine();
+  const { call, has } = useEngine();
   const navigation = useNavigation<Route>();
   const checklistSeen = useSeen("checklist");
-  const [isAdding, setAdding] = useState(false);
-  const hasRental = has("rates");
   const hasStock = has("stock");
+  const hasRental = has("rental");
   const load = useLoad(
     () =>
       loadTiles({
@@ -112,10 +141,10 @@ const TodayPage = (): ReactElement => {
           {
             id: "prices",
             label: "Araç sınıflarını ve fiyatları yazın",
-            hint: "Ayarlar › Araç sınıfları'nda hazır listeyi ekleyebilirsiniz.",
+            hint: "Araçlar › Araç sınıfları'nda hazır listeyi ekleyebilirsiniz.",
             isDone: data?.prices?.current != null,
             onSelect: () =>
-              navigation.navigate({ view: "settings", section: "classes" }),
+              navigation.navigate({ view: "vehicles", tab: "classes" }),
           },
           {
             id: "vehicle",
@@ -149,27 +178,31 @@ const TodayPage = (): ReactElement => {
           ? {}
           : { subtitle: formatDay(data.today.day) })}
         primaryAction={
-          hasStock
-            ? { label: "Araç al", onClick: buy }
-            : {
-                label: `Yeni ${lower("vehicle")}`,
-                onClick: () => setAdding(true),
+          hasRental
+            ? {
+                label: "Yeni kiralama",
+                onClick: () => navigation.navigate({ view: "rental-new" }),
               }
+            : { label: "Araç al", onClick: buy }
         }
         tiles={[
           ...(hasRental
             ? [
-                tile("available", "Müsait araç", "success", {
-                  view: "vehicles",
-                  tab: "available",
+                tile("leavingToday", "Bugün teslim edilecek", "warning", {
+                  view: "rentals",
+                  tab: "draft",
                 }),
-                tile("rented", "Kirada", "info", {
-                  view: "vehicles",
-                  tab: "rented",
+                tile("returningToday", "Bugün dönecek", "info", {
+                  view: "rentals",
+                  tab: "open",
                 }),
-                tile("off", "Bakımda ve hasarlı", "warning", {
-                  view: "vehicles",
-                  tab: "off",
+                tile("overdue", "Geciken", "danger", {
+                  view: "rentals",
+                  tab: "overdue",
+                }),
+                tile("pendingNotices", "Bekleyen bildirim", "warning", {
+                  view: "rentals",
+                  tab: "open",
                 }),
               ]
             : []),
@@ -178,6 +211,21 @@ const TodayPage = (): ReactElement => {
                 tile("inStock", "Stoktaki araç", "info", { view: "stock" }),
                 tile("aging", "Stok günü eşiği aşan", "danger", {
                   view: "stock",
+                }),
+              ]
+            : []),
+          ...(has("deals")
+            ? [
+                tile("openDeals", "Açık satış", "warning", {
+                  view: "deals",
+                }),
+              ]
+            : []),
+          ...(has("wanted")
+            ? [
+                tile("wantedToTell", "Haber verilecek arayış", "success", {
+                  view: "wanted",
+                  tab: "matched",
                 }),
               ]
             : []),
@@ -199,7 +247,9 @@ const TodayPage = (): ReactElement => {
         }
         emptyNextUp={{
           text: "Bekleyen iş yok.",
-          tip: "Evrakı ya da bakımı yaklaşan ve belgesi eksik araçlar burada görünür.",
+          tip: hasRental
+            ? "Geciken kiralama, evrakı ya da bakımı yaklaşan araç ve eşleşmeyen ceza burada görünür."
+            : "Noter günü yaklaşan satış, belgesi eksik araç ve haber verilecek müşteri burada görünür.",
         }}
         {...(isStarting
           ? {
@@ -216,18 +266,6 @@ const TodayPage = (): ReactElement => {
         onRetry={load.reload}
         testId="today"
       />
-      {isAdding && (
-        <ProgramRecordDialog
-          record="vehicle"
-          fields={FORM_FIELDS.vehicleFirst}
-          title={`Yeni ${term("vehicle").toLocaleLowerCase("tr-TR")}`}
-          onClose={() => setAdding(false)}
-          onSaved={(row) => {
-            setAdding(false);
-            navigation.navigate({ view: "vehicle", id: String(row.id) });
-          }}
-        />
-      )}
     </>
   );
 };

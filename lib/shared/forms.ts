@@ -107,6 +107,86 @@ const FORM_FIELDS = Object.freeze({
   stockShown: ["damage_record", "restriction", "warranty_left"],
   stockListing: ["listing_no", "photo_folder", "listing_text"],
   vehicleFirst: ["plate", "make", "model", "model_year", "km"],
+  reservationNew: [
+    "contact_name",
+    "phone",
+    "vehicle_class",
+    "vehicle",
+    "pickup_at",
+    "return_at",
+    "channel",
+    "note",
+  ],
+  reservation: [
+    "contact_name",
+    "phone",
+    "customer",
+    "contact_id_no",
+    "contact_email",
+    "additional_driver",
+    "vehicle_class",
+    "vehicle",
+    "pickup_at",
+    "return_at",
+    "pickup_place",
+    "return_place",
+    "channel",
+    "note",
+  ],
+  reservationPlate: ["vehicle"],
+  charge: [
+    "charge_kind",
+    "vehicle",
+    "occurred_at",
+    "amount",
+    "place",
+    "document_no",
+    "notified_on",
+    "due_on",
+    "note",
+  ],
+  dealNew: [
+    "vehicle",
+    "buyer",
+    "price",
+    "below_min_reason",
+    "payment_way",
+    "credit_bank",
+    "credit_amount",
+    "credit_status",
+    "tradein",
+    "tradein_value",
+    "notary_on",
+    "salesperson",
+  ],
+  deal: [
+    "price",
+    "below_min_reason",
+    "payment_way",
+    "credit_bank",
+    "credit_amount",
+    "credit_status",
+    "tradein",
+    "tradein_value",
+    "notary_on",
+    "salesperson",
+    "note",
+  ],
+  wanted: [
+    "customer",
+    "make",
+    "model",
+    "year_min",
+    "year_max",
+    "km_max",
+    "budget_max",
+    "fuel",
+    "transmission",
+    "body",
+    "expires_on",
+    "note",
+  ],
+  staff: ["name", "title", "phone", "hired_on", "note", "active"],
 } as const);
 
 /** The record each form is of. */
@@ -125,7 +205,31 @@ const FORM_RECORDS: Readonly<Record<keyof typeof FORM_FIELDS, string>> =
     stockShown: "stock_vehicle",
     stockListing: "stock_vehicle",
     vehicleFirst: "vehicle",
+    reservationNew: "reservation",
+    reservation: "reservation",
+    reservationPlate: "reservation",
+    charge: "chargeback",
+    dealNew: "deal",
+    deal: "deal",
+    wanted: "wanted",
+    staff: "employee",
   });
+
+/** What each step of an appraisal asks; the sketch between them is drawn, not typed. */
+const APPRAISAL_STEPS = Object.freeze({
+  vehicle: [
+    "customer",
+    "purpose",
+    "plate",
+    "vin",
+    "make",
+    "model",
+    "model_year",
+    "km",
+    "body",
+  ],
+  price: ["asked_price", "offered_price", "valid_until", "note"],
+} as const);
 
 const OWNERSHIP_FIELDS: Readonly<Record<string, readonly string[]>> = {
   own: [],
@@ -179,4 +283,4 @@ const stockStepsOf = (ownership: string): readonly FormStep[] => [
 ];
 
 export type { FormStep };
-export { FORM_FIELDS, FORM_RECORDS, stockStepsOf };
+export { APPRAISAL_STEPS, FORM_FIELDS, FORM_RECORDS, stockStepsOf };

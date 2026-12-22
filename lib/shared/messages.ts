@@ -5,6 +5,8 @@ import { DEFAULT_GRACE_MINUTES } from "./rules/rental-days";
 /** A ready text of Ayarlar › Mesaj metinleri, in app-kit's `MessageTextDefinition` shape. */
 type MessageText = {
   readonly kind: string;
+  /** The module whose records it is written for: a program without it has no such text. */
+  readonly module: string;
   readonly label: string;
   readonly setting: string;
   readonly marks: readonly string[];
@@ -12,20 +14,37 @@ type MessageText = {
 
 /**
  * The program's ready texts (ORTAK section 13: the program sends nothing, the user presses Send
- * in WhatsApp). Every text also has {firma} and {telefon}.
+ * in WhatsApp). Every text also has whom it is written to ({kiracı} in a rental program,
+ * {müşteri} in a gallery's), {firma} and {telefon}.
  */
 const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
   {
     kind: "reservation",
+    module: "rental",
     label: "Rezervasyon teyidi",
     setting: "messaging.text.reservation",
-    marks: ["kiracı", "araç", "alış", "dönüş", "yer"],
+    marks: ["araç", "alış", "dönüş", "yer"],
   },
   {
     kind: "returnReminder",
+    module: "rental",
     label: "İade hatırlatması",
     setting: "messaging.text.returnReminder",
-    marks: ["kiracı", "plaka", "dönüş", "yer"],
+    marks: ["plaka", "dönüş", "yer"],
+  },
+  {
+    kind: "charge",
+    module: "charges",
+    label: "Ceza ve geçiş bildirimi",
+    setting: "messaging.text.charge",
+    marks: ["plaka", "tür", "tarih", "tutar"],
+  },
+  {
+    kind: "wantedMatch",
+    module: "wanted",
+    label: "Eşleşen araç",
+    setting: "messaging.text.wantedMatch",
+    marks: ["araç", "yıl", "km", "fiyat"],
   },
 ]);
 
@@ -94,6 +113,10 @@ const SETTING_DEFAULTS = Object.freeze({
     "Sayın {kiracı}, {araç} için rezervasyonunuz alındı. Alış: {alış}, dönüş: {dönüş}, yer: {yer}. {firma} · {telefon}",
   "messaging.text.returnReminder":
     "Sayın {kiracı}, {plaka} plakalı aracın iadesi: {dönüş}, yer: {yer}. {firma} · {telefon}",
+  "messaging.text.charge":
+    "Sayın {kiracı}, kiraladığınız {plaka} plakalı araçla {tarih} tarihli {tür} tutarı {tutar}'dir. {firma} · {telefon}",
+  "messaging.text.wantedMatch":
+    "Sayın {müşteri}, aradığınız araca uygun bir araç geldi: {araç}, {yıl} model, {km}, {fiyat}. {firma} · {telefon}",
   "upkeep.intervalMonths": 12,
   "upkeep.intervalKm": 15_000,
   "rates.seasons": [],

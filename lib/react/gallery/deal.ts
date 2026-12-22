@@ -1,0 +1,87 @@
+import type { SourceRef } from "@handijitcom/engine-trip-fleet-and-rental";
+import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
+
+/** A sale as `deals.deal:list` answers it. */
+type Deal = Readonly<Record<string, unknown>> & {
+  readonly id: string;
+  readonly version: number;
+  readonly code: string;
+  readonly vehicle: string;
+  readonly plate: string;
+  readonly title: string;
+  readonly buyer: string;
+  readonly buyer_name: string;
+  readonly price: number;
+  readonly below_min_reason: string | null;
+  readonly payment_way: string;
+  readonly credit_bank: string | null;
+  readonly credit_amount: number | null;
+  readonly credit_status: string | null;
+  readonly tradein: string | null;
+  readonly tradein_value: number | null;
+  readonly notary_on: string | null;
+  readonly note: string | null;
+  readonly paid: number;
+  readonly left: number;
+  readonly stage: string;
+  readonly delivered_on: string | null;
+  readonly km_at_delivery?: number | null;
+  readonly handed_items?: string | null;
+  readonly cancel_reason: string | null;
+};
+/** `deals.detail`. */
+type DealDetail = {
+  readonly deal: Deal;
+  readonly vehicle: {
+    readonly id: string;
+    readonly plate: string;
+    readonly title: string;
+    readonly km: number | null;
+    readonly ownership: string;
+    readonly purchaseDocument: string | null;
+    readonly cost: number;
+  };
+  readonly tradein: {
+    readonly id: string;
+    readonly code: string;
+    readonly title: string;
+    readonly plate: string | null;
+    readonly stockVehicle: string | null;
+  } | null;
+  readonly money: {
+    readonly advance: number;
+    readonly open: number;
+    readonly payments: readonly {
+      readonly id: string;
+      readonly number: string | null;
+      readonly date: string;
+      readonly method: string;
+      readonly amount: number;
+    }[];
+  };
+  readonly missing: readonly string[];
+  /** Why no expert report is asked for; empty when it is. */
+  readonly exemption: string;
+  readonly invoices: readonly {
+    readonly id: string;
+    readonly number: string | null;
+    readonly date: string;
+    readonly payable: number;
+    readonly isFinal: boolean;
+  }[];
+};
+/** What the dialogs of a sale are opened with, from its page and from the board. */
+type DealFacts = Pick<
+  Deal,
+  "buyer_name" | "credit_status" | "id" | "notary_on" | "payment_way" | "plate"
+>;
+
+const isByCredit = ({ payment_way: way }: Pick<Deal, "payment_way">): boolean =>
+  way !== "secure_payment";
+const dealSource = (id: string): SourceRef => ({
+  type: TRIP_RECORD_TYPES.deal,
+  id,
+});
+
+export type { Deal, DealDetail, DealFacts };
+export { dealSource, isByCredit };

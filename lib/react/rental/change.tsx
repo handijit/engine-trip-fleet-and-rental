@@ -1,0 +1,258 @@
+import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  Alert,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  toast,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import {
+  ChoiceField,
+  kmText,
+  MoneyField,
+  moneyText,
+  plusDays,
+  TextField,
+  useSave,
+  wallText,
+} from "../kit";
+import type { Page } from "../kit";
+import { AFTER_RETURN, LookFields, NO_LOOK } from "./look";
+import type { AfterReturn } from "./look";
+import type { Line, Rental } from "./types";
+
+type ChangeProps = {
+  readonly rental: Rental;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+};
+
+/** Uzat: a later end, with the price the list gives for it. */
+const ExtendDialog = ({
+  rental,
+  onClose,
+  onDone,
+}: ChangeProps): ReactElement => {
+  const { call } = useEngine();
+  const [endsAt, setEndsAt] = useState(
+    () => `${plusDays(rental.endsAt.slice(0, 10), 1)}${rental.endsAt.slice(10)}`
+  );
+  const [typed, setTyped] = useState<number | null>(null);
+  const [reason, setReason] = useState("");
+  const save = useSave(["endsAt", "total", "manualReason"]);
+  const preview = useLoad(
+    () =>
+      endsAt > rental.endsAt
+        ? call<{ days: number; total: number; difference: number }>(
+            "rental.extend.preview",
+            { contract: rental.id, endsAt }
+          )
+        : Promise.resolve(null),
+    [endsAt]
+  );
+  const total = typed ?? preview.data?.total ?? null;
+  const isChanged = typed !== null && typed !== preview.data?.total;
+  const isLong = rental.kind === "long_term";
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`Uzat · ${rental.customer.name}`}
+      description={`Şimdiki dönüş ${wallText(rental.endsAt)}.`}
+      submitLabel="Uzat"
+      isSubmitting={save.isSaving}
+      isDirty={typed !== null || reason !== ""}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("rental.extend", {
+            contract: rental.id,
+            endsAt,
+            total: isChanged ? typed : null,
+            manualReason: isChanged ? reason : "",
+          })
+        );
+        if (!isDone) return;
+        toast.success(`Dönüş ${wallText(endsAt)} oldu.`);
+        onDone();
+      }}
+      size="compact"
+      testId="extend-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={12}>
+          <Field
+            label="Yeni dönüş"
+            isRequired
+            error={save.fieldError("endsAt") ?? preview.error ?? undefined}
+          >
+            {(props) => (
+              <DateField
+                {...props}
+                type="datetime-local"
+                value={endsAt}
+                onChange={(event) => setEndsAt(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {!isLong && (
+          <FormGridItem span={12}>
+            <MoneyField
+              label="Yeni toplam"
+              isRequired
+              value={total}
+              error={save.fieldError("total")}
+              onChange={setTyped}
+              {...(preview.data === null
+                ? {}
+                : {
+                    hint: `${String(preview.data.days)} gün; liste farkı ${moneyText(preview.data.difference) as string}`,
+                  })}
+            />
+          </FormGridItem>
+        )}
+        {isChanged && (
+          <FormGridItem span={12}>
+            <TextField
+              label="Fiyat neden değişti?"
+              isRequired
+              value={reason}
+              error={save.fieldError("manualReason")}
+              onChange={setReason}
+            />
+          </FormGridItem>
+        )}
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+/** Araç değiştir: the first vehicle comes back and another goes out in its place. */
+const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
+  const { call } = useEngine();
+  const line = rental.lines.at(-1) as Line;
+  const [vehicle, setVehicle] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [from, setFrom] = useState(NO_LOOK);
+  const [to, setTo] = useState(NO_LOOK);
+  const [after, setAfter] = useState<AfterReturn>("maintenance");
+  const save = useSave([
+    "vehicle",
+    "reason",
+    "from.km",
+    "from.fuel",
+    "to.km",
+    "to.fuel",
+  ]);
+  const free = useLoad(
+    () =>
+      call<
+        Page<{
+          id: string;
+          plate: string;
+          title: string;
+          vehicle_class_name: string | null;
+          km: number | null;
+        }>
+      >("vehicles.vehicle:list", {
+        filters: { state: ["available"] },
+        limit: 200,
+      }),
+    []
+  );
+  const rows = (free.data?.rows ?? []).filter(({ id }) => id !== line.vehicle);
+  const chosen = rows.find(({ id }) => id === vehicle);
+  const errorsOf = (side: "from" | "to") => ({
+    km: save.fieldError(`${side}.km`),
+    fuel: save.fieldError(`${side}.fuel`),
+  });
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`Araç değiştir · ${line.plate}`}
+      submitLabel="Değiştir"
+      isSubmitting={save.isSaving}
+      isDirty={vehicle !== null || reason !== "" || from.km !== null}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("rental.swap", {
+            contract: rental.id,
+            vehicle,
+            reason,
+            from: { ...from, vehicleStatus: after },
+            to,
+          })
+        );
+        if (!isDone) return;
+        toast.success(`${chosen?.plate ?? "Araç"} verildi.`, {
+          description: "İki aracın belgesi Teslim ve iade sekmesinde.",
+        });
+        onDone();
+      }}
+      size="standard"
+      testId="swap-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={12}>
+          <TextField
+            label="Neden"
+            isRequired
+            value={reason}
+            error={save.fieldError("reason")}
+            placeholder="Arıza"
+            onChange={setReason}
+          />
+        </FormGridItem>
+      </FormGrid>
+      <fieldset className="trip-driver">
+        <legend>{`Dönen araç: ${line.plate}`}</legend>
+        <LookFields
+          look={from}
+          onChange={setFrom}
+          errors={errorsOf("from")}
+          kmHint={`Teslimde ${kmText(line.out?.km) ?? "–"}`}
+        />
+        <ChoiceField<AfterReturn>
+          label="Araç bundan sonra"
+          options={AFTER_RETURN}
+          value={after}
+          onChange={setAfter}
+        />
+      </fieldset>
+      <fieldset className="trip-driver">
+        <legend>Verilen araç</legend>
+        {free.data !== null && rows.length === 0 && (
+          <Alert tone="warning">Şu anda müsait başka araç yok.</Alert>
+        )}
+        <ChoiceField<string>
+          label="Araç"
+          isRequired
+          options={rows.map((row) => ({
+            value: row.id,
+            label: [row.plate, row.title, row.vehicle_class_name]
+              .filter(Boolean)
+              .join(" · "),
+          }))}
+          value={vehicle}
+          error={save.fieldError("vehicle")}
+          onChange={(id) => {
+            setVehicle(id);
+            const km = rows.find((row) => row.id === id)?.km ?? null;
+            setTo({ ...to, km });
+          }}
+        />
+        <LookFields look={to} onChange={setTo} errors={errorsOf("to")} />
+      </fieldset>
+    </WriteFormDialog>
+  );
+};
+
+export { ExtendDialog, SwapDialog };

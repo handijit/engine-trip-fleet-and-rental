@@ -1,0 +1,276 @@
+import { useNavigation } from "@handijitcom/app-kit/react";
+import { useEngine } from "@handijitcom/app-kit/program-react";
+import {
+  CONTRACT_STATE_TONES,
+  CONTRACT_STATES,
+  RESERVATION_STATUS_TONES,
+  RESERVATION_STATUSES,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import { formatMoney, StatusBadge } from "@handijitcom/ui";
+import type { DataTableColumn } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { labelIn, moneyText, wallText } from "../kit";
+import { listTab, TabbedList } from "../parts/list";
+import type { ListTab } from "../parts/list";
+import { Rules } from "../parts/panel";
+import { useRentalSettings } from "../pages/settings-sections";
+import type { RentalsTab, Route } from "../routes";
+import { AskDialog, ReservationDialog } from "./ask";
+
+type ContractRow = {
+  readonly id: string;
+  readonly code: string;
+  readonly party_name: string;
+  readonly plate: string | null;
+  readonly vehicle_name: string | null;
+  readonly starts_at: string;
+  readonly ends_at: string;
+  readonly state: string;
+  readonly total: number;
+  readonly open_amount: number;
+};
+type ReservationRow = {
+  readonly id: string;
+  readonly code: string;
+  readonly contact_name: string;
+  readonly vehicle_name: string | null;
+  readonly pickup_at: string;
+  readonly return_at: string;
+  readonly status: string;
+  readonly quoted_total: number | null;
+};
+
+const stateBadge = (state: string): ReactElement => (
+  <StatusBadge tone={CONTRACT_STATE_TONES[state] ?? "neutral"}>
+    {labelIn(CONTRACT_STATES, state)}
+  </StatusBadge>
+);
+/** The rentals' columns; on a vehicle's or a customer's own page what is known is left out. */
+const contractColumns = (
+  known: "customer" | "vehicle" | null = null
+): readonly DataTableColumn<ContractRow>[] => [
+  {
+    key: "code",
+    label: "Sözleşme no",
+    isAlwaysVisible: known !== null,
+    render: (row) => row.code,
+  },
+  ...(known === "customer"
+    ? []
+    : [
+        {
+          key: "party",
+          label: "Kiracı",
+          isAlwaysVisible: true,
+          render: (row: ContractRow) => row.party_name,
+        },
+      ]),
+  ...(known === "vehicle"
+    ? []
+    : [
+        {
+          key: "plate",
+          label: "Araç",
+          isAlwaysVisible: true,
+          render: (row: ContractRow) =>
+            [row.plate, row.vehicle_name].filter(Boolean).join(" · ") || "–",
+        },
+      ]),
+  { key: "start", label: "Alış", render: (row) => wallText(row.starts_at) },
+  { key: "end", label: "Dönüş", render: (row) => wallText(row.ends_at) },
+  {
+    key: "state",
+    label: "Durum",
+    isAlwaysVisible: true,
+    render: (row) => stateBadge(row.state),
+  },
+  {
+    key: "total",
+    label: "Tutar",
+    isMoney: true,
+    render: (row) => formatMoney(row.total),
+  },
+  {
+    key: "open",
+    label: "Borç",
+    isMoney: true,
+    render: (row) => (row.open_amount > 0 ? formatMoney(row.open_amount) : "–"),
+  },
+];
+const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
+  { key: "code", label: "No", render: (row) => row.code },
+  {
+    key: "name",
+    label: "Kiracı",
+    isAlwaysVisible: true,
+    render: (row) => row.contact_name,
+  },
+  {
+    key: "vehicle",
+    label: "Araç",
+    isAlwaysVisible: true,
+    render: (row) => row.vehicle_name ?? "–",
+  },
+  { key: "start", label: "Alış", render: (row) => wallText(row.pickup_at) },
+  { key: "end", label: "Dönüş", render: (row) => wallText(row.return_at) },
+  {
+    key: "status",
+    label: "Durum",
+    isAlwaysVisible: true,
+    render: (row) => (
+      <StatusBadge tone={RESERVATION_STATUS_TONES[row.status] ?? "neutral"}>
+        {labelIn(RESERVATION_STATUSES, row.status)}
+      </StatusBadge>
+    ),
+  },
+  {
+    key: "total",
+    label: "Tutar",
+    isMoney: true,
+    render: (row) => moneyText(row.quoted_total) ?? "–",
+  },
+];
+
+/** Each tab of rentals: which states it lists and what an empty one says. */
+const RENTALS: readonly {
+  readonly id: RentalsTab;
+  readonly label: string;
+  readonly states: readonly string[] | null;
+  readonly empty: string;
+  readonly text: string;
+}[] = [
+  {
+    id: "draft",
+    label: "Teslim bekleyen",
+    states: ["draft"],
+    empty: "Teslim bekleyen kiralama yok.",
+    text: "Sözleşmesi yapılıp aracı verilmeyen kiralamalar burada bekler.",
+  },
+  {
+    id: "open",
+    label: "Kirada",
+    states: ["open", "overdue"],
+    empty: "Kirada araç yok.",
+    text: "Araç teslim edilince kiralama buraya geçer.",
+  },
+  {
+    id: "overdue",
+    label: "Dönüşü geçen",
+    states: ["overdue"],
+    empty: "Dönüşü geçen kiralama yok.",
+    text: "Dönüş saati geçip aracı gelmeyen kiralamalar burada görünür.",
+  },
+  {
+    id: "closing",
+    label: "Kapanacak",
+    states: ["returned", "settled"],
+    empty: "Kapanacak kiralama yok.",
+    text: "İadesi alınıp farkları, borcu ya da teminatı bekleyenler burada görünür.",
+  },
+  {
+    id: "all",
+    label: "Tümü",
+    states: null,
+    empty: "Henüz kiralama yok.",
+    text: "Yeni kiralama ile başlayın.",
+  },
+];
+
+const RentalRules = (): ReactElement => (
+  <Rules title="Kiralama kuralları" settings={useRentalSettings()} />
+);
+
+/** Kiralamalar: reservations and rentals, by where each stands. */
+const RentalsPage = ({ tab }: { readonly tab?: RentalsTab }): ReactElement => {
+  const { term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const [dialog, setDialog] = useState<"ask" | "reserve" | null>(null);
+  const openReservation = (id: string): void =>
+    navigation.navigate({ view: "reservation", id });
+  const reserve = {
+    label: "Rezervasyon yap",
+    onClick: () => setDialog("reserve"),
+  };
+  const tabs: readonly ListTab[] = [
+    listTab<ReservationRow>({
+      id: "reservations",
+      label: term("reservation"),
+      channel: "rental.reservation",
+      filters: { open: true },
+      noun: "rezervasyon",
+      placeholder: "Ad, telefon ya da numara",
+      columns: RESERVATION_COLUMNS,
+      onOpen: ({ id }) => openReservation(id),
+      empty: {
+        title: "Bekleyen rezervasyon yok.",
+        description: "Sözleşmesi yapılmamış rezervasyonlar burada görünür.",
+        action: reserve,
+      },
+    }),
+    ...RENTALS.map(({ id, label, states, empty, text }) =>
+      listTab<ContractRow>({
+        id,
+        label,
+        channel: "rental.contract",
+        ...(states === null ? {} : { filters: { state: states } }),
+        ...(id === "all"
+          ? {}
+          : { sort: { field: "ends_at", direction: "asc" } as const }),
+        noun: "kiralama",
+        placeholder: "Sözleşme no, kiracı ya da plaka",
+        columns: contractColumns(),
+        onOpen: (row) => navigation.navigate({ view: "rental", id: row.id }),
+        empty: { title: empty, description: text },
+      })
+    ),
+  ];
+  return (
+    <>
+      <TabbedList
+        title={term("contract.plural")}
+        tabs={tabs}
+        tab={tab}
+        onTab={(id) =>
+          navigation.replace({ view: "rentals", tab: id as RentalsTab })
+        }
+        primaryAction={{
+          label: "Yeni kiralama",
+          onClick: () => navigation.navigate({ view: "rental-new" }),
+        }}
+        moreActions={[
+          {
+            id: "reserve",
+            label: reserve.label,
+            isWrite: true,
+            onSelect: reserve.onClick,
+          },
+          {
+            id: "ask",
+            label: "Müsaitlik sor",
+            onSelect: () => setDialog("ask"),
+          },
+        ]}
+        panels={[{ id: "rules", label: "Kurallar", content: <RentalRules /> }]}
+        testId="rentals"
+      />
+      {dialog === "reserve" && (
+        <ReservationDialog
+          onClose={() => setDialog(null)}
+          onSaved={openReservation}
+        />
+      )}
+      {dialog === "ask" && (
+        <AskDialog
+          onClose={() => setDialog(null)}
+          onReserved={openReservation}
+          onRent={(start) => navigation.navigate({ view: "rental-new", start })}
+        />
+      )}
+    </>
+  );
+};
+
+export type { ContractRow };
+export { contractColumns, RentalsPage };

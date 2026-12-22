@@ -2,6 +2,7 @@ import { FORM_FIELDS } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   DuplicateNotice,
   useNavigation,
+  WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
@@ -9,12 +10,21 @@ import {
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { formatPhone, FormGrid, FormGridItem, toast } from "@handijitcom/ui";
+import {
+  formatPhone,
+  FormGrid,
+  FormGridItem,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { FieldChildProps } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, useSave } from "../kit";
+import { CustomerField, CustomerSelect, useSave } from "../kit";
 import type { Named } from "../kit";
+import type { FieldRenderer } from "../parts/fields";
 import type { Route } from "../routes";
 
 type Duplicate = {
@@ -23,6 +33,94 @@ type Duplicate = {
   readonly name: string;
   readonly phone: string | null;
 };
+
+/** A customer's card as `party.account:get` answers it. */
+type CustomerCard = Readonly<Record<string, unknown>> & {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly phone: string | null;
+};
+
+/** "Yeni müşteri" inside a form: the card is opened and chosen without leaving it. */
+const AddCustomer = ({
+  onAdded,
+}: {
+  readonly onAdded: (card: CustomerCard) => void;
+}): ReactElement => {
+  const { lower } = useEngine();
+  const [isOpen, setOpen] = useState(false);
+  return (
+    // The dialog stands in the form's tree: its own submit is not the form's.
+    <span onSubmit={(event) => event.stopPropagation()}>
+      <WriteButton
+        type="button"
+        variant={UIVariant.SECONDARY}
+        size={UISize.SMALL}
+        onClick={() => setOpen(true)}
+      >
+        {`Yeni ${lower("customer")}`}
+      </WriteButton>
+      {isOpen && (
+        <ProgramRecordDialog
+          record="customer"
+          fields={FORM_FIELDS.customerNew}
+          initial={{ kind: "person" }}
+          title={`Yeni ${lower("customer")}`}
+          onClose={() => setOpen(false)}
+          onSaved={(row) => {
+            setOpen(false);
+            onAdded(row as unknown as CustomerCard);
+          }}
+        />
+      )}
+    </span>
+  );
+};
+
+/** The box of a form's customer, with a new card beside it. */
+const CustomerBox = ({
+  control,
+  known,
+  label,
+  onChange,
+  value,
+}: {
+  readonly control: FieldChildProps;
+  readonly known: Named | null;
+  readonly label: string;
+  readonly value: unknown;
+  readonly onChange: (id: string | null) => void;
+}): ReactElement => {
+  const [chosen, setChosen] = useState<Named | null>(known);
+  const pick = (customer: Named | null): void => {
+    setChosen(customer);
+    onChange(customer?.id ?? null);
+  };
+  return (
+    <span className="trip-picker">
+      <CustomerSelect
+        control={control}
+        label={label}
+        value={chosen?.id === value ? chosen : null}
+        onChange={pick}
+      />
+      <AddCustomer onAdded={({ id, name }) => pick({ id, name })} />
+    </span>
+  );
+};
+/** How a record form draws its customer: searched, or the card opened on the spot. */
+const customerBox =
+  (known: Named | null = null): FieldRenderer =>
+  ({ control, label, onChange, value }) => (
+    <CustomerBox
+      control={control}
+      known={known}
+      label={label}
+      value={value}
+      onChange={onChange}
+    />
+  );
 
 /** Yeni müşteri: saved, and a card that looks the same is offered to be made one with it. */
 const NewCustomerDialog = ({
@@ -159,4 +257,5 @@ const MergeDialog = ({
   );
 };
 
-export { MergeDialog, NewCustomerDialog };
+export type { CustomerCard };
+export { AddCustomer, customerBox, MergeDialog, NewCustomerDialog };

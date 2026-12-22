@@ -33,6 +33,21 @@ type Damage = {
 };
 type Drafts = ComponentProps<typeof DamageEditor>["value"];
 
+/** The marks being written, as an operation takes them. */
+const marksOf = (drafts: Drafts): readonly object[] =>
+  drafts.map(
+    ({ id, version, partCode, kind, size, point, thicknessUm, note }) => ({
+      id,
+      ...(version === undefined ? {} : { version }),
+      partCode,
+      kind,
+      size,
+      point,
+      thicknessUm,
+      note,
+    })
+  );
+
 /** Krokiyi düzenle: the vehicle's marks on the page itself, saved together. */
 const DamageForm = ({
   vehicle,
@@ -59,27 +74,7 @@ const DamageForm = ({
     const isDone = await save.run(() =>
       call("vehicles.damage.mark", {
         vehicle,
-        marks: drafts.map(
-          ({
-            id,
-            version,
-            partCode,
-            kind,
-            size,
-            point,
-            thicknessUm,
-            note,
-          }) => ({
-            id,
-            ...(version === undefined ? {} : { version }),
-            partCode,
-            kind,
-            size,
-            point,
-            thicknessUm,
-            note,
-          })
-        ),
+        marks: marksOf(drafts),
         removed: own
           .filter((mark) => !drafts.some(({ id }) => id === mark.id))
           .map(({ id, version }) => ({ id, version })),
@@ -94,10 +89,11 @@ const DamageForm = ({
       title={title}
       actions={
         <>
-          <Button variant={UIVariant.SECONDARY} onClick={onClose}>
+          <Button type="button" variant={UIVariant.SECONDARY} onClick={onClose}>
             Vazgeç
           </Button>
           <WriteButton
+            type="button"
             variant={UIVariant.PRIMARY}
             isLoading={save.isSaving}
             onClick={() => void submit()}
@@ -223,6 +219,7 @@ const DamageTab = ({
         title={title}
         actions={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             disabled={load.data === null}
             onClick={() => setEditing(true)}
@@ -244,6 +241,7 @@ const DamageTab = ({
               }
               actions={(index, { sign, part }) => (
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   aria-label={`${sign} ${part}: onarıldı`}
@@ -274,6 +272,7 @@ const DamageTab = ({
               const mark = repaired[index] as DamageMark;
               return (
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   aria-label={`${sign} ${part}: yeniden aç`}
@@ -306,4 +305,5 @@ const DamageTab = ({
   );
 };
 
-export { DamageTab };
+export type { Damage, Drafts };
+export { DamageTab, marksOf };

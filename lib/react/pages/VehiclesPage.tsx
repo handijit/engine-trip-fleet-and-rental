@@ -1,13 +1,7 @@
+import { useNavigation, WriteButton } from "@handijitcom/app-kit/react";
 import {
-  ListPage,
-  useNavigation,
-  WriteButton,
-} from "@handijitcom/app-kit/react";
-import {
-  loadTiles,
   ProgramRecordDialog,
   useEngine,
-  useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
@@ -15,20 +9,21 @@ import {
   VEHICLE_STATE_TONES,
   VEHICLE_STATES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import {
-  DataTable,
-  StatusBadge,
-  toast,
-  UISize,
-  UIVariant,
-} from "@handijitcom/ui";
+import { StatusBadge, toast, UISize, UIVariant } from "@handijitcom/ui";
+import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { SendDialog } from "../dialogs/upkeep";
-import { act, countText, kmText, labelIn, LIST_LIMIT, wallText } from "../kit";
-import type { Page } from "../kit";
+import { act, kmText, labelIn, wallText } from "../kit";
+import { listTab, TabbedList } from "../parts/list";
+import { Rules } from "../parts/panel";
 import type { Route, VehiclesTab } from "../routes";
+import {
+  ClassSettings,
+  useChecklistSettings,
+  useVehicleSettings,
+} from "./settings-sections";
 
 /** A vehicle as the program lists it (`vehicles.vehicle:list`). */
 type VehicleRow = {
@@ -45,8 +40,10 @@ type VehicleRow = {
   readonly is_document_due: boolean;
 };
 
+type VehicleList = Exclude<VehiclesTab, "checklist" | "classes" | "rules">;
+
 const FILTERS: Readonly<
-  Record<VehiclesTab, Readonly<Record<string, unknown>>>
+  Record<VehicleList, Readonly<Record<string, unknown>>>
 > = {
   available: { state: ["available"] },
   rented: { state: ["rented", "reserved"] },
@@ -54,7 +51,7 @@ const FILTERS: Readonly<
   documents: { "document-due": true },
   all: {},
 };
-const LABELS: Readonly<Record<VehiclesTab, string>> = {
+const LABELS: Readonly<Record<VehicleList, string>> = {
   available: "Müsait",
   rented: "Kirada",
   off: "Bakımda ve hasarlı",
@@ -62,7 +59,7 @@ const LABELS: Readonly<Record<VehiclesTab, string>> = {
   all: "Tümü",
 };
 const EMPTY: Readonly<
-  Record<Exclude<VehiclesTab, "all">, { title: string; description: string }>
+  Record<Exclude<VehicleList, "all">, { title: string; description: string }>
 > = {
   available: {
     title: "Müsait araç yok.",
@@ -82,51 +79,105 @@ const EMPTY: Readonly<
       "Muayenesi, trafik sigortası ya da kaskosu bitmek üzere olanlar burada listelenir.",
   },
 };
-const TABS = Object.keys(LABELS) as VehiclesTab[];
+const TABS = Object.keys(LABELS) as VehicleList[];
 
-/** Araçlar: the fleet by what each vehicle is doing. */
+const columnsOf = (
+  tab: VehicleList,
+  actions: (row: VehicleRow) => ReactElement
+): readonly DataTableColumn<VehicleRow>[] => {
+  const today = todayIso();
+  return [
+    {
+      key: "plate",
+      label: "Plaka",
+      isAlwaysVisible: true,
+      render: (row) => row.plate,
+    },
+    { key: "title", label: "Araç", render: (row) => row.title },
+    {
+      key: "class",
+      label: "Sınıf",
+      render: (row) => row.vehicle_class_name ?? "–",
+    },
+    {
+      key: "state",
+      label: "Durum",
+      render: (row) => (
+        <StatusBadge tone={VEHICLE_STATE_TONES[row.state] ?? "neutral"}>
+          {labelIn(VEHICLE_STATES, row.state) ?? ""}
+        </StatusBadge>
+      ),
+    },
+    ...(tab === "off"
+      ? [
+          {
+            key: "why",
+            label: "Neden",
+            render: (row: VehicleRow) =>
+              [
+                row.status_note,
+                row.status_until === null
+                  ? null
+                  : `dönüş ${wallText(row.status_until)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "–",
+          },
+        ]
+      : []),
+    {
+      key: "km",
+      label: "Km",
+      isNumeric: true,
+      render: (row) => kmText(row.km) ?? "–",
+    },
+    {
+      key: "documents",
+      label: "En yakın evrak bitişi",
+      render: (row) =>
+        row.next_document_on === null ? (
+          "–"
+        ) : row.is_document_due ? (
+          <StatusBadge
+            tone={row.next_document_on < today ? "danger" : "warning"}
+          >
+            {formatDay(row.next_document_on)}
+          </StatusBadge>
+        ) : (
+          formatDay(row.next_document_on)
+        ),
+    },
+    ...(tab === "off" || tab === "documents"
+      ? [
+          {
+            key: "actions",
+            srLabel: "İşlemler",
+            isPrintHidden: true,
+            render: actions,
+          },
+        ]
+      : []),
+  ];
+};
+
+const VehicleRules = (): ReactElement => (
+  <Rules title="Evrak ve bakım" settings={useVehicleSettings()} />
+);
+const Checklist = (): ReactElement => (
+  <Rules title="Kontrol listesi" settings={useChecklistSettings()} />
+);
+
+/** Araçlar: the fleet by what each vehicle is doing, its classes and its rules. */
 const VehiclesPage = ({
-  tab = "available",
+  tab,
 }: {
   readonly tab?: VehiclesTab;
 }): ReactElement => {
-  const { call, term, lower } = useEngine();
+  const { call, has, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
   const [sending, setSending] = useState<VehicleRow | null>(null);
   const [round, setRound] = useState(0);
-  const counts = useLoad(
-    () =>
-      loadTiles(
-        Object.fromEntries(
-          TABS.map((id) => [
-            id,
-            async () =>
-              (
-                await call<Page<unknown>>("vehicles.vehicle:list", {
-                  filters: FILTERS[id],
-                  limit: 1,
-                })
-              ).total,
-          ])
-        ) as Record<VehiclesTab, () => Promise<number>>
-      ),
-    [round]
-  );
-  const page = useLoad(
-    () =>
-      call<Page<VehicleRow>>("vehicles.vehicle:list", {
-        ...(search === "" ? {} : { search }),
-        filters: FILTERS[tab],
-        ...(tab === "documents"
-          ? { sort: { field: "next_document_on", direction: "asc" } }
-          : {}),
-        limit: LIST_LIMIT,
-      }),
-    [tab, search, round]
-  );
-  const today = todayIso();
   const reload = (): void => setRound((value) => value + 1);
   const add = {
     label: `Yeni ${lower("vehicle")}`,
@@ -140,136 +191,68 @@ const VehiclesPage = ({
     });
   return (
     <>
-      <ListPage
+      <TabbedList
         title={term("vehicle.plural")}
+        tab={tab}
+        round={round}
+        onTab={(id) =>
+          navigation.replace({ view: "vehicles", tab: id as VehiclesTab })
+        }
         primaryAction={add}
-        tabs={{
-          items: TABS.map((id) => ({
+        tabs={TABS.map((id) =>
+          listTab<VehicleRow>({
             id,
             label: LABELS[id],
-            count: counts.data?.[id] ?? null,
-          })),
-          activeId: tab,
-          onChange: (id) => {
-            setSearch("");
-            navigation.replace({ view: "vehicles", tab: id as VehiclesTab });
-          },
-        }}
-        search={{
-          value: search,
-          onChange: setSearch,
-          placeholder: "Plaka, marka, model, şasi ya da HGS no",
-        }}
-        footer={{ count: countText(page.data, lower("vehicle")) }}
-        isLoading={page.isLoading && page.data === null}
-        error={page.error}
-        onRetry={page.reload}
-        isEmpty={page.data?.rows.length === 0}
-        isFiltered={search !== ""}
-        onClearFilter={() => setSearch("")}
-        empty={
-          tab === "all"
-            ? {
-                title: `Henüz ${lower("vehicle")} yok.`,
-                description:
-                  "Tek tek ekleyin ya da Ayarlar › İçe ve dışa aktarma'dan Excel listenizi alın.",
-                action: add,
-              }
-            : EMPTY[tab]
-        }
+            channel: "vehicles.vehicle",
+            filters: FILTERS[id],
+            ...(id === "documents"
+              ? { sort: { field: "next_document_on", direction: "asc" } }
+              : {}),
+            noun: lower("vehicle"),
+            placeholder: "Plaka, marka, model, şasi ya da HGS no",
+            columns: columnsOf(id, (row) => (
+              <RowAction
+                row={row}
+                onSend={() => setSending(row)}
+                onBack={() => back(row)}
+              />
+            )),
+            onOpen: (row) =>
+              navigation.navigate({ view: "vehicle", id: row.id }),
+            empty:
+              id === "all"
+                ? {
+                    title: `Henüz ${lower("vehicle")} yok.`,
+                    description:
+                      "Tek tek ekleyin ya da Ayarlar › İçe ve dışa aktarma'dan Excel listenizi alın.",
+                    action: add,
+                  }
+                : EMPTY[id],
+          })
+        )}
+        panels={[
+          ...(has("rates")
+            ? [
+                {
+                  id: "classes",
+                  label: term("vehicleClass.plural"),
+                  content: <ClassSettings />,
+                },
+              ]
+            : []),
+          ...(has("rental")
+            ? [
+                {
+                  id: "checklist",
+                  label: "Kontrol listesi",
+                  content: <Checklist />,
+                },
+              ]
+            : []),
+          { id: "rules", label: "Kurallar", content: <VehicleRules /> },
+        ]}
         testId="vehicles"
-      >
-        <DataTable<VehicleRow>
-          label={term("vehicle.plural")}
-          rows={page.data?.rows ?? []}
-          getRowKey={(row) => row.id}
-          onRowActivate={(row) =>
-            navigation.navigate({ view: "vehicle", id: row.id })
-          }
-          columns={[
-            {
-              key: "plate",
-              label: "Plaka",
-              isAlwaysVisible: true,
-              render: (row) => row.plate,
-            },
-            {
-              key: "title",
-              label: "Araç",
-              render: (row) => row.title,
-            },
-            {
-              key: "class",
-              label: "Sınıf",
-              render: (row) => row.vehicle_class_name ?? "–",
-            },
-            {
-              key: "state",
-              label: "Durum",
-              render: (row) => (
-                <StatusBadge tone={VEHICLE_STATE_TONES[row.state] ?? "neutral"}>
-                  {labelIn(VEHICLE_STATES, row.state) ?? ""}
-                </StatusBadge>
-              ),
-            },
-            ...(tab === "off"
-              ? [
-                  {
-                    key: "why",
-                    label: "Neden",
-                    render: (row: VehicleRow) =>
-                      [
-                        row.status_note,
-                        row.status_until === null
-                          ? null
-                          : `dönüş ${wallText(row.status_until)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") || "–",
-                  },
-                ]
-              : []),
-            {
-              key: "km",
-              label: "Km",
-              isNumeric: true,
-              render: (row) => kmText(row.km) ?? "–",
-            },
-            {
-              key: "documents",
-              label: "En yakın evrak bitişi",
-              render: (row) =>
-                row.next_document_on === null ? (
-                  "–"
-                ) : row.is_document_due ? (
-                  <StatusBadge
-                    tone={row.next_document_on < today ? "danger" : "warning"}
-                  >
-                    {formatDay(row.next_document_on)}
-                  </StatusBadge>
-                ) : (
-                  formatDay(row.next_document_on)
-                ),
-            },
-            ...(tab === "off" || tab === "documents"
-              ? [
-                  {
-                    key: "actions",
-                    srLabel: "İşlemler",
-                    isPrintHidden: true,
-                    render: (row: VehicleRow) => (
-                      <RowAction
-                        row={row}
-                        onSend={() => setSending(row)}
-                        onBack={() => back(row)}
-                      />
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </ListPage>
+      />
       {isAdding && (
         <ProgramRecordDialog
           record="vehicle"
@@ -311,6 +294,7 @@ const RowAction = ({
   );
   return row.state !== "available" && !isOff ? null : (
     <WriteButton
+      type="button"
       variant={UIVariant.SECONDARY}
       size={UISize.XSMALL}
       onClick={(event) => {

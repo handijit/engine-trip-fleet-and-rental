@@ -70,6 +70,8 @@ const FIELDS: FieldMap = {
   },
   licence_issued_on: { kind: "date", label: "Ehliyetin veriliş tarihi" },
   licence_valid_until: { kind: "date", label: "Ehliyetin geçerlilik tarihi" },
+  is_buyer: { kind: "boolean", label: "Bizden araç aldı", readOnly: true },
+  is_seller: { kind: "boolean", label: "Bize araç sattı", readOnly: true },
 };
 
 type CustomerRow = Readonly<Record<string, unknown>>;
@@ -129,6 +131,8 @@ const CUSTOMER = defineRecord({
     filters: [
       ...contactFilters(["kind", "debtor", "overdue"]),
       { id: "risky", label: "Riskli", field: "risky", kind: "boolean" },
+      { id: "buyer", label: "Alıcı", field: "is_buyer", kind: "boolean" },
+      { id: "seller", label: "Satıcı", field: "is_seller", kind: "boolean" },
     ],
   },
   import: {

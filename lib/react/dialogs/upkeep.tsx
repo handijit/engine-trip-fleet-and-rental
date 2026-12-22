@@ -153,7 +153,7 @@ const PlanDialog = ({
     isForClass: boolean;
   }>({
     name: plan?.name ?? String(MAINTENANCE_PLAN),
-    // Until they are touched a new plan shows the intervals of Ayarlar.
+    // Until they are touched a new plan shows the intervals of Araçlar › Kurallar.
     months: plan === null ? null : textOf(plan.everyMonths),
     km: plan === null ? null : textOf(plan.everyKm),
     startOn: plan?.startOn ?? todayIso(),

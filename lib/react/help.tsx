@@ -1,9 +1,123 @@
 import type { HelpArticle } from "@handijitcom/app-kit/react";
 
+import type { TripModule } from "@handijitcom/engine-trip-fleet-and-rental";
+
 import type { Route } from "./routes";
 
 /** The help panel's articles (TASARIM section 11): one per main task, the open screen's first. */
-const HELP: readonly HelpArticle<Route>[] = [
+const ARTICLES: readonly HelpArticle<Route>[] = [
+  {
+    id: "rental",
+    title: "Araç kiralamak ve teslim etmek",
+    summary: "Kiralamalar > Yeni kiralama; sonra sayfadaki Teslim et.",
+    body: (
+      <p>
+        Yeni kiralama&apos;da kiracıyı, sürücüleri, aracı ve tarihleri yazın;
+        fiyat listeden gelir. Sınıfta teminat alınıyorsa önce Teminat al&apos;a,
+        sonra Teslim et&apos;e basıp km&apos;yi, yakıtı ve hasar krokisini
+        yazın. Sözleşmeyi ve teslim tutanağını imzaya bu adımın sonunda
+        yazdırırsınız.
+      </p>
+    ),
+    keywords: ["kiralama", "sözleşme", "teslim", "sürücü", "teminat"],
+    screens: ["rentals", "calendar"],
+    route: { view: "rentals" },
+  },
+  {
+    id: "return",
+    title: "Aracı iade almak ve farkları kapatmak",
+    summary: "Kiralama > İade al, sonra Farkları kapat ve Kapat.",
+    body: (
+      <p>
+        İade al&apos;da dönüş km&apos;sini, yakıtı ve yeni hasarı yazın. Program
+        km aşımını, eksik yakıtı ve gecikmeyi kendisi bulur; Farkları
+        kapat&apos;ta tutarları onaylarsınız. Borç kalmayınca ve teminat geri
+        verilince Kapat&apos;a basın.
+      </p>
+    ),
+    keywords: ["iade", "dönüş", "km aşımı", "gecikme", "yakıt", "depozito"],
+    screens: ["rentals", "calendar"],
+    route: { view: "rentals" },
+  },
+  {
+    id: "charges",
+    title: "HGS geçişlerini ve cezaları kiracıya yansıtmak",
+    summary: "Ceza ve geçişler > Dosya yükle; sonra Hepsini yansıt.",
+    body: (
+      <p>
+        HGS dökümünü ya da ceza listesini Dosya yükle ile seçin. Program her
+        satırı o gün aracı kullanan kiracıyla eşleştirir; daha önce yazılmış
+        satırı ikinci kez almaz. Kiracıya yansıtılacak sekmesinde Hepsini
+        yansıt&apos;a basınca tutarlar kiracının hesabına yazılır.
+      </p>
+    ),
+    keywords: ["hgs", "ogs", "ceza", "geçiş", "yansıt", "köprü"],
+    screens: ["charges"],
+    route: { view: "charges" },
+  },
+  {
+    id: "till",
+    title: "Tahsilat ve gün sonu",
+    summary: "Kasa ve faturalar: Tahsil et, Ödeme yap, Gün sonu.",
+    body: (
+      <p>
+        Bir kiralamanın ya da satışın parasını kendi sayfasındaki Tahsil et ile
+        alın; makbuzu hemen yazdırabilirsiniz. Akşam Gün sonu&apos;nda kasadaki
+        parayı sayıp yazın: fark varsa nedenini sorar. Kapanan günün hareketleri
+        artık değişmez.
+      </p>
+    ),
+    keywords: ["kasa", "tahsilat", "makbuz", "gün sonu", "sayım"],
+    screens: ["till"],
+    route: { view: "till" },
+  },
+  {
+    id: "deal",
+    title: "Araç satmak: kapora, noter, teslim",
+    summary: "Satışlar > Satış aç; sayfa sıradaki adımı gösterir.",
+    body: (
+      <p>
+        Aracı, alıcıyı ve fiyatı yazın, Kapora al ile ödemeyi alıp makbuzu ve ön
+        protokolü yazdırın. Satış sözleşmesi noterde yapılır; noter gününü
+        yazın, ruhsat, fotoğraf ve ekspertiz raporu tamamsa Teslim et&apos;e
+        basın. Kâr ve ortak payları teslimde kendiliğinden dağıtılır.
+      </p>
+    ),
+    keywords: ["satış", "kapora", "noter", "kredi", "takas", "ortak"],
+    screens: ["deals"],
+    route: { view: "deals" },
+  },
+  {
+    id: "appraisal",
+    title: "Alınacak ya da takasa gelen aracı değerlendirmek",
+    summary: "Alım ve takas > Araç değerlendir: araç, kroki, fiyat, karar.",
+    body: (
+      <p>
+        Plakayı yazınca aracın önceki değerlendirmeleri görünür. Krokide boyalı
+        ve değişen parçaları işaretleyin, vereceğiniz fiyatı ve teklifin son
+        gününü yazın. Anlaşırsanız Stoğa al&apos;a basın: bilgiler stok kartına
+        geçer.
+      </p>
+    ),
+    keywords: ["takas", "değerlendirme", "ekspertiz", "teklif", "alım"],
+    screens: ["appraisals"],
+    route: { view: "appraisals" },
+  },
+  {
+    id: "wanted",
+    title: "Araç arayan müşteriye haber vermek",
+    summary: "Arayışlar > Arayış ekle; uyan araç gelince Bugün'de görünür.",
+    body: (
+      <p>
+        Müşterinin aradığı markayı, modeli ve bütçesini yazın. Stoğa uyan bir
+        araç girince arayış Bugün ekranında haber verilecekler arasına düşer;
+        oradan müşteriye hazır metinle WhatsApp&apos;tan yazabilirsiniz.
+      </p>
+    ),
+    keywords: ["arayış", "talep", "haber ver", "bekleyen"],
+    screens: ["wanted"],
+    route: { view: "wanted" },
+  },
   {
     id: "documents",
     title: "Muayene, sigorta ve kasko bitişleri",
@@ -12,8 +126,8 @@ const HELP: readonly HelpArticle<Route>[] = [
       <p>
         Aracın Özet sekmesinde Tarihleri değiştir&apos;e basıp bitiş günlerini
         yazın. Bitmek üzere olanlar Bugün ekranında ve Araçlar &gt; Evrakı
-        yaklaşan sekmesinde görünür. Kaç gün önce görüneceğini Ayarlar &gt;
-        Evrak ve bakım&apos;dan değiştirirsiniz.
+        yaklaşan sekmesinde görünür. Kaç gün önce görüneceğini aynı sayfanın
+        Kurallar sekmesinden değiştirirsiniz.
       </p>
     ),
     keywords: ["muayene", "sigorta", "kasko", "evrak", "ruhsat"],
@@ -51,12 +165,12 @@ const HELP: readonly HelpArticle<Route>[] = [
     ),
     keywords: ["hasar", "kroki", "boya", "çizik", "göçük", "değişen"],
     screens: ["vehicles", "stock"],
-    route: { view: "vehicles" },
   },
   {
     id: "prices",
     title: "Fiyatları yazmak ve toplu değiştirmek",
-    summary: "Ayarlar > Fiyatlar > Fiyat listesini aç.",
+    summary:
+      "Fiyatlar: günlük fiyatlar, ek kalemler; sezonlar Kurallar sekmesinde.",
     body: (
       <p>
         Her sınıfın günlük fiyatını kiralama süresine ve sezona göre yazın.
@@ -66,7 +180,7 @@ const HELP: readonly HelpArticle<Route>[] = [
       </p>
     ),
     keywords: ["fiyat", "zam", "sezon", "tarife", "indirim", "hafta sonu"],
-    screens: ["settings"],
+    screens: ["prices"],
     route: { view: "prices" },
   },
   {
@@ -92,8 +206,8 @@ const HELP: readonly HelpArticle<Route>[] = [
     body: (
       <p>
         İlan sekmesindeki metin araç bilgilerinden hazırlanır; Kopyala&apos;ya
-        basıp ilan sitesine yapıştırın. Metnin kalıbını Ayarlar &gt; Stok
-        araçlar&apos;dan değiştirirsiniz. Araca konacak tanıtım kartını Diğer
+        basıp ilan sitesine yapıştırın. Metnin kalıbını Stok araçlar &gt;
+        Kurallar&apos;dan değiştirirsiniz. Araca konacak tanıtım kartını Diğer
         işlemler &gt; Taşıt tanıtım kartını yazdır&apos;dan alırsınız.
       </p>
     ),
@@ -128,7 +242,7 @@ const HELP: readonly HelpArticle<Route>[] = [
     ),
     keywords: ["excel", "içe aktar", "liste", "geri al"],
     screens: ["settings"],
-    route: { view: "settings", section: "import" },
+    route: { view: "settings", section: "transfer" },
   },
   {
     id: "backup",
@@ -147,4 +261,26 @@ const HELP: readonly HelpArticle<Route>[] = [
   },
 ];
 
-export { HELP };
+/** The module an article's page is of; one without is of every program. */
+const MODULE_OF: Readonly<Record<string, TripModule>> = {
+  rental: "rental",
+  return: "rental",
+  charges: "charges",
+  prices: "rates",
+  till: "billing",
+  deal: "deals",
+  appraisal: "stock",
+  wanted: "wanted",
+  stock: "stock",
+  listing: "stock",
+  documents: "rates",
+  upkeep: "rates",
+};
+
+/** The articles of the program's own pages. */
+const helpOf = (
+  isModuleOn: (module: string) => boolean
+): readonly HelpArticle<Route>[] =>
+  ARTICLES.filter(({ id }) => isModuleOn(MODULE_OF[id] ?? "core"));
+
+export { helpOf };

@@ -1,55 +1,58 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { useNavigation, Wizard } from "@handijitcom/app-kit/react";
-import { sayError, useEngine } from "@handijitcom/app-kit/program-react";
+import {
+  PatternState,
+  useNavigation,
+  Wizard,
+} from "@handijitcom/app-kit/react";
+import {
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import {
   createRecordClient,
-  RecordField,
   RecordRefusal,
-  recordTerms,
   rowOf,
-  spanOf,
 } from "@handijitcom/app-kit/records";
 import {
-  stockStepsOf,
-  CUSTOMER,
   STOCK_VEHICLE,
+  stockStepsOf,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { FormGrid, FormGridItem, toast } from "@handijitcom/ui";
+import type { FieldMap } from "@handijitcom/engine-kit";
+import { toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { isBlank, missingOf, RecordFields } from "../parts/fields";
+import type { Errors, Values } from "../parts/fields";
 import type { Route } from "../routes";
 
-type Values = Readonly<Record<string, unknown>>;
+/** Whether a field must be filled: the card's own, and what its ownership asks for. */
+const isNeeded = (name: string, ownership: unknown): boolean =>
+  ((STOCK_VEHICLE.fields as FieldMap)[name] as { required?: boolean })
+    .required === true ||
+  (ownership === "consignment"
+    ? ["consignor", "consignor_price"].includes(name)
+    : name === "purchase_price");
 
-const FIELDS = STOCK_VEHICLE.fields;
-type FieldName = keyof typeof FIELDS;
-
-/** Araç al: the vehicle, whose it is, what it cost; its photos and papers wait on its page. */
-const StockNewPage = (): ReactElement => {
-  const { client, term } = useEngine();
+const StockForm = ({
+  initial,
+  displays,
+}: {
+  readonly initial: Values;
+  readonly displays: Errors;
+}): ReactElement => {
+  const { client } = useEngine();
   const navigation = useNavigation<Route>();
-  const [values, setValues] = useState<Values>({
-    ownership: "own",
-    acquired_on: todayIso(),
-  });
-  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  const [values, setValues] = useState<Values>(initial);
+  const [errors, setErrors] = useState<Errors>({});
   const [index, setIndex] = useState(0);
-  const steps = stockStepsOf(values["ownership"] as string);
-  const terms = recordTerms(STOCK_VEHICLE, term);
-  const optionsOf = async (_record: string, search: string) => {
-    const page = await createRecordClient(CUSTOMER, client.answer).list({
-      search,
-      limit: 50,
-    });
-    return (page.rows ?? []).map((row) => ({
-      value: row.id,
-      label: String(row["name"]),
-    }));
-  };
+  const ownership = values["ownership"];
+  const steps = stockStepsOf(ownership as string);
   const save = async (): Promise<void> => {
     const known = new Set([
       "is_foreign_plate",
+      "appraisal",
       ...steps.flatMap((step) => step.fields),
     ]);
     try {
@@ -64,14 +67,10 @@ const StockNewPage = (): ReactElement => {
       toast.success(`${String(row["plate"])} stoğa girdi.`, {
         description: "Fotoğraf ve ruhsatını Belgeler sekmesine ekleyin.",
       });
-      navigation.replace({
-        view: "stock-vehicle",
-        id: row.id,
-        tab: "files",
-      });
+      navigation.replace({ view: "stock-vehicle", id: row.id, tab: "files" });
     } catch (cause) {
       if (!(cause instanceof RecordRefusal)) throw cause;
-      const found = Object.fromEntries(
+      const found: Errors = Object.fromEntries(
         cause.fields.map(({ field, message }) => [
           field.split(".")[0] as string,
           message,
@@ -91,67 +90,101 @@ const StockNewPage = (): ReactElement => {
       stepIndex={index}
       onStepChange={setIndex}
       finishLabel="Stoğa al"
-      isDirty={Object.keys(values).length > 2}
-      onCancel={() => navigation.navigate({ view: "stock" })}
+      isDirty={Object.entries(values).some(
+        ([name, value]) => !isBlank(value) && value !== initial[name]
+      )}
+      onCancel={() =>
+        navigation.navigate(
+          typeof initial["appraisal"] === "string"
+            ? { view: "appraisal", id: initial["appraisal"] }
+            : { view: "stock" }
+        )
+      }
       onFinish={save}
       testId="stock-new"
-      steps={steps.map(({ id, label, fields }) => ({
-        id,
-        label,
-        validate: () => {
-          const missing = Object.fromEntries(
-            fields
-              .filter((name) => {
-                const value = values[name];
-                return (
-                  isNeeded(name, values["ownership"] as string) &&
-                  (value === undefined || value === null || value === "")
-                );
-              })
-              .map((name) => [name, "Bu alan boş kalmaz."])
-          );
-          setErrors(missing);
-          return Object.keys(missing).length === 0
-            ? null
-            : "İşaretli alanları doldurun.";
-        },
-        render: () => (
-          <FormGrid>
-            {fields.map((name) => (
-              <FormGridItem key={name} span={spanOf(FIELDS[name as FieldName])}>
-                <RecordField
-                  name={name}
-                  field={
-                    {
-                      ...FIELDS[name as FieldName],
-                      required: isNeeded(name, values["ownership"] as string),
-                    } as never
-                  }
-                  label={terms.label(FIELDS[name as FieldName].label)}
-                  value={values[name] ?? null}
-                  onChange={(value) => {
-                    setValues({ ...values, [name]: value });
-                    setErrors({ ...errors, [name]: "" });
-                  }}
-                  {...(errors[name] ? { error: errors[name] } : {})}
-                  resolve={terms.label}
-                  options={optionsOf}
-                />
-              </FormGridItem>
-            ))}
-          </FormGrid>
-        ),
-      }))}
+      steps={steps.map(({ id, label, fields }) => {
+        const required = fields.filter((name) => isNeeded(name, ownership));
+        return {
+          id,
+          label,
+          validate: () => {
+            const missing = missingOf(required, values);
+            setErrors(missing);
+            return Object.keys(missing).length === 0
+              ? null
+              : "İşaretli alanları doldurun.";
+          },
+          render: () => (
+            <RecordFields
+              record={STOCK_VEHICLE}
+              names={fields}
+              values={values}
+              errors={errors}
+              displays={displays}
+              required={required}
+              onChange={(changed, name) => {
+                setValues(changed);
+                setErrors({ ...errors, [name]: undefined });
+              }}
+            />
+          ),
+        };
+      })}
     />
   );
 };
 
-/** Whether a field must be filled: the card's own, and what its ownership asks for. */
-const isNeeded = (name: string, ownership: string): boolean =>
-  ("required" in FIELDS[name as FieldName] &&
-    (FIELDS[name as FieldName] as { required?: boolean }).required === true) ||
-  (ownership === "consignment"
-    ? ["consignor", "consignor_price"].includes(name)
-    : name === "purchase_price");
+/** Araç al: the vehicle, whose it is, what it cost; its photos and papers wait on its page. */
+const StockNewPage = ({
+  appraisal,
+}: {
+  /** The appraisal it is bought by: the vehicle, its seller and the offer come from there. */
+  readonly appraisal?: string;
+}): ReactElement => {
+  const { call } = useEngine();
+  const load = useLoad(
+    () =>
+      appraisal === undefined
+        ? Promise.resolve({})
+        : call<Values>("stock.appraisal:get", appraisal),
+    [appraisal]
+  );
+  const row: Values | null = load.data;
+  const fresh = { ownership: "own", acquired_on: todayIso() };
+  return (
+    <PatternState
+      isLoading={row === null && load.error === null}
+      error={load.error}
+      onRetry={load.reload}
+    >
+      {row !== null && (
+        <StockForm
+          initial={
+            appraisal === undefined
+              ? fresh
+              : {
+                  ...fresh,
+                  appraisal,
+                  ...Object.fromEntries(
+                    [
+                      "plate",
+                      "vin",
+                      "make",
+                      "model",
+                      "model_year",
+                      "km",
+                      "body",
+                    ].map((name) => [name, row[name] ?? null])
+                  ),
+                  purchase_price: row["offered_price"] ?? null,
+                  seller: row["customer"] ?? null,
+                }
+          }
+          displays={{ seller: row["customer_name"] as string | undefined }}
+        />
+      )}
+    </PatternState>
+  );
+};
 
 export { StockNewPage };

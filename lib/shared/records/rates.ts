@@ -48,7 +48,7 @@ const VEHICLE_CLASS = defineRecord({
       label: "Günlük km sınırı",
       min: 0,
       max: 5_000,
-      help: "Boş bırakılırsa Ayarlar'daki sınır geçerlidir.",
+      help: "Boş bırakılırsa Kiralamalar › Kurallar'daki sınır geçerlidir.",
     },
     extra_km_price: {
       kind: "number",

@@ -1,24 +1,49 @@
-import type { LICENSE_SECTION } from "@handijitcom/app-kit/program-react";
+import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 
-/** Ayarlar's sections. */
-type SettingsSection =
-  | "company"
+type VehiclesTab =
+  | "available"
+  | "rented"
+  | "off"
+  | "documents"
+  | "all"
   | "classes"
-  | "prices"
-  | "extras"
-  | "rental"
-  | "vehicles"
-  | "stock"
-  | "messages"
-  | "import"
-  | "sample"
-  | "backup"
-  | typeof LICENSE_SECTION;
-
-type VehiclesTab = "available" | "rented" | "off" | "documents" | "all";
+  | "checklist"
+  | "rules";
+type PricesTab = "list" | "extras" | "rules";
+type StaffTab = "active" | "left" | "all";
 type StockTab =
-  "in_stock" | "reserved" | "consignment" | "partnership" | "sold" | "all";
-type CustomersTab = "person" | "company" | "debtors" | "risky" | "all";
+  | "in_stock"
+  | "reserved"
+  | "consignment"
+  | "partnership"
+  | "sold"
+  | "all"
+  | "rules";
+type TillTab =
+  "collections" | "payments" | "advances" | "deposits" | "invoices" | "till";
+type RentalsTab =
+  "reservations" | "draft" | "open" | "overdue" | "closing" | "all" | "rules";
+type ChargesTab = "unmatched" | "matched" | "charged" | "disputed" | "all";
+type AppraisalsTab = "open" | "accepted" | "rejected" | "expired";
+type DealsTab = "board" | "all";
+type WantedTab = "matched" | "open" | "closed";
+type CustomersTab =
+  | "person"
+  | "company"
+  | "buyers"
+  | "sellers"
+  | "partners"
+  | "debtors"
+  | "risky"
+  | "all";
+
+/** A place of the plan a new rental starts from. */
+type RentalStart = {
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly vehicle?: string;
+  readonly vehicleClass?: string;
+};
 
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
@@ -31,24 +56,114 @@ type Route =
       readonly tab?: string;
     }
   | { readonly view: "stock"; readonly tab?: StockTab }
-  | { readonly view: "stock-new" }
+  | {
+      readonly view: "stock-new";
+      /** The appraisal the vehicle is bought by. */
+      readonly appraisal?: string;
+    }
   | {
       readonly view: "stock-vehicle";
       readonly id: string;
       /** `summary`, `expenses`, `damage`, `interests`, `files`, `listing`. */
       readonly tab?: string;
     }
-  | { readonly view: "customers"; readonly tab?: CustomersTab }
+  | {
+      readonly view: "customers";
+      readonly tab?: CustomersTab;
+      readonly isAdding?: boolean;
+    }
+  | {
+      readonly view: "staff";
+      readonly tab?: StaffTab;
+      readonly isAdding?: boolean;
+    }
   | {
       readonly view: "customer";
       readonly id: string;
       /** `summary`, `account`, `files`. */
       readonly tab?: string;
     }
-  | { readonly view: "prices" }
+  | {
+      readonly view: "calendar";
+      /** "Müsaitlik sor" stands open (F2). */
+      readonly isAsking?: boolean;
+    }
+  | { readonly view: "rentals"; readonly tab?: RentalsTab }
+  | {
+      readonly view: "rental-new";
+      /** What the wizard opens with: a draft contract, a reservation, or a place of the plan. */
+      readonly contract?: string;
+      readonly reservation?: string;
+      readonly start?: RentalStart;
+    }
+  | {
+      readonly view: "rental";
+      readonly id: string;
+      /** `summary`, `drivers`, `handover`, `account`, `notice`, `history`. */
+      readonly tab?: string;
+    }
+  | { readonly view: "reservation"; readonly id: string }
+  | {
+      readonly view: "handover";
+      readonly id: string;
+      readonly kind: "in" | "out";
+    }
+  | { readonly view: "return"; readonly id: string }
+  | {
+      readonly view: "charges";
+      readonly tab?: ChargesTab;
+      /** One of them opened at once (from Bugün). */
+      readonly charge?: string;
+    }
+  | { readonly view: "charges-import" }
+  | { readonly view: "appraisals"; readonly tab?: AppraisalsTab }
+  | {
+      readonly view: "appraisal";
+      /** Null: a new one. */
+      readonly id: string | null;
+      readonly isEditing?: boolean;
+    }
+  | {
+      readonly view: "deals";
+      readonly tab?: DealsTab;
+      /** The form of a new one stands open (Ctrl+N). */
+      readonly isAdding?: boolean;
+    }
+  | {
+      readonly view: "deal";
+      readonly id: string;
+      /** `summary`, `account`, `tradein`, `files`, `shares`. */
+      readonly tab?: string;
+      /** Opened just now: its down payment is asked for at once. */
+      readonly isNew?: boolean;
+    }
+  | {
+      readonly view: "wanted";
+      readonly tab?: WantedTab;
+      readonly isAdding?: boolean;
+    }
+  | { readonly view: "till"; readonly tab?: TillTab }
+  | { readonly view: "invoice"; readonly id: string }
+  | { readonly view: "day-end" }
+  | { readonly view: "day-ends" }
+  | { readonly view: "prices"; readonly tab?: PricesTab }
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "import" }
-  | { readonly view: "settings"; readonly section?: SettingsSection };
+  | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
-export type { CustomersTab, Route, SettingsSection, StockTab, VehiclesTab };
+export type {
+  AppraisalsTab,
+  ChargesTab,
+  CustomersTab,
+  DealsTab,
+  PricesTab,
+  RentalStart,
+  RentalsTab,
+  Route,
+  StaffTab,
+  StockTab,
+  TillTab,
+  VehiclesTab,
+  WantedTab,
+};

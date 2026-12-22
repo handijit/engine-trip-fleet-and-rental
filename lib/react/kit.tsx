@@ -5,6 +5,7 @@ import {
   ProgramRefusalError,
 } from "@handijitcom/app-kit";
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
+import type { PaymentMethod, PhotoItem } from "@handijitcom/app-kit/react";
 import {
   sayError,
   useEngine,
@@ -15,11 +16,15 @@ import {
   Combobox,
   Field,
   FormGridItem,
+  Input,
   MoneyInput,
   ReadOnlyValue,
+  ScaledInput,
+  Select,
+  Textarea,
   toast,
 } from "@handijitcom/ui";
-import type { FormGridSpan } from "@handijitcom/ui";
+import type { FieldChildProps, FormGridSpan } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { createContext, useContext, useState } from "react";
 
@@ -38,9 +43,50 @@ const AttachmentsContext = createContext<AttachmentApi | null>(null);
 const useAttachments = (): AttachmentApi | null =>
   useContext(AttachmentsContext);
 
+/** A `data:` URL's bytes. */
+const bytesOf = (dataUrl: string): Uint8Array => {
+  const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1)
+    bytes[index] = binary.charCodeAt(index);
+  return bytes;
+};
+/** Files the photos of a step beside its record; what is refused is said, the record stands. */
+const attachPhotos = async (
+  files: AttachmentApi | null,
+  entity: { readonly type: string; readonly id: string },
+  photos: readonly PhotoItem[]
+): Promise<void> => {
+  if (files === null || photos.length === 0) return;
+  const outcomes = await files.attachBytes({
+    entity,
+    source: "file",
+    files: photos.map(({ name, dataUrl }) => ({
+      name,
+      bytes: bytesOf(dataUrl),
+    })),
+  });
+  for (const outcome of outcomes)
+    if (outcome.status === "rejected")
+      toast.error(`${outcome.fileName}: ${outcome.message}`);
+};
+
 /** What opens a record's page, for a `Reference`; nothing without an id. */
 const useOpen = (): ReturnType<typeof useOpenRoute<Route>> =>
   useOpenRoute<Route>();
+
+/** How the dialogs' ways to pay are named by the engine. */
+const METHOD_OF: Readonly<
+  Record<PaymentMethod, "card" | "cash" | "wire_transfer">
+> = { cash: "cash", card: "card", transfer: "wire_transfer" };
+/** The ways a consumer's rent is paid: never in cash (Kiralama Yön. md. 14). */
+const NO_CASH: readonly PaymentMethod[] = ["card", "transfer"];
+
+/** Days from a day: `2026-12-30` moved by 3. */
+const plusDays = (day: string, count: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
 /** The label of a choice's value. */
 const labelIn = (
@@ -139,24 +185,20 @@ const act = async (work: () => Promise<unknown>): Promise<void> => {
 
 type CustomerChoice = Named & { readonly phone: string | null };
 
-/** A customer picked by searching name or phone. */
-const CustomerField = ({
+/** The box a customer is searched in by name or phone. */
+const CustomerSelect = ({
+  control: { id, ...aria },
   label,
   value,
   onChange,
-  error,
-  hint,
   exclude,
-  isRequired = false,
 }: {
+  readonly control: FieldChildProps;
   readonly label: string;
   readonly value: Named | null;
   readonly onChange: (customer: Named | null) => void;
-  readonly error?: string | undefined;
-  readonly hint?: string;
   /** A customer that is not offered (the one already kept). */
-  readonly exclude?: string;
-  readonly isRequired?: boolean;
+  readonly exclude?: string | undefined;
 }): ReactElement => {
   const { call } = useEngine();
   const [search, setSearch] = useState("");
@@ -179,36 +221,55 @@ const CustomerField = ({
       ? options
       : [{ value: value.id, label: value.name }, ...options];
   return (
-    <Field
+    <Combobox<string>
+      {...aria}
+      id={id}
       label={label}
-      isRequired={isRequired}
-      error={error}
-      {...(hint === undefined ? {} : { hint })}
-    >
-      {({ id, ...aria }) => (
-        <Combobox<string>
-          {...aria}
-          id={id}
-          label={label}
-          options={chosen}
-          value={value?.id ?? null}
-          onChange={(picked) => {
-            const row = rows.find((each) => each.id === picked);
-            onChange(row === undefined ? null : { id: row.id, name: row.name });
-          }}
-          onSearch={setSearch}
-          isLoading={page.isLoading}
-          labels={{
-            placeholder: "Seçin",
-            searchPlaceholder: "Ad ya da telefon",
-            emptyMessage: "Bulunamadı.",
-            clearLabel: "Seçimi kaldır",
-          }}
-        />
-      )}
-    </Field>
+      options={chosen}
+      value={value?.id ?? null}
+      onChange={(picked) => {
+        const row = rows.find((each) => each.id === picked);
+        onChange(row === undefined ? null : { id: row.id, name: row.name });
+      }}
+      onSearch={setSearch}
+      isLoading={page.isLoading}
+      labels={{
+        placeholder: "Seçin",
+        searchPlaceholder: "Ad ya da telefon",
+        emptyMessage: "Bulunamadı.",
+        clearLabel: "Seçimi kaldır",
+      }}
+    />
   );
 };
+
+/** A customer picked by searching name or phone. */
+const CustomerField = ({
+  label,
+  error,
+  hint,
+  isRequired = false,
+  ...select
+}: {
+  readonly label: string;
+  readonly value: Named | null;
+  readonly onChange: (customer: Named | null) => void;
+  readonly error?: string | undefined;
+  readonly hint?: string;
+  readonly exclude?: string;
+  readonly isRequired?: boolean;
+}): ReactElement => (
+  <Field
+    label={label}
+    isRequired={isRequired}
+    error={error}
+    {...(hint === undefined ? {} : { hint })}
+  >
+    {(control) => (
+      <CustomerSelect {...select} label={label} control={control} />
+    )}
+  </Field>
+);
 
 /** An amount in lira, kept in kuruş. */
 const MoneyField = ({
@@ -244,6 +305,140 @@ const MoneyField = ({
   </Field>
 );
 
+/** One of a few choices, from a list. */
+const ChoiceField = <Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  error,
+  hint,
+  isRequired = false,
+}: {
+  readonly label: string;
+  readonly options: readonly {
+    readonly value: Value;
+    readonly label: string;
+  }[];
+  readonly value: Value | null;
+  readonly onChange: (value: Value) => void;
+  readonly error?: string | undefined;
+  readonly hint?: string | undefined;
+  readonly isRequired?: boolean;
+}): ReactElement => (
+  <Field
+    label={label}
+    error={error}
+    isRequired={isRequired}
+    {...(hint === undefined ? {} : { hint })}
+  >
+    {(props) => (
+      <Select<Value>
+        {...props}
+        label={label}
+        options={[...options]}
+        value={value}
+        onChange={onChange}
+        placeholder="Seçin"
+      />
+    )}
+  </Field>
+);
+
+/** A whole number (km, days), with its unit beside it. */
+const WholeField = ({
+  label,
+  value,
+  onChange,
+  suffix,
+  error,
+  hint,
+  isRequired = false,
+}: {
+  readonly label: string;
+  readonly value: number | null;
+  readonly onChange: (value: number | null) => void;
+  readonly suffix?: string;
+  readonly error?: string | undefined;
+  readonly hint?: string | undefined;
+  readonly isRequired?: boolean;
+}): ReactElement => (
+  <Field
+    label={label}
+    error={error}
+    isRequired={isRequired}
+    {...(hint === undefined ? {} : { hint })}
+  >
+    {(props) => (
+      <ScaledInput
+        {...props}
+        scaleDigits={0}
+        min={0}
+        value={value}
+        onChange={onChange}
+        {...(suffix === undefined ? {} : { suffix })}
+      />
+    )}
+  </Field>
+);
+
+/** A line or a few lines of text. */
+const TextField = ({
+  label,
+  value,
+  onChange,
+  rows = 1,
+  placeholder,
+  error,
+  hint,
+  isRequired = false,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly rows?: number;
+  readonly placeholder?: string;
+  readonly error?: string | undefined;
+  readonly hint?: string | undefined;
+  readonly isRequired?: boolean;
+}): ReactElement => (
+  <Field
+    label={label}
+    error={error}
+    isRequired={isRequired}
+    {...(hint === undefined ? {} : { hint })}
+  >
+    {(props) =>
+      rows === 1 ? (
+        <Input
+          {...props}
+          value={value}
+          {...(placeholder === undefined ? {} : { placeholder })}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      ) : (
+        <Textarea
+          {...props}
+          rows={rows}
+          value={value}
+          {...(placeholder === undefined ? {} : { placeholder })}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )
+    }
+  </Field>
+);
+
+/** The fields a refusal names, by the first of each; null when it names none. */
+const refusedFields = (
+  cause: unknown
+): Readonly<Record<string, string>> | null =>
+  cause instanceof ProgramRefusalError && cause.fields.length > 0
+    ? Object.fromEntries(
+        cause.fields.map(({ field, message }) => [field, message])
+      )
+    : null;
+
 /** A fact of a card: its name over its value, "–" when there is none. */
 const Fact = ({
   label,
@@ -271,18 +466,27 @@ export type { Named, Option, Page };
 export {
   nextStepOn,
   act,
+  attachPhotos,
   AttachmentsContext,
+  ChoiceField,
   countText,
   CustomerField,
+  CustomerSelect,
   dayText,
   Fact,
   kmText,
   labelIn,
   LIST_LIMIT,
+  METHOD_OF,
   MoneyField,
   moneyText,
+  NO_CASH,
+  plusDays,
+  refusedFields,
+  TextField,
   useAttachments,
   useOpen,
   useSave,
   wallText,
+  WholeField,
 };

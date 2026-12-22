@@ -21,5 +21,8 @@ const TRIP_RECORD_TYPES = Object.freeze({
 /** A state's colour on the screens (`ux/trip-fleet-and-rental.md` sections 1.2 and 2.2). */
 type Tone = "info" | "warning" | "success" | "danger" | "neutral";
 
-export type { Tone };
+/** A record of the engine by its type and id, as another package's row names it. */
+type SourceRef = { readonly type: string; readonly id: string };
+
+export type { SourceRef, Tone };
 export { TRIP_RECORD_TYPES };
