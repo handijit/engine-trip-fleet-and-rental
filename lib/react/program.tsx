@@ -18,7 +18,7 @@ import {
   omit,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { TripProgramDefinition } from "@handijitcom/engine-trip-fleet-and-rental";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { helpOf } from "./help";
@@ -133,19 +133,6 @@ const RunCommand = ({
   return null;
 };
 
-/** The screens that hold what was not saved yet: an import taken back does not empty them. */
-const HALF_FILLED: ReadonlySet<Route["view"]> = new Set([
-  "import",
-  "settings",
-  "rental-new",
-  "handover",
-  "return",
-  "stock-new",
-  "appraisal",
-  "charges-import",
-  "day-end",
-]);
-
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const TripProgram: FC<TripProgramProps> = ({
   program,
@@ -153,9 +140,6 @@ const TripProgram: FC<TripProgramProps> = ({
   tours: own = NO_TOURS,
 }) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
-  // An import may be taken back from its message while another screen is open: that screen is
-  // then drawn again and reads what is left.
-  const [imports, setImports] = useState(0);
   const items = useMemo(
     () =>
       program.menu.map((id) => {
@@ -307,23 +291,12 @@ const TripProgram: FC<TripProgramProps> = ({
       case "report":
         return <ReportDetailScreen key={route.id} id={route.id} />;
       case "import":
-        return (
-          <ImportPage
-            onDone={(outcome) => {
-              if (outcome !== "cancelled") setImports((count) => count + 1);
-            }}
-          />
-        );
+        return <ImportPage />;
       case "settings":
         // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
         return <SettingsScreen bridge={bridge} {...omit(route, "view")} />;
     }
   };
-  const drawn = (route: Route): ReactNode => (
-    <Fragment key={HALF_FILLED.has(route.view) ? "kept" : imports}>
-      {screenOf(route)}
-    </Fragment>
-  );
   return (
     <ProgramFrame<Route>
       name={program.name}
@@ -381,10 +354,10 @@ const TripProgram: FC<TripProgramProps> = ({
             {hasRental ? (
               // A long rental's month that came is on the account before a screen counts it.
               <DayStart channel="rental.longTerm.accrue">
-                {drawn(route)}
+                {screenOf(route)}
               </DayStart>
             ) : (
-              drawn(route)
+              screenOf(route)
             )}
           </AttachmentsContext>
         </EngineProvider>
