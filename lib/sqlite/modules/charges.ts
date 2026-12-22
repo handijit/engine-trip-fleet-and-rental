@@ -25,7 +25,7 @@ import { createRoadImport, ROAD_FIELDS } from "../charges-import";
 import type { RoadRequest, RoadState } from "../charges-import";
 import { id, reason } from "../input";
 import { draftInvoice } from "../invoicing";
-import { byAccount, has, searchIn } from "../search";
+import { CHARGE_TEXT, has, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { TRIP_TABLE } from "../schema";
@@ -83,13 +83,15 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
   };
 
   const chargeRecord = (): RecordService => {
+    // The few vehicles first, then the texts, then the rentals: a row stops at the first that has it.
     const text = searchIn([
-      has("t.search"),
       `t.vehicle_id IN (SELECT sv.id FROM trip_vehicle sv WHERE ${has("sv.search")})`,
-      `t.line_id IN (SELECT sl.id FROM trip_rental_line sl JOIN trip_rental_contract sk ON sk.id = sl.contract_id
-        WHERE ${has("sk.search")})`,
-      `t.line_id IN (SELECT sl.id FROM trip_rental_line sl JOIN trip_rental_contract sk ON sk.id = sl.contract_id
-        WHERE ${byAccount("sk.account_id")})`,
+      CHARGE_TEXT,
+      `t.line_id IN (SELECT sl.id FROM trip_rental_contract sk
+          CROSS JOIN trip_rental_line sl ON sl.contract_id = sk.id WHERE ${has("sk.search")}
+        UNION ALL SELECT sl.id FROM party_account sa CROSS JOIN party_contact sc ON sc.id = sa.contact_id
+          CROSS JOIN trip_rental_contract sk ON sk.account_id = sa.id
+          CROSS JOIN trip_rental_line sl ON sl.contract_id = sk.id WHERE ${has("sc.search")})`,
     ]);
     const record = tableRecord(data, {
       table: TRIP_TABLE.chargeback,

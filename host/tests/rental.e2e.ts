@@ -18,6 +18,7 @@ import {
   more,
   openRow,
   row,
+  stays,
   tab,
 } from "./drive";
 import {
@@ -174,6 +175,8 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     const damage = item(/Ezik/);
     await field(damage, "Kiracıdan istenecek").fill("400");
     await choose(damage, "Güvence", /[Ss]ürücü/);
+    await menu(page, "Takvim");
+    await stays(page);
     await button(page, /^Farkları kapat/).click();
     await fact(page, /[Ee]ksper raporu/);
     const report = join(tmpdir(), `eksper-${String(Date.now())}.pdf`);

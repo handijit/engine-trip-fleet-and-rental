@@ -21,6 +21,7 @@ import {
   openRow,
   row,
   settings,
+  stays,
   tab,
 } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
@@ -90,6 +91,15 @@ test("a fleet and a gallery from the first start on", async () => {
     await choose(box, "Bölge", /Sol ön kapı/);
     await choose(box, "Hasar türü", /Çizik/);
     await button(box, "Kaydet").click();
+    // Neither the menu, a tab nor Vazgeç drops the drawing without a question.
+    for (const leave of [
+      () => menu(page, "Fiyatlar"),
+      () => tab(page, /^Özet/),
+      () => button(page, "Vazgeç").first().click(),
+    ]) {
+      await leave();
+      await stays(page);
+    }
     await button(page, "Krokiyi kaydet").click();
     await expect(page.getByText("Hasar krokisi kaydedildi.")).toBeVisible();
     await expect(page.getByText(/Sol ön kapı/).first()).toBeVisible();
@@ -138,8 +148,17 @@ test("a fleet and a gallery from the first start on", async () => {
     await expect(grid.getByRole("row", { name: /Ekonomi/ })).toContainText(
       "1.450,00 TL"
     );
+    await menu(page, "Araçlar");
+    await stays(page);
+    await tab(page, /^Kurallar/);
+    await stays(page);
     await button(page, "Yürürlüğe koy").click();
     await expect(page.getByText("Yeni fiyatlar yürürlükte.")).toBeVisible();
+    // Saved: nothing is asked any more.
+    await menu(page, "Araçlar");
+    await expect(page.getByRole("heading", { name: "Araçlar" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await menu(page, "Fiyatlar");
     await button(page, "Toplu değiştir").click();
     const box = dialog(page);
     await field(box, "Oran").fill("10");

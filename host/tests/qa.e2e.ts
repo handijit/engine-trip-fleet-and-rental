@@ -418,6 +418,8 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
 /** Papers the law and the engine's document name, and a listing's price as listings write it. */
 const allow = [
   ...DEFAULT_ALLOW,
+  // The way to pay, with the currency the day end counts it in ("Kart" alone is the kit's own).
+  "Kart (TL)",
   /[Tt]anıtım kartı/u,
   /[Aa]raç kartı/u,
   /Fiyat: [\d.]+ TL/u,

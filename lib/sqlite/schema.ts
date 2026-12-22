@@ -238,7 +238,7 @@ const TABLES = {
     index: [["status"], ["account_id"]],
     raw: [
       // A search reads this and no row: counted whole, shown from the newest until a page is full.
-      "CREATE INDEX $_recent_idx ON $ (starts_at, vehicle_id, account_id, search, id) WHERE deleted_at IS NULL",
+      "CREATE INDEX $_recent_idx ON $ (starts_at, vehicle_id, account_id, search, deleted_at, id) WHERE deleted_at IS NULL",
     ],
     checks: [
       "ends_at > starts_at",
@@ -399,8 +399,11 @@ const TABLES = {
     raw: [
       // A vehicle's charges with what they bring, which the profit report adds up without the rows.
       "CREATE INDEX $_vehicle_idx ON $ (vehicle_id, occurred_at, status, kind, amount, fee_amount, id) WHERE deleted_at IS NULL",
-      "CREATE INDEX $_day_idx ON $ (occurred_at, kind) WHERE deleted_at IS NULL",
+      // What a search asks of a row stands in it, `deleted_at` too: without it SQLite reads the row.
+      "CREATE INDEX $_day_idx ON $ (occurred_at, kind, vehicle_id, line_id, search, deleted_at, id) WHERE deleted_at IS NULL",
       "CREATE INDEX $_state_idx ON $ (status, occurred_at, kind, due_on) WHERE deleted_at IS NULL",
+      // For `CHARGE_TEXT` alone: a condition no list has keeps the planner from walking a list by it.
+      "CREATE INDEX $_text_idx ON $ (search) WHERE deleted_at IS NULL AND search <> ''",
     ],
     search: ["document_no", "place"],
     checks: ["status <> 'waived' OR waive_reason <> ''"],

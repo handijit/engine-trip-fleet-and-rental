@@ -34,6 +34,18 @@ const CONTRACT_HAS = `${byVehicle("t.vehicle_id")} OR ${byAccount("t.account_id"
     CROSS JOIN trip_rental_line sl ON sl.contract_id = sw.contract_id
     WHERE sw.swapped_from_id IS NOT NULL AND sl.deleted_at IS NULL AND ${byVehicle("sl.vehicle_id")})`;
 
+/**
+ * A charge `t` with the word in its own text. A gate's name stands in thousands of rows: each text is
+ * looked at once, by a step along the index from one to the next.
+ */
+const CHARGE_TEXT = `t.search IN (WITH RECURSIVE texts (search) AS (
+    SELECT MIN(search) FROM trip_chargeback WHERE deleted_at IS NULL AND search <> ''
+    UNION ALL
+    SELECT (SELECT MIN(n.search) FROM trip_chargeback n
+      WHERE n.deleted_at IS NULL AND n.search <> '' AND n.search > texts.search)
+    FROM texts WHERE texts.search IS NOT NULL)
+  SELECT search FROM texts WHERE ${has("search")})`;
+
 /** A search as the condition of its words, each in one of the `parts`. */
 const clauseOf = (text: string, parts: readonly string[]): Clause => {
   const word = `(${parts.join(" OR ")})`;
@@ -89,4 +101,4 @@ const searchIn = (
       }),
 });
 
-export { byAccount, CONTRACT_HAS, has, newestContracts, searchIn };
+export { CHARGE_TEXT, CONTRACT_HAS, has, newestContracts, searchIn };

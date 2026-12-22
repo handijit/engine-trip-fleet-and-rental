@@ -113,6 +113,8 @@ const RESERVATION = defineRecord({
     phone: { kind: "phone", label: "Telefon", required: true, search: true },
     customer: {
       ...CUSTOMER_REF,
+      // Not "Müşteri": a file's column of that name holds the caller's name (`contact_name`).
+      label: "Kayıtlı müşteri",
       help: "Boş bırakılırsa ödeme alınırken ya da sözleşme yapılırken kartı açılır.",
     },
     contact_id_no: { kind: "text", label: "Kimlik no", maxLength: 30 },

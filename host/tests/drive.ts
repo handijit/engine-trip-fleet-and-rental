@@ -74,6 +74,14 @@ export const choose = async (
 
 export const tab = (page: Page, name: RegExp) =>
   page.getByRole("tab", { name }).first().click();
+/** The question before a draft is dropped; answered with staying. */
+export const stays = async (page: Page): Promise<void> => {
+  const question = page
+    .locator('[role="dialog"], [role="alertdialog"]')
+    .filter({ hasText: "Kaydedilmemiş değişiklikler var" });
+  await button(question, "Vazgeç").click();
+  await expect(question).toHaveCount(0);
+};
 export const row = (page: Page, text: string | RegExp) =>
   page.getByRole("row", { name: text }).first();
 export const more = async (page: Page, name: string): Promise<void> => {
