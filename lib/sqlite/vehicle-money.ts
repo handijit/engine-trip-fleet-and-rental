@@ -87,7 +87,7 @@ const vehicleMoney = (
   FROM (${rentShares(isOne ? OF_VEHICLE : undefined)}) s JOIN trip_vehicle v ON v.id = s.vehicle_id
   UNION ALL
   SELECT h.id, v.object_id, substr(h.occurred_at, 1, 10), 'Yansıtma', ${CHARGE_WITHOUT_VAT}, 0
-  FROM trip_chargeback h JOIN trip_vehicle v ON v.id = h.vehicle_id
+  FROM trip_chargeback h INDEXED BY trip_chargeback_vehicle_idx JOIN trip_vehicle v ON v.id = h.vehicle_id
   WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${CHARGED}
   UNION ALL
   SELECT d.id || ':price', t.object_id, d.delivered_on, 'Satış', d.price, 0

@@ -394,9 +394,11 @@ const TABLES = {
       waive_reason: text,
     },
     unique: [["source_hash"]],
-    index: [["vehicle_id", "occurred_at"], ["line_id"]],
+    index: [["line_id"]],
     // The lists of a fleet's hundreds of thousands: counted and paged out of the index.
     raw: [
+      // A vehicle's charges with what they bring, which the profit report adds up without the rows.
+      "CREATE INDEX $_vehicle_idx ON $ (vehicle_id, occurred_at, status, kind, amount, fee_amount, id) WHERE deleted_at IS NULL",
       "CREATE INDEX $_day_idx ON $ (occurred_at, kind) WHERE deleted_at IS NULL",
       "CREATE INDEX $_state_idx ON $ (status, occurred_at, kind, due_on) WHERE deleted_at IS NULL",
     ],
