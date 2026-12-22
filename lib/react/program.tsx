@@ -1,6 +1,7 @@
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import {
   createHelpScreenOf,
+  DayStart,
   EngineProvider,
   FirstStart,
   ImportPage,
@@ -353,7 +354,14 @@ const TripProgram: FC<TripProgramProps> = ({
                 onDone={() => setCommand(null)}
               />
             )}
-            {screenOf(route)}
+            {hasRental ? (
+              // A long rental's month that came is on the account before a screen counts it.
+              <DayStart channel="rental.longTerm.accrue">
+                {screenOf(route)}
+              </DayStart>
+            ) : (
+              screenOf(route)
+            )}
           </AttachmentsContext>
         </EngineProvider>
       )}

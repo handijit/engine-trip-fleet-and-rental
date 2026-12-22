@@ -3,6 +3,7 @@ import { SAMPLE_CHANNELS } from "@handijitcom/engine-kit";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 
 import { TRIP_MIGRATION_CHAIN } from "../chain";
+import { keepWhatIsUsed } from "../sample-kept";
 import type { TripSampleScript } from "../sample-script";
 import type { TripWorld } from "../world";
 
@@ -12,16 +13,18 @@ const sampleModule = (
   script: TripSampleScript
 ): OperationTable => {
   const { clock, data, hooks, operations, ops, services, undo } = world;
+  const registry = moduleTables(TRIP_MIGRATION_CHAIN);
   const sample = sampleOps(operations, {
     data,
     script,
     ops,
-    registry: moduleTables(TRIP_MIGRATION_CHAIN),
+    registry,
     clock,
     undo,
     // What is left on the accounts is what the company moved itself.
     afterClear: () => {
       services.treasury.rebuildBalances();
+      services.party.ledger.rebuildBalances();
     },
     extra: {
       dataFile: (
@@ -60,16 +63,11 @@ const sampleModule = (
       );
       return answer;
     },
-    [SAMPLE_CHANNELS.clear]: (input) => {
-      // The sample's till day with the company's own money in it is the company's day.
-      data.db.exec(
-        `DELETE FROM data_sample WHERE table_name = 'treasury_session' AND row_id IN (
-           SELECT m.session_id FROM treasury_movement m
-            WHERE m.session_id IS NOT NULL AND m.id NOT IN (
-              SELECT row_id FROM data_sample WHERE table_name = 'treasury_movement'))`
-      );
-      return clear(input);
-    },
+    [SAMPLE_CHANNELS.clear]: (input) =>
+      data.transaction(() => {
+        keepWhatIsUsed(data, registry);
+        return clear(input);
+      }),
   };
 };
 
