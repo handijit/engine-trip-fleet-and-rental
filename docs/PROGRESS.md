@@ -52,7 +52,7 @@ customers. The limits are in the test, held by the middle of three reads.
 | today                                         | 270 ms               | 1,000 ms |
 | stock report                                  | 55 ms                | 2,000 ms |
 
-1,000 customers imported among 5,000: 64 s. The time is domain-party's and engine-kit's: each row's
+1,000 customers imported among 5,000: 64 to 134 s, by how busy the machine is. The time is domain-party's and engine-kit's: each row's
 matching lists the cards, and `get` finds a card by an expression no index holds, a scan each.
 
 ## Screens
