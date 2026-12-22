@@ -136,7 +136,7 @@ const rentalModule = (
           line.startsAt < now
             ? `Teslimi ${momentText(line.startsAt)} idi`
             : `Bugün ${line.startsAt.slice(11)} teslim edilecek`,
-          line.startsAt < now ? "warning" : "info"
+          line.startsAt < now ? "danger" : "info"
         )
       ),
       ...reservationsWhere({ open: true })
@@ -156,7 +156,7 @@ const rentalModule = (
                 ? `Alışı ${momentText(row["pickup_at"] as string)} idi`
                 : "Gelmedi, bekleme süresi doldu"
               : `Bugün ${(row["pickup_at"] as string).slice(11)} alacak`,
-            tone: isPast ? "warning" : "info",
+            tone: isPast ? "danger" : "info",
           };
         }),
       ...reservationsWhere({ "plate-missing": true }).map((row): TodayItem => ({

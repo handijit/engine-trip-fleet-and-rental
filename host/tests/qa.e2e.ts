@@ -132,7 +132,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Teslim bekleyen kiralama",
-      open: opening("Kiralamalar", /KS-000038/),
+      open: opening("Kiralamalar", /KS-000039/),
       dialogs: [more("Kiralamayı iptal et")],
     },
     ...(hasDialogs

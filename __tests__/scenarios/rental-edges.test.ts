@@ -184,7 +184,7 @@ describe("a company's reservation", () => {
     ]);
     rental.go("2026-12-23T14:00");
     expect(said("reservations")).toMatchObject([
-      { text: "Alışı 23.12.2026 12:00 idi", tone: "warning" },
+      { text: "Alışı 23.12.2026 12:00 idi", tone: "danger" },
     ]);
     rental.call("rental.reservation.noShow", {
       reservation: first.id,
@@ -315,7 +315,7 @@ describe("a rental's own terms", () => {
       expect.objectContaining({
         group: "leaving",
         text: "Teslimi 22.12.2026 12:00 idi",
-        tone: "warning",
+        tone: "danger",
       })
     );
     const slip = rental.out(id, {

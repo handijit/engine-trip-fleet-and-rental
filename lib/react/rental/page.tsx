@@ -120,24 +120,32 @@ const RentalPage = ({
   id,
   tab = "summary",
   isNew = false,
+  isSettled = false,
 }: {
   readonly id: string;
   readonly tab?: string;
   readonly isNew?: boolean;
+  readonly isSettled?: boolean;
 }): ReactElement => {
   const { call, has, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const [dialog, setDialog] = useState<Dialog | null>(isNew ? "deposit" : null);
+  const [asked, setDialog] = useState<Dialog | null>(isNew ? "deposit" : null);
   const [round, setRound] = useState(0);
   const load = useLoad(
     () => call<Rental>("rental.contract.detail", { contract: id }),
     [id, round]
   );
   const rental = load.data;
+  const held = rental?.money.deposits.find(({ left }) => left > 0);
+  const dialog: Dialog | null =
+    asked ??
+    (isSettled && held !== undefined && (rental as Rental).money.open > 0
+      ? { deposit: held, kind: "cut" }
+      : null);
   const close = (): void => {
     setDialog(null);
     // Coming back to the page does not ask again.
-    if (isNew) navigation.replace({ view: "rental", id, tab });
+    if (isNew || isSettled) navigation.replace({ view: "rental", id, tab });
   };
   const changed = (): void => {
     close();

@@ -249,7 +249,12 @@ const ReturnForm = ({
         ? `Farklar kapatıldı: ${moneyText(total) as string} kiracının hesabına yazıldı.`
         : "Farklar kapatıldı."
     );
-    navigation.replace({ view: "rental", id: rental.id, tab: "account" });
+    navigation.replace({
+      view: "rental",
+      id: rental.id,
+      tab: "account",
+      isSettled: true,
+    });
   };
   const hasDamage = items.some(isDamage);
   return (

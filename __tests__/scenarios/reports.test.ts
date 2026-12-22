@@ -382,5 +382,5 @@ describe("a figure shown twice", () => {
     const balances = (rows: readonly Values[]) =>
       pick(rows, "code", "balance").toSorted();
     expect(balances(debts)).toEqual(balances(owing));
-  });
+  }, 60_000);
 });

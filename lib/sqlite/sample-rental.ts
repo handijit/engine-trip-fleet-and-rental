@@ -26,6 +26,7 @@ const PEOPLE = [
   "Seda Kurt",
   "Tolga Özkan",
 ] as const;
+const DEPOSITS = { EKO: 2_000, ORT: 3_000, SUV: 4_000, TIC: 3_000 } as const;
 const DAY_PRICES = { EKO: 1_450, ORT: 1_950, SUV: 3_200, TIC: 2_400 } as const;
 const PAST = 28;
 /** The vehicles past rentals go round; the last ones are the long rental's and the workshop's. */
@@ -55,7 +56,9 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       version,
       daily_km_limit: 400,
       extra_km_price: 60_000,
-      ...(code === "SUV" ? { deposit_amount: lira(4_000) } : {}),
+      ...(Object.hasOwn(DEPOSITS, code)
+        ? { deposit_amount: lira(DEPOSITS[code as keyof typeof DEPOSITS]) }
+        : {}),
     });
   const [seat, driver] = ["Bebek koltuğu", "Ek sürücü"].map((name, index) => {
     const row = call<{ rows: SampleRow[] }>("rates.extra:list", {
@@ -178,7 +181,12 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     index: number,
     from: number,
     to: number,
-    more: { readonly values?: () => Values; readonly isBack?: boolean } = {}
+    more: {
+      readonly values?: () => Values;
+      readonly isBack?: boolean;
+      /** Its deposit is taken, its vehicle is given later today. */
+      readonly isWaiting?: boolean;
+    } = {}
   ): void => {
     let contract = "";
     let deposit: string | null = null;
@@ -186,7 +194,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     const vehicle = (): SampleRow => vehicles[index] as SampleRow;
     const person = (): SampleRow =>
       people[(index + from + 200) % people.length] as SampleRow;
-    plan(isFuture ? -2 : from, START_TIME, () => {
+    plan(isFuture || more.isWaiting === true ? -2 : from, START_TIME, () => {
       contract = call<{ id: string }>("rental.contract.save", {
         customer: person().id,
         isConsumer: true,
@@ -213,6 +221,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
           holdRef: `PRV-${String(4_100 + index)}`,
           holdExpiresOn: day(Math.max(to + 5, from + 25)),
         }).deposit;
+      if (more.isWaiting === true) return;
       context.withoutPapers(() => {
         call("rental.handover.out", {
           contract,
@@ -264,7 +273,8 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     }),
   });
   for (let next = 0; next < 3; next += 1)
-    rent(8 + next, 2 + next, 6 + next, {
+    rent(8 + next, next === 0 ? 0 : 2 + next, 6 + next, {
+      isWaiting: next === 0,
       values: () => ({ extras: [{ extra: driver, qty: 1 }] }),
     });
   ["phone", "office", "web", "agency", "phone"].forEach((channel, index) => {
