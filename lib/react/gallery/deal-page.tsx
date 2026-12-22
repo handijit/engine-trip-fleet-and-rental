@@ -92,7 +92,11 @@ const DealPage = ({
   );
   const data = load.data;
   const deal = data?.deal ?? null;
-  const close = (): void => setDialog(null);
+  const close = (): void => {
+    setDialog(null);
+    // Coming back to the page does not ask again.
+    if (isNew) navigation.replace({ view: "deal", id, tab });
+  };
   const changed = (): void => {
     close();
     setRound((value) => value + 1);

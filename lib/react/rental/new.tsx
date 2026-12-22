@@ -297,7 +297,11 @@ const WizardForm = ({
         }
       );
       toast.success(`${code} kaydedildi.`);
-      navigation.replace({ view: "rental", id });
+      navigation.replace({
+        view: "rental",
+        id,
+        isNew: draft.id === null && (preview.data?.deposit ?? 0) > 0,
+      });
     } catch (cause) {
       const refused = refusedFields(cause);
       const at = Object.keys(refused ?? {})

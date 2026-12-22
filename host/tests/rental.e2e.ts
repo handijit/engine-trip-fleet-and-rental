@@ -84,10 +84,8 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     await next(page);
     await pickCard(page, page, "Kiracı", "Veli Kaya");
     const drivers = page.locator("fieldset.trip-driver");
-    if ((await drivers.count()) === 0)
-      await button(page, "Sürücü ekle").click();
-    if (!(await drivers.first().innerText()).includes("Kimlik"))
-      await pickCard(page, drivers.first(), "Ad soyad", "Veli Kaya");
+    // The renter drives, until the drivers are written otherwise.
+    await expect(drivers.first()).toContainText("Kimlik");
     await button(page, "Ek sürücü ekle").click();
     await pickCard(page, drivers.nth(1), "Ad soyad", "Ayşe Kaya");
     await page.getByRole("radio", { name: /Kendisi için/ }).click();
@@ -100,8 +98,7 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     ).toBeVisible();
   });
 
-  await test.step("the deposit is a hold on the card", async () => {
-    await button(page, "Teminat al").first().click();
+  await test.step("the deposit is a hold on the card, asked for at once", async () => {
     const box = dialog(page);
     await expect(box.getByRole("radio", { name: "Nakit" })).toHaveCount(0);
     await field(box, "Provizyon no").fill("P-1");
@@ -473,8 +470,7 @@ test("S02, S03, S05: a taken vehicle, a young driver, a swap and an extension", 
     await next(page);
     await pickCard(page, page, "Kiracı", "Genç Sürücü");
     const drivers = page.locator("fieldset.trip-driver");
-    if (!(await drivers.first().innerText()).includes("Kimlik"))
-      await pickCard(page, drivers.first(), "Ad soyad", "Genç Sürücü");
+    await expect(drivers.first()).toContainText("Kimlik");
     await page.getByRole("radio", { name: /Kendisi için/ }).click();
     await fact(page, /^Yaşı 21 yaş sınırının altında/);
     await next(page);
@@ -485,6 +481,8 @@ test("S02, S03, S05: a taken vehicle, a young driver, a swap and an extension", 
     await expect(
       page.getByRole("heading", { name: /Genç Sürücü/ }).first()
     ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await closed(page);
     await tab(page, /^Sürücüler/);
     await fact(page, /Babası da sürücü/);
     await more(page, "Kiralamayı iptal et");

@@ -193,18 +193,25 @@ const rentalModule = (
       ...(
         data.db
           .prepare(
-            `SELECT h.id AS id, l.contract_id AS contract, t.code AS code
+            `SELECT h.id AS id, h.kind AS kind, l.contract_id AS contract,
+                    t.code AS code
              FROM trip_handover h JOIN trip_rental_line l ON l.id = h.line_id
              JOIN trip_rental_contract t ON t.id = l.contract_id
-             WHERE h.given_as = '' AND h.deleted_at IS NULL ORDER BY h.at, h.id`
+             WHERE h.given_as = '' AND h.deleted_at IS NULL AND t.status <> 'closed'
+             ORDER BY h.at, h.id`
           )
-          .all() as { id: string; contract: string; code: string }[]
+          .all() as {
+          id: string;
+          kind: "in" | "out";
+          contract: string;
+          code: string;
+        }[]
       ).map((row): TodayItem => ({
         group: "papers",
         id: `paper:${row.id}`,
         record: row.contract,
         title: row.code,
-        text: "Tutanağın nüshası kiracıya verilmedi",
+        text: `${row.kind === "out" ? "Teslim" : "İade"} belgesinin nüshası kiracıya verilmedi`,
         tone: "danger",
       })),
       ...waitingNotices().map(

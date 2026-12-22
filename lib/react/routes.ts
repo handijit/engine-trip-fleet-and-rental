@@ -101,6 +101,8 @@ type Route =
       readonly id: string;
       /** `summary`, `drivers`, `handover`, `account`, `notice`, `history`. */
       readonly tab?: string;
+      /** Written just now with a deposit to take: it is asked for at once. */
+      readonly isNew?: boolean;
     }
   | { readonly view: "reservation"; readonly id: string }
   | {

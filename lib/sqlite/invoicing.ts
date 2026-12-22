@@ -56,7 +56,7 @@ const invoicedOf = (
 const invoicedCharges = (
   { data, services: { documents } }: Pick<TripWorld, "data" | "services">,
   charges: readonly string[]
-): ReadonlySet<string> => {
+): ReadonlySet<string | undefined> => {
   const rows = data.db
     .prepare(
       `SELECT DISTINCT l.document_id AS id FROM json_each(?) c
@@ -88,7 +88,7 @@ const invoicedCharges = (
           : new Set<string>();
       return lines
         .filter((line) => !returned.has(line.id))
-        .map((line) => line.origin?.id ?? "");
+        .map(({ origin }) => origin?.id);
     })
   );
 };

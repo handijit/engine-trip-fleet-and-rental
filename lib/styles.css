@@ -58,6 +58,16 @@
   border-radius: var(--hd-radius-md);
 }
 
+/* A known driver's facts in a line, the button to change them beside. */
+.trip-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hd-space-2) var(--hd-space-4);
+  align-items: center;
+  justify-content: space-between;
+  margin-block-start: var(--hd-space-4);
+}
+
 /* The handover's list, ticked one by one. */
 .trip-checks {
   display: grid;
