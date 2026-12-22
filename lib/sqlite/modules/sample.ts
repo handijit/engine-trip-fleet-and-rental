@@ -58,6 +58,9 @@ const sampleModule = (
         ["trip_rental_extra", "contract_id"],
         ["trip_rental_notice", "contract_id"],
         ["trip_handover", "line_id"],
+        ["trip_chargeback", "line_id"],
+        ["trip_deposit", "source_id"],
+        ["commercialdocument_line", "origin_id"],
       ],
     },
     // What is left on the accounts is what the company moved itself.

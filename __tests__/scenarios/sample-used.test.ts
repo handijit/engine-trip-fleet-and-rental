@@ -1,5 +1,8 @@
 // What the company did on the sample's records stays when the sample goes, whole; nothing refuses.
 import { ALL_RECORDS } from "@handijitcom/engine-trip-fleet-and-rental";
+import { TRIP_MIGRATION_CHAIN } from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
+import { moduleTables } from "@handijitcom/engine-kit/sqlite";
+import { auditSampleRemoval } from "@handijitcom/engine-kit/testing";
 import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
@@ -172,7 +175,16 @@ describe("the sample goes", { timeout: 60_000 }, () => {
     const trip = open();
     const loaded = trip.list("vehicles.vehicle").total;
     const kept = work(trip);
-    trip.call("sample.clear");
+    // No broken link, no record that lost a part, no balance its movements do not give.
+    expect(
+      auditSampleRemoval({
+        data: trip.engine().data,
+        registry: moduleTables(TRIP_MIGRATION_CHAIN),
+        clear: () => trip.call("sample.clear"),
+        // A vehicle and a class stand without the rentals of the sample.
+        holders: ["trip_vehicle", "trip_vehicle_class"],
+      })
+    ).toEqual([]);
     const { db } = trip.engine().data;
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(db.prepare("SELECT 1 FROM data_sample").all()).toEqual([]);
