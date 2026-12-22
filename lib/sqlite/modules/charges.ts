@@ -84,14 +84,16 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
 
   const chargeRecord = (): RecordService => {
     // The few vehicles first, then the texts, then the rentals: a row stops at the first that has it.
+    // The rentals come out of two indexes alone: a name may stand in thousands of them.
     const text = searchIn([
       `t.vehicle_id IN (SELECT sv.id FROM trip_vehicle sv WHERE ${has("sv.search")})`,
       CHARGE_TEXT,
       `t.line_id IN (SELECT sl.id FROM trip_rental_contract sk
-          CROSS JOIN trip_rental_line sl ON sl.contract_id = sk.id WHERE ${has("sk.search")}
+          CROSS JOIN trip_rental_line sl ON sl.contract_id = sk.id WHERE sk.deleted_at IS NULL AND ${has("sk.search")}
         UNION ALL SELECT sl.id FROM party_account sa CROSS JOIN party_contact sc ON sc.id = sa.contact_id
           CROSS JOIN trip_rental_contract sk ON sk.account_id = sa.id
-          CROSS JOIN trip_rental_line sl ON sl.contract_id = sk.id WHERE ${has("sc.search")})`,
+          CROSS JOIN trip_rental_line sl ON sl.contract_id = sk.id
+          WHERE sk.deleted_at IS NULL AND ${has("sc.search")})`,
     ]);
     const record = tableRecord(data, {
       table: TRIP_TABLE.chargeback,

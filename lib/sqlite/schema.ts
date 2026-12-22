@@ -235,7 +235,7 @@ const TABLES = {
     },
     search: ["code"],
     unique: [["code_key"]],
-    index: [["status"], ["account_id"]],
+    index: [["status"], ["account_id", "deleted_at", "id"]],
     raw: [
       // A search reads this and no row: counted whole, shown from the newest until a page is full.
       "CREATE INDEX $_recent_idx ON $ (starts_at, vehicle_id, account_id, search, deleted_at, id) WHERE deleted_at IS NULL",
@@ -261,7 +261,10 @@ const TABLES = {
       swapped_from_id: optionalRef("trip_rental_line"),
       swap_reason: text,
     },
-    index: [["vehicle_id", "starts_at"], ["contract_id"]],
+    index: [
+      ["vehicle_id", "starts_at"],
+      ["contract_id", "id"],
+    ],
     raw: [
       "CREATE INDEX $_vehicle_idx ON $ (vehicle_id, contract_id) WHERE deleted_at IS NULL",
       // The few contracts whose vehicle was swapped: the reports share only their rent out.
