@@ -6,6 +6,11 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { checkSeasons } from "@handijitcom/domain-pricing";
+import {
+  MIN_CONSUMER_GRACE_MINUTES,
+  unknownMarks,
+} from "@handijitcom/engine-trip-fleet-and-rental";
 import type { TripWorld } from "../world";
 
 /** A message text of Ayarlar › Mesaj metinleri: never empty. */
@@ -15,9 +20,66 @@ const messageText = z
   .min(1, "Mesaj metni boş kalmaz.")
   .max(4000);
 
-/** The rule of a setting's value, by its key; a setting without one keeps any JSON value. */
+const whole = (min: number, max: number): z.ZodType =>
+  z
+    .number()
+    .int()
+    .min(min, `En az ${String(min)} olmalı.`)
+    .max(max, `En çok ${max.toLocaleString("tr")} olabilir.`);
+
+const seasons = z
+  .array(
+    z.object({
+      code: z.string().min(1).max(40),
+      name: z.string().trim().max(60),
+      from: z.string(),
+      to: z.string(),
+    })
+  )
+  .max(20)
+  .superRefine((list, context) => {
+    // The package names a season by its name; the code stays what the prices know it by.
+    const issues = checkSeasons(
+      list.map(({ name, from, to }) => ({ season: name, from, to }))
+    );
+    for (const { field, message } of issues)
+      context.addIssue({
+        code: "custom",
+        path: field
+          .replace(/^seasons\./, "")
+          .replace(/season$/, "name")
+          .split("."),
+        message,
+      });
+  });
+
+/** The rule of a setting's value, by its key; the defaults keep to theirs. */
+const SCHEMAS: Readonly<Partial<Record<string, z.ZodType>>> = {
+  "company.licenceNo": z.string().trim().max(40),
+  "vehicles.docWarnDays": whole(1, 365),
+  "rental.graceMinutes": whole(MIN_CONSUMER_GRACE_MINUTES, 1_440),
+  "rental.prepMinutes": whole(0, 1_440),
+  "rental.dailyKmLimit": whole(0, 10_000),
+  "upkeep.intervalMonths": whole(1, 120),
+  "upkeep.intervalKm": whole(100, 1_000_000),
+  "rates.seasons": seasons,
+  "stock.agingDays": whole(1, 3_650),
+  "stock.listingText": z
+    .string()
+    .trim()
+    .min(1, "İlan metni boş kalmaz.")
+    .max(4_000)
+    .superRefine((text, context) => {
+      const [unknown] = unknownMarks(text);
+      if (unknown !== undefined)
+        context.addIssue({
+          code: "custom",
+          message: `{${unknown}} diye bir alan yok; listedeki alanları kullanın.`,
+        });
+    }),
+};
 const schemaOf = (key: string): z.ZodType | undefined =>
-  key.startsWith("messaging.text.") ? messageText : undefined;
+  key.startsWith("messaging.text.") ? messageText : SCHEMAS[key];
 
 const outputItem = z.object({
   output: z.string(),

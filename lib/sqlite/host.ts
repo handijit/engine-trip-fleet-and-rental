@@ -9,11 +9,18 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { TRIP_MIGRATION_CHAIN } from "./chain";
+import { attachmentsModule } from "./modules/attachments";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { partyModule } from "./modules/party";
+import { ratesModule } from "./modules/rates";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
+import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
+import { upkeepModule } from "./modules/upkeep";
+import { vehiclesModule } from "./modules/vehicles";
+import { registerOutputs } from "./outputs";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { TripWorld } from "./world";
@@ -56,12 +63,19 @@ const createTripDataHost = ({
       const world = createWorld(engine, { program, stylesheet });
       const operations = {
         ...coreModule(world),
-        ...shellModule(world, { sources: [], hasRecords: () => false }),
+        ...partyModule(world),
+        ...attachmentsModule(world),
+        ...ratesModule(world),
+        ...vehiclesModule(world),
+        ...upkeepModule(world),
+        ...stockModule(world),
+        ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),
         ...sector.operations?.(world),
       };
+      registerOutputs(world);
       world.outputs.install();
       return operations;
     },

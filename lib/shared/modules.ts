@@ -4,17 +4,32 @@
  */
 const MODULE_LIST = [
   "core",
-  "shell",
-  "sample",
-  "transfer",
+  "party",
+  "attachments",
+  "vehicles",
+  "upkeep",
+  "rates",
+  "stock",
+  "outputs",
   "dashboard",
+  "transfer",
+  "sample",
+  "shell",
 ] as const;
 
 type TripModule = (typeof MODULE_LIST)[number];
 
 /** The module a module needs: a program that has the first must have the second. */
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
+  party: "core",
+  attachments: "core",
+  vehicles: "party",
+  upkeep: "vehicles",
+  rates: "vehicles",
+  stock: "vehicles",
+  outputs: "core",
   dashboard: "core",
+  transfer: "core",
 });
 
 export type { TripModule };

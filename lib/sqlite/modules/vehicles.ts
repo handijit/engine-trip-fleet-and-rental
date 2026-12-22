@@ -1,0 +1,471 @@
+import { addDays } from "@handijitcom/date";
+import { createStore } from "@handijitcom/data/sqlite";
+import type { ObjectId, ReadingId } from "@handijitcom/domain-asset";
+import { EXPIRY_KINDS, MARK_KINDS } from "@handijitcom/domain-vehicle";
+import type {
+  DamageMarkId,
+  DamageMarkInput,
+  ExpiryKind,
+} from "@handijitcom/domain-vehicle";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  EXPENSE,
+  EXPENSE_KINDS,
+  tripError,
+  TRIP_RECORD_TYPES,
+  VEHICLE,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import { accountName, setPayable } from "../account";
+import { id, reason } from "../input";
+import { TRIP_TABLE } from "../schema";
+import { tableView } from "../table-record";
+import {
+  CARD_JOINS,
+  CARD_SEARCH,
+  cardSelect,
+  plateSql,
+  vehicleUse,
+} from "../vehicle-card";
+import type { TripWorld } from "../world";
+
+/** A date no document ends on: an empty one never comes first. */
+const NEVER = "'9999-12-31'";
+const NEXT_DOCUMENT = `NULLIF(MIN(COALESCE(p.inspection_due_on, ${NEVER}),
+  COALESCE(p.traffic_insurance_ends_on, ${NEVER}), COALESCE(p.casco_ends_on, ${NEVER})), ${NEVER})`;
+
+/** What a vehicle is doing: with a renter, promised for today, or what the user said it is. */
+const stateSql = (today: string): string => `CASE
+  WHEN EXISTS (SELECT 1 FROM trip_rental_line l WHERE l.vehicle_id = t.id
+    AND l.status = 'out' AND l.deleted_at IS NULL) THEN 'rented'
+  WHEN t.status = 'available' AND EXISTS (SELECT 1 FROM trip_rental_line l
+    WHERE l.vehicle_id = t.id AND l.status = 'reserved' AND l.deleted_at IS NULL
+      AND l.starts_at < '${addDays(today, 1)}') THEN 'reserved'
+  ELSE t.status END`;
+
+const vehicleRecord = (world: TripWorld): RecordService => {
+  const { cards, clock, data, program, setting } = world;
+  const state = (): string => stateSql(clock.today());
+  const isDue = (): string =>
+    `COALESCE(${NEXT_DOCUMENT} <= '${addDays(clock.today(), setting("vehicles.docWarnDays"))}', 0)`;
+  const record = tableView(data, {
+    table: "vehicle",
+    joins: CARD_JOINS,
+    // A vehicle that is only for sale is the stock's.
+    where:
+      "(t.class_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM trip_stock_vehicle k WHERE k.object_id = t.object_id AND k.deleted_at IS NULL))",
+    select: () => `${cardSelect("t")}, t.object_id AS object_id,
+      t.class_id AS vehicle_class,
+      (SELECT g.name FROM trip_vehicle_class g WHERE g.id = t.class_id) AS vehicle_class_name,
+      t.ownership AS ownership, t.status AS status,
+      NULLIF(t.hgs_tag_no, '') AS hgs_tag_no, ${state()} AS state,
+      NULLIF(t.status_note, '') AS status_note, t.status_until AS status_until,
+      ${NEXT_DOCUMENT} AS next_document_on, ${isDue()} AS is_document_due`,
+    booleans: ["is_foreign_plate", "is_document_due"],
+    search: `${CARD_SEARCH} || ' ' || t.search`,
+    name: "o.code_key",
+    sorts: {
+      title: "p.search",
+      state: "state",
+      next_document_on: `COALESCE(${NEXT_DOCUMENT}, ${NEVER})`,
+    },
+    filters: {
+      state: (value) => ({
+        sql: `(${state()}) IN (${(value as string[]).map(() => "?").join(",")})`,
+        params: value as string[],
+      }),
+      "vehicle-class": "t.class_id",
+      "document-due": (value) => ({
+        sql: `${isDue()} = ${value === true ? 1 : 0}`,
+        params: [],
+      }),
+    },
+  });
+  return {
+    list: record.list,
+    get: record.get,
+    save: ({ id: vehicleId, version, values }, previous) => {
+      const value = (field: string): unknown =>
+        (Object.hasOwn(values, field) ? values[field] : previous?.[field]) ??
+        null;
+      if (program.isModuleOn("rates") && value("vehicle_class") === null)
+        throw tripError("INVALID", "Araç sınıfını seçin.", "vehicle_class");
+      const status = value("status");
+      return cards.save(
+        value,
+        vehicleId === null
+          ? null
+          : { ...cards.keysOf(vehicleId), version: version as number },
+        {
+          class_id: value("vehicle_class"),
+          ownership: value("ownership"),
+          status,
+          hgs_tag_no: value("hgs_tag_no") ?? "",
+          // Why it was away is over once the state is another.
+          ...(status === previous?.["status"]
+            ? {}
+            : { status_note: "", status_until: null }),
+        }
+      ).vehicleId;
+    },
+    remove: ({ id: vehicleId }) => {
+      const keys = cards.keysOf(vehicleId);
+      const use = vehicleUse(data, keys);
+      if (use !== null)
+        throw tripError(
+          "CONFLICT",
+          `${use} olan araç silinmez; durumunu Hizmet dışı yapın.`
+        );
+      cards.remove(keys);
+    },
+  };
+};
+
+const EXPENSE_LABEL = `CASE t.kind ${EXPENSE_KINDS.map(
+  ({ value, label }) => `WHEN '${value}' THEN '${label}'`
+).join(" ")} END`;
+
+/** The vehicles' expenses: a ledger, each row taken back by a row of its own. */
+const expenseRecord = (world: TripWorld): RecordService => {
+  const { cards, data, services } = world;
+  const store = createStore(data, TRIP_TABLE.vehicle_expense);
+  const record = tableView(data, {
+    table: "vehicle_expense",
+    joins: `${CARD_JOINS}
+      JOIN trip_vehicle v ON v.object_id = t.object_id AND v.deleted_at IS NULL`,
+    // What was taken back and the row that did it are the history's, not the list's.
+    where: `t.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM trip_vehicle_expense r
+      WHERE r.reverses_id = t.id AND r.deleted_at IS NULL)`,
+    select: `v.id AS vehicle, t.kind AS expense_kind, t.spent_on AS spent_on,
+      t.amount AS amount, NULLIF(t.vat_amount, 0) AS vat_amount,
+      t.supplier_account_id AS supplier, ${accountName("t.supplier_account_id")} AS supplier_name,
+      t.km AS km, NULLIF(t.note, '') AS note,
+      t.amount + t.vat_amount AS total, 0 AS is_reversed,
+      ${EXPENSE_LABEL} || ' · ' || ${plateSql("o.code")} AS title`,
+    booleans: ["is_reversed"],
+    search: CARD_SEARCH,
+    name: "t.spent_on",
+    sorts: { total: "t.amount + t.vat_amount" },
+    filters: {
+      kind: "t.kind",
+      vehicle: "v.id",
+      period: (value) => {
+        const { from, to } = value as { from?: string; to?: string };
+        return {
+          sql: "t.spent_on >= ? AND t.spent_on <= ?",
+          params: [from ?? "", to ?? "9999-12-31"],
+        };
+      },
+    },
+  });
+  const final = (): never => {
+    throw tripError(
+      "WRONG_STATUS",
+      "Masraf değişmez; yanlışsa geri alıp yenisini yazın."
+    );
+  };
+  return {
+    list: record.list,
+    get: record.get,
+    save: ({ values }, previous) => {
+      if (previous !== null) return final();
+      const vehicle = values["vehicle"] as string;
+      const { objectId } = cards.keysOf(vehicle);
+      const amount = values["amount"] as number;
+      const vat = (values["vat_amount"] ?? 0) as number;
+      const row = store.insert({
+        object_id: objectId,
+        kind: values["expense_kind"],
+        spent_on: values["spent_on"],
+        amount,
+        vat_amount: vat,
+        supplier_account_id: values["supplier"] ?? null,
+        km: values["km"] ?? null,
+        note: values["note"] ?? "",
+      });
+      const expenseId = row["id"] as string;
+      setPayable(services.party, {
+        sourceType: TRIP_RECORD_TYPES.vehicleExpense,
+        sourceId: expenseId,
+        accountId: (values["supplier"] ?? null) as string | null,
+        amount: amount + vat,
+        date: values["spent_on"] as string,
+        reference: `Araç masrafı ${cards.profile(objectId).plate}`,
+      });
+      return expenseId;
+    },
+    remove: final,
+    // An import's undo takes the row back as the user does.
+    undoInsert: ({ id: expenseId }) => {
+      reverseExpense(world, expenseId);
+    },
+  };
+};
+
+/** Takes an expense back: a row of its whole amount below zero, and the supplier's credit. */
+const reverseExpense = (
+  { data, services }: Pick<TripWorld, "data" | "services">,
+  expenseId: string
+): void => {
+  const { plans } = services.assets;
+  const store = createStore(data, TRIP_TABLE.vehicle_expense);
+  const row = store.require(expenseId);
+  if (
+    row["reverses_id"] !== null ||
+    store.list({ where: "reverses_id = ?", params: [expenseId] }).length > 0
+  )
+    throw tripError("WRONG_STATUS", "Bu masraf zaten geri alınmış.");
+  store.insert({
+    object_id: row["object_id"],
+    kind: row["kind"],
+    spent_on: row["spent_on"],
+    amount: -(row["amount"] as number),
+    vat_amount: -(row["vat_amount"] as number),
+    supplier_account_id: row["supplier_account_id"],
+    note: row["note"],
+    reverses_id: expenseId,
+  });
+  // A maintenance taken back was not done: its plan counts from the one before.
+  for (const { id: ruleId } of plans.list(row["object_id"] as ObjectId))
+    for (const done of plans.completions(ruleId))
+      if (!done.voided && done.source?.id === expenseId)
+        plans.voidCompletion(done.id, "Bakımın masrafı geri alındı");
+  setPayable(services.party, {
+    sourceType: TRIP_RECORD_TYPES.vehicleExpense,
+    sourceId: expenseId,
+    accountId: null,
+    amount: 0,
+    date: row["spent_on"] as string,
+    reference: "",
+  });
+};
+
+const mark = z.object({
+  id: id.nullable().default(null),
+  version: z.number().int().optional(),
+  partCode: z.string().min(1, "Parçayı seçin."),
+  kind: z.enum(MARK_KINDS, { error: "Hasarı ya da boya durumunu seçin." }),
+  size: z.string().nullable().optional(),
+  point: z
+    .object({ view: z.string(), x: z.number(), y: z.number() })
+    .nullable()
+    .optional(),
+  thicknessUm: z.number().int().nullable().optional(),
+  note: z.string().max(500).optional(),
+});
+
+/** `vehicles`: the vehicles, their km, their damage, their expenses and their papers' end days. */
+const vehiclesModule = (world: TripWorld): OperationTable => {
+  const { bridge, cards, clock, data, hooks, operations, services, setting } =
+    world;
+  const { assets, cars } = services;
+  const objectOf = (vehicle: string): ObjectId => {
+    if (world.record(VEHICLE.id).get(vehicle) === null && !isStocked(vehicle))
+      throw tripError("NOT_FOUND", "Araç bulunamadı; silinmiş olabilir.");
+    return cards.keysOf(vehicle).objectId as ObjectId;
+  };
+  const isStocked = (vehicle: string): boolean =>
+    data.db
+      .prepare("SELECT 1 FROM trip_vehicle WHERE id = ? AND deleted_at IS NULL")
+      .get(vehicle) !== undefined;
+  const reading = z.object({ reading: id });
+
+  /** The papers whose end day is near or past, the soonest first; what is sold is left out. */
+  const documentsDue = (withinDays: number) => {
+    const states = new Map(
+      (
+        data.db
+          .prepare(
+            `SELECT object_id AS objectId, id AS vehicleId FROM trip_vehicle
+             WHERE deleted_at IS NULL AND status <> 'sold' AND (class_id IS NOT NULL OR NOT EXISTS (
+               SELECT 1 FROM trip_stock_vehicle k WHERE k.object_id = trip_vehicle.object_id
+                 AND k.deleted_at IS NULL AND k.status IN ('sold', 'returned_to_owner')))`
+          )
+          .all() as { objectId: string; vehicleId: string }[]
+      ).map((row) => [row.objectId, row.vehicleId])
+    );
+    return cars.vehicles
+      .expiring({
+        on: clock.today(),
+        withinDays,
+        kinds: [...EXPIRY_KINDS] as ExpiryKind[],
+      })
+      .flatMap(({ objectId, plate, make, model, kind, endsOn, daysLeft }) => {
+        const vehicle = states.get(objectId);
+        return vehicle === undefined
+          ? []
+          : [
+              {
+                vehicle,
+                plate,
+                title: `${make} ${model}`.trim(),
+                kind,
+                endsOn,
+                daysLeft,
+              },
+            ];
+      });
+  };
+
+  hooks.todayFigures.push(() => {
+    const { rows } = world.record(VEHICLE.id).list({
+      search: "",
+      filters: {},
+      sort: { field: "plate", direction: "asc" },
+      offset: 0,
+      limit: 1000,
+    });
+    const count = (...states: string[]): number =>
+      rows.filter((row) => states.includes(row["state"] as string)).length;
+    return {
+      available: count("available"),
+      rented: count("rented"),
+      off: count("maintenance", "damaged", "out_of_service"),
+    };
+  });
+  hooks.todayItems.push(() =>
+    documentsDue(setting("vehicles.docWarnDays")).map((due) => ({
+      group: "documents",
+      id: `${due.vehicle}:${due.kind}`,
+      record: due.vehicle,
+      title: `${due.plate} · ${DOCUMENT_NAMES[due.kind]}`,
+      text:
+        due.daysLeft < 0
+          ? `${-due.daysLeft} gün geçti`
+          : due.daysLeft === 0
+            ? "Bugün bitiyor"
+            : `${due.daysLeft} gün kaldı`,
+      tone: due.daysLeft < 0 ? "danger" : "warning",
+    }))
+  );
+
+  return {
+    ...bridge(VEHICLE, vehicleRecord(world)),
+    ...bridge(EXPENSE, expenseRecord(world)),
+    ...operationTable(operations, "vehicles", {
+      "vehicles.expense.reverse": operation({
+        input: z.object({ expense: id }),
+        undo: "Masraf geri alındı",
+        run: ({ expense }) => {
+          reverseExpense(world, expense);
+        },
+      }),
+      "vehicles.meter.record": operation({
+        input: z.object({
+          vehicle: id,
+          km: z.number().int().min(0).max(5_000_000),
+          note: z.string().max(200).default(""),
+        }),
+        undo: "Km yazıldı",
+        run: ({ vehicle, km, note }) => {
+          const { id: readingId, flag } = assets.meters.post({
+            objectId: objectOf(vehicle),
+            value: km,
+            note,
+          });
+          return { reading: readingId, suspicious: flag !== null };
+        },
+      }),
+      "vehicles.meter.confirm": operation({
+        input: reading,
+        undo: "Km onaylandı",
+        run: (input) => {
+          assets.meters.confirm(input.reading as ReadingId);
+        },
+      }),
+      "vehicles.meter.void": operation({
+        input: reading.extend({ reason }),
+        undo: "Km kaydı iptal edildi",
+        run: (input) => {
+          assets.meters.void(input.reading as ReadingId, input.reason);
+        },
+      }),
+      "vehicles.meter.history": operation({
+        input: z.object({ vehicle: id }),
+        run: ({ vehicle }) =>
+          assets.meters
+            .history(objectOf(vehicle), { limit: 200 })
+            .map(
+              ({ id: readingId, at, value, note, flag, trusted, voided }) => ({
+                id: readingId,
+                at,
+                km: value,
+                note,
+                flag,
+                isTrusted: trusted,
+                isVoided: voided,
+              })
+            ),
+      }),
+      "vehicles.damage.read": operation({
+        input: z.object({
+          vehicle: id,
+          withClosed: z.boolean().default(false),
+        }),
+        run: ({ vehicle, withClosed }) => {
+          const objectId = objectOf(vehicle);
+          return {
+            body: cards.profile(objectId).bodyType,
+            marks: cars.damage.list({ objectId, withClosed }),
+          };
+        },
+      }),
+      "vehicles.damage.mark": operation({
+        input: z.object({
+          vehicle: id,
+          marks: z.array(mark).max(100),
+          removed: z
+            .array(z.object({ id, version: z.number().int() }))
+            .default([]),
+        }),
+        undo: "Hasar krokisi değişti",
+        run: ({ vehicle, marks, removed }) => ({
+          ids: cars.damage.record({
+            objectId: objectOf(vehicle),
+            source: { type: TRIP_RECORD_TYPES.vehicle, id: vehicle },
+            marks: marks as unknown as DamageMarkInput[],
+            removed: removed as { id: DamageMarkId; version: number }[],
+          }),
+        }),
+      }),
+      "vehicles.damage.repair": operation({
+        input: z.object({
+          mark: id,
+          version: z.number().int(),
+          note: z.string().max(500).default(""),
+        }),
+        undo: "Hasar onarıldı",
+        run: (input) => {
+          cars.damage.repair(
+            input.mark as DamageMarkId,
+            input.version,
+            input.note
+          );
+        },
+      }),
+      "vehicles.damage.reopen": operation({
+        input: z.object({ mark: id, version: z.number().int() }),
+        undo: "Hasar yeniden açıldı",
+        run: (input) => {
+          cars.damage.reopen(input.mark as DamageMarkId, input.version);
+        },
+      }),
+      "vehicles.docs.due": operation({
+        input: z.object({ days: z.number().int().min(0).max(365) }).optional(),
+        run: (input) =>
+          documentsDue(input?.days ?? setting("vehicles.docWarnDays")),
+      }),
+    }),
+  };
+};
+
+const DOCUMENT_NAMES: Readonly<Record<ExpiryKind, string>> = {
+  inspection: "Muayene",
+  traffic_insurance: "Trafik sigortası",
+  casco: "Kasko",
+};
+
+export { DOCUMENT_NAMES, reverseExpense, vehiclesModule };

@@ -1,0 +1,294 @@
+import { createStore } from "@handijitcom/data/sqlite";
+import type {
+  AccountId,
+  ContactId,
+  StatementSource,
+} from "@handijitcom/domain-party";
+import {
+  contactRecordService,
+  customerStatement,
+} from "@handijitcom/domain-party/sqlite";
+import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
+import {
+  CUSTOMER,
+  tripError,
+  TRIP_RECORD_TYPES,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import { day, id } from "../input";
+import { TRIP_TABLE } from "../schema";
+import type { TripWorld } from "../world";
+
+/** The columns `trip_customer` keeps beside a card, by the record's field. */
+const TEXT_FIELDS = [
+  "risk_reason",
+  "id_kind",
+  "id_no",
+  "passport_country",
+  "licence_no",
+  "licence_class",
+] as const;
+const DATE_FIELDS = ["licence_issued_on", "licence_valid_until"] as const;
+
+const named: StatementSource = (documentId, row) => ({
+  document: "purchase",
+  documentId,
+  number: row.documentLabel,
+  label: row.documentLabel,
+});
+/** How a statement names the rows the engine's own records wrote. */
+const STATEMENT_SOURCES = new Map([
+  [TRIP_RECORD_TYPES.stockVehicle, named],
+  [TRIP_RECORD_TYPES.vehicleExpense, named],
+]);
+
+/** A customer's card as the engine's record keeps it; the record's id is the account's. */
+const customerRecord = ({
+  clock,
+  data,
+  services: { party },
+}: TripWorld): RecordService => {
+  const customers = createStore(data, TRIP_TABLE.customer);
+  const rowOf = (accountId: string, deleted = false) =>
+    data.db
+      .prepare(
+        `SELECT id, version FROM trip_customer
+         WHERE account_id = ? AND deleted_at IS ${deleted ? "NOT NULL ORDER BY deleted_at DESC LIMIT 1" : "NULL"}`
+      )
+      .get(accountId) as { id: string; version: number };
+  return contactRecordService(party, {
+    context: data,
+    today: clock.today,
+    keyedBy: "account",
+    // The package reads a card's kind back from what only one of them has: the account's kind
+    // stays with the two it tells apart, the others are known by their kind and their role.
+    kinds: {
+      person: { kind: "customer", entity: "person", accountKind: "person" },
+      company: { kind: "customer", entity: "company", accountKind: "company" },
+      supplier: { kind: "supplier", entity: "company" },
+      partner: { kind: "both", roles: ["partner"] },
+      owner: { kind: "both", roles: ["owner"] },
+    },
+    extension: {
+      from: "JOIN trip_customer s ON s.account_id = a.id AND s.deleted_at IS NULL",
+      version: "s.version",
+      select: [
+        "s.risky AS risky",
+        ...TEXT_FIELDS.map((field) => `NULLIF(s.${field}, '') AS ${field}`),
+        ...DATE_FIELDS.map((field) => `s.${field} AS ${field}`),
+      ].join(", "),
+      read: (row) => ({ risky: row["risky"] === 1 }),
+      save: ({ accountId }, { values }, previous) => {
+        const patch: Record<string, unknown> = {};
+        for (const field of ["risky", ...DATE_FIELDS])
+          if (Object.hasOwn(values, field)) patch[field] = values[field];
+        for (const field of TEXT_FIELDS)
+          if (Object.hasOwn(values, field)) patch[field] = values[field] ?? "";
+        if (previous === null)
+          customers.insert({ account_id: accountId, ...patch });
+        else {
+          const row = rowOf(accountId as string);
+          customers.update(row.id, row.version, patch);
+        }
+      },
+      remove: ({ accountId }) => {
+        const row = rowOf(accountId as string);
+        customers.remove(row.id, row.version);
+      },
+      restore: ({ accountId }) => {
+        const row = rowOf(accountId as string, true);
+        customers.restore(row.id, row.version);
+      },
+      filters: {
+        risky: (value) => ({
+          sql: `s.risky = ${value === true ? "1" : "0"}`,
+          params: [],
+        }),
+      },
+    },
+  });
+};
+
+/** `party`: the customers, their account, the risky ones, one customer made of two. */
+const partyModule = (world: TripWorld): OperationTable => {
+  const { bridge, clock, data, operations, services } = world;
+  const { party } = services;
+  const customers = createStore(data, TRIP_TABLE.customer);
+  const customerOps = bridge(CUSTOMER, customerRecord(world));
+  const need = (customer: string): RecordServiceRow => {
+    const row = world.record(CUSTOMER.id).get(customer);
+    if (row === null)
+      throw tripError("NOT_FOUND", "Müşteri bulunamadı; silinmiş olabilir.");
+    return row;
+  };
+  const contactOf = (customer: string): ContactId =>
+    (
+      party.accounts.get(need(customer).id as AccountId) as {
+        contactId: ContactId;
+      }
+    ).contactId;
+
+  return {
+    ...customerOps,
+    ...operationTable(operations, "party", {
+      "party.duplicates.find": operation({
+        input: z.object({
+          name: z.string().optional(),
+          phone: z.string().optional(),
+          email: z.string().optional(),
+          exclude: id.optional(),
+        }),
+        run: ({ exclude, ...asked }) =>
+          party.contacts
+            .suggestDuplicates({
+              order: "priority",
+              ...(asked as { name?: string }),
+              ...(exclude === undefined
+                ? {}
+                : { excludeId: contactOf(exclude) }),
+            })
+            .flatMap(({ contact, reasons }) => {
+              const customer = data.db
+                .prepare(
+                  `SELECT s.account_id AS id FROM trip_customer s
+                   JOIN party_account a ON a.id = s.account_id
+                   WHERE a.contact_id = ? AND s.deleted_at IS NULL`
+                )
+                .get(contact.id) as { id: string } | undefined;
+              if (customer === undefined) return [];
+              const row = need(customer.id);
+              return [
+                {
+                  id: row.id,
+                  version: row.version,
+                  name: row["name"],
+                  phone: row["phone"],
+                  balance: row["balance"],
+                  last_movement: row["last_movement"],
+                  reasons,
+                },
+              ];
+            }),
+      }),
+      "party.duplicates.merge": operation({
+        input: z.object({ keep: id, merge: id, version: z.number().int() }),
+        write: true,
+        run: ({ keep, merge, version }) => {
+          if (keep === merge)
+            throw tripError("INVALID", "İki ayrı müşteri seçin.", "merge");
+          const keepId = contactOf(keep);
+          const mergeId = contactOf(merge);
+          if (need(merge).version !== version)
+            throw tripError(
+              "CONFLICT",
+              "Birleştirilecek müşteri bu arada değişti; sayfayı yenileyip yeniden deneyin."
+            );
+          party.contacts.merge({
+            keepId,
+            mergeId,
+            mergeVersion: (party.contacts.get(mergeId) as { version: number })
+              .version,
+          });
+          return need(keep);
+        },
+      }),
+      "party.risk.flag": operation({
+        input: z.object({
+          customer: id,
+          risky: z.boolean(),
+          reason: z.string().trim().max(300).default(""),
+        }),
+        undo: "Risk işareti değişti",
+        run: ({ customer, risky, reason }) => {
+          if (risky && reason === "")
+            throw tripError("INVALID", "Neden riskli, yazın.", "reason");
+          need(customer);
+          const [row] = customers.list({
+            where: "account_id = ?",
+            params: [customer],
+          }) as unknown as [{ id: string; version: number }];
+          customers.update(row.id, row.version, {
+            risky,
+            risk_reason: risky ? reason : "",
+          });
+        },
+      }),
+      "party.account.state": operation({
+        input: z.object({ customer: id }),
+        run: ({ customer }) => {
+          const accountId = need(customer).id as AccountId;
+          const today = clock.today();
+          const { balance, dueDate, overdueDays, oldestOpenDate } =
+            party.ledger.accountSummary(accountId, { today });
+          const debts = party.ledger
+            .openDebts({ accountId, today })
+            .map(({ movement, dueOn, overdue }) => ({
+              movement: movement.id,
+              label: movement.reference === "" ? "Devir" : movement.reference,
+              date: movement.date,
+              open: movement.openAmount,
+              dueOn,
+              isOverdue: overdue,
+            }));
+          return {
+            balance,
+            overdue: debts
+              .filter((debt) => debt.isOverdue)
+              .reduce((sum, debt) => sum + debt.open, 0),
+            dueDate,
+            overdueDays,
+            oldestOpenDate,
+            debts,
+          };
+        },
+      }),
+      "party.account.statement": operation({
+        input: z.object({
+          customer: id,
+          from: day.optional(),
+          to: day.optional(),
+        }),
+        run: ({ customer, ...range }) =>
+          customerStatement(
+            { ledger: party.ledger, sources: STATEMENT_SOURCES },
+            need(customer).id as AccountId,
+            range as { from?: string }
+          ),
+      }),
+      "party.account.debtors": operation({
+        input: z.object({
+          search: z.string().default(""),
+          overdue: z.boolean().default(false),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(500).default(100),
+        }),
+        run: ({ search, overdue, offset, limit }) => {
+          const page = party.ledger.debtors({
+            today: clock.today(),
+            search,
+            overdueOnly: overdue,
+            offset,
+            limit,
+          });
+          return {
+            total: page.total,
+            rows: page.rows.map((row) => ({
+              ...row,
+              customer: row.accountId,
+              phone: (
+                party.contacts.get(row.contactId) as {
+                  phoneE164: string | null;
+                }
+              ).phoneE164,
+            })),
+          };
+        },
+      }),
+    }),
+  };
+};
+
+export { partyModule, STATEMENT_SOURCES };

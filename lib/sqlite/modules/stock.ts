@@ -1,0 +1,653 @@
+import { damageRows, isPaintKind } from "@handijitcom/domain-vehicle";
+import type { VehicleBody } from "@handijitcom/domain-vehicle";
+import { createStore } from "@handijitcom/data/sqlite";
+import type { ObjectId } from "@handijitcom/domain-asset";
+import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
+import {
+  CUSTOMER,
+  DOCUMENT_CATEGORIES,
+  fillListing,
+  FUELS,
+  GEARS,
+  INTEREST_SOURCES,
+  STOCK_VEHICLE,
+  stockSummary,
+  tripError,
+  TRIP_RECORD_TYPES,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import type { ShareRow } from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  companyLetterhead,
+  operation,
+  operationTable,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { formatPhone, normalizePhone } from "@handijitcom/tr";
+import { z } from "zod";
+
+import { accountName, setPayable } from "../account";
+import { day, id } from "../input";
+import { money } from "../money";
+import { TRIP_TABLE } from "../schema";
+import { replaceChildren, tableView } from "../table-record";
+import {
+  CARD_JOINS,
+  CARD_SEARCH,
+  cardSelect,
+  vehicleUse,
+} from "../vehicle-card";
+import type { TripWorld } from "../world";
+
+const ACTIVE = "('in_stock', 'reserved')";
+
+/**
+ * A stock card's expenses, without VAT: those written while it is the vehicle's card. A vehicle
+ * bought again has a card of its own from then on.
+ */
+const EXPENSES = `(SELECT COALESCE(SUM(e.amount), 0) FROM trip_vehicle_expense e
+  WHERE e.object_id = t.object_id AND e.deleted_at IS NULL AND e.created_at >= t.created_at
+    AND NOT EXISTS (SELECT 1 FROM trip_stock_vehicle n WHERE n.object_id = t.object_id
+      AND n.deleted_at IS NULL AND n.created_at > t.created_at AND n.created_at <= e.created_at))`;
+const COST = `COALESCE(t.purchase_price, t.consignor_price, 0) + ${EXPENSES}`;
+const daysSql = (today: string): string =>
+  `(MAX(0, CAST(julianday(COALESCE(t.left_on, '${today}')) - julianday(t.acquired_on) AS INTEGER)) + 1)`;
+
+const REQUIRED = DOCUMENT_CATEGORIES.filter(({ isRequired }) => isRequired).map(
+  ({ value }) => value
+);
+const MISSING_FILE = `(t.status IN ${ACTIVE} AND (SELECT COUNT(DISTINCT a.category)
+  FROM attachment_document a WHERE a.entity_type = '${TRIP_RECORD_TYPES.stockVehicle}'
+    AND a.entity_id = t.id AND a.deleted_at IS NULL
+    AND a.category IN (${REQUIRED.map((name) => `'${name}'`).join(", ")})) < ${String(REQUIRED.length)})`;
+
+const TEXTS = [
+  "location",
+  "listing_text",
+  "listing_no",
+  "photo_folder",
+  "vehicle_kind",
+  "trim_level",
+  "equipment",
+  "damage_record",
+  "restriction",
+  "warranty_left",
+  "registration_no",
+  "owner_statement",
+  "purchase_document",
+] as const;
+
+const labelOf = (
+  options: readonly { readonly value: string; readonly label: string }[],
+  value: unknown
+): string => options.find((option) => option.value === value)?.label ?? "";
+
+/** The gallery's own account, made the first time a partnership needs its share written. */
+const ownAccount = ({ services, setting, settings }: TripWorld): string => {
+  const kept = setting<string>("stock.ownAccount");
+  if (kept !== "") return kept;
+  const { accounts, contacts } = services.party;
+  const own = contacts.save({ kind: "other", name: "Galerinin kendi payı" });
+  const account = accounts.ensure(own.id).id;
+  settings.save(
+    "stock.ownAccount",
+    account,
+    settings.entry("stock.ownAccount").version ?? undefined
+  );
+  return account;
+};
+
+const stockRecord = (world: TripWorld): RecordService => {
+  const { cards, clock, data, hooks, services, setting } = world;
+  const store = createStore(data, TRIP_TABLE.stock_vehicle);
+  const vehicles = createStore(data, TRIP_TABLE.vehicle);
+  const days = (): string => daysSql(clock.today());
+  const isAging = (): string =>
+    `(t.status IN ${ACTIVE} AND ${days()} > ${String(setting("stock.agingDays"))})`;
+  const shares = data.db.prepare(
+    `SELECT account_id AS partner, share_pct AS share, invested AS invested FROM trip_stock_share
+     WHERE stock_vehicle_id = ? AND account_id <> ? AND deleted_at IS NULL ORDER BY created_at, id`
+  );
+  const record = tableView(data, {
+    table: "stock_vehicle",
+    joins: `${CARD_JOINS}
+      JOIN trip_vehicle v ON v.object_id = t.object_id AND v.deleted_at IS NULL`,
+    select:
+      () => `${cardSelect("v")}, t.object_id AS object_id, v.id AS vehicle,
+      t.ownership AS ownership, t.acquired_on AS acquired_on, t.left_on AS left_on,
+      t.purchase_price AS purchase_price, t.seller_account_id AS seller,
+      ${accountName("t.seller_account_id")} AS seller_name,
+      ${accountName("t.consignor_account_id")} AS consignor_name,
+      t.consignor_account_id AS consignor, t.consignor_price AS consignor_price,
+      t.commission_pct AS commission, t.consigned_until AS consigned_until,
+      t.list_price AS list_price, t.min_price AS min_price, t.km_at_intake AS km_at_intake,
+      t.status AS status, ${TEXTS.map((name) => `NULLIF(t.${name}, '') AS ${name}`).join(", ")},
+      ${COST} AS cost, ${days()} AS stock_days, ${isAging()} AS is_aging,
+      ${MISSING_FILE} AS is_file_missing`,
+    booleans: ["is_foreign_plate", "is_aging", "is_file_missing"],
+    read: (row) => ({
+      shares:
+        row["ownership"] === "partnership"
+          ? shares.all(row.id, setting<string>("stock.ownAccount"))
+          : [],
+    }),
+    search: `${CARD_SEARCH} || ' ' || t.search`,
+    name: "o.code_key",
+    sorts: {
+      title: "p.search",
+      list_price: "COALESCE(t.list_price, 0)",
+      stock_days: days(),
+      status: "t.status",
+    },
+    filters: {
+      status: "t.status",
+      ownership: "t.ownership",
+      aging: (value) => ({
+        sql: `${isAging()} = ${value === true ? "1" : "0"}`,
+        params: [],
+      }),
+      "file-missing": (value) => ({
+        sql: `${MISSING_FILE} = ${value === true ? "1" : "0"}`,
+        params: [],
+      }),
+    },
+  });
+  const cardOf = data.db.prepare(
+    `SELECT ${cardSelect("t")} FROM trip_vehicle t ${CARD_JOINS} WHERE t.id = ?`
+  );
+
+  return {
+    list: record.list,
+    get: record.get,
+    save: ({ id: stockId, version, values }, previous) => {
+      if (
+        previous !== null &&
+        !["in_stock", "reserved"].includes(previous["status"] as string)
+      )
+        throw tripError(
+          "WRONG_STATUS",
+          "Satılan ya da sahibine dönen aracın kaydı değişmez."
+        );
+      const given = (field: string): unknown =>
+        (Object.hasOwn(values, field) ? values[field] : previous?.[field]) ??
+        null;
+      // A vehicle that was here before comes back on its own card.
+      const known =
+        previous === null
+          ? cards.byPlate(given("plate") as string)
+          : {
+              vehicleId: previous["vehicle"] as string,
+              objectId: previous["object_id"] as string,
+            };
+      if (
+        previous === null &&
+        known !== null &&
+        store.list({
+          where: `object_id = ? AND status IN ${ACTIVE}`,
+          params: [known.objectId],
+        }).length > 0
+      )
+        throw tripError("CONFLICT", "Bu plaka zaten stokta.", "plate");
+      const card =
+        previous === null && known !== null
+          ? (cardOf.get(known.vehicleId) as RecordServiceRow)
+          : null;
+      const value = (field: string): unknown =>
+        given(field) ?? card?.[field] ?? null;
+
+      const ownership = given("ownership") as string;
+      const isConsigned = ownership === "consignment";
+      const isRented =
+        known !== null &&
+        vehicles.require(known.vehicleId)["class_id"] !== null;
+      const { objectId } = cards.save(
+        value,
+        known,
+        isRented
+          ? {}
+          : {
+              ownership: isConsigned ? "partner" : "owned",
+              status: "available",
+            }
+      );
+      const plate = cards.profile(objectId).plate;
+      const row = {
+        ownership,
+        acquired_on: given("acquired_on"),
+        purchase_price: isConsigned ? null : given("purchase_price"),
+        seller_account_id: isConsigned ? null : given("seller"),
+        consignor_account_id: isConsigned ? given("consignor") : null,
+        consignor_price: isConsigned ? given("consignor_price") : null,
+        commission_pct: isConsigned ? given("commission") : null,
+        consigned_until: isConsigned ? given("consigned_until") : null,
+        list_price: given("list_price"),
+        min_price: given("min_price"),
+        ...Object.fromEntries(TEXTS.map((name) => [name, given(name) ?? ""])),
+      };
+      const saved = (
+        stockId === null
+          ? store.insert({
+              ...row,
+              object_id: objectId,
+              status: "in_stock",
+              km_at_intake: value("km"),
+            })
+          : store.update(stockId, version as number, row)
+      )["id"] as string;
+
+      const partners =
+        ownership === "partnership"
+          ? (given("shares") as readonly (ShareRow & { invested?: number })[])
+          : [];
+      const rest = partners.reduce((left, { share }) => left - share, 10_000);
+      replaceChildren(
+        data,
+        "stock_share",
+        { stock_vehicle_id: saved },
+        ["account_id"],
+        [
+          ...partners.map(({ partner, share, invested }) => ({
+            account_id: partner,
+            share_pct: share,
+            invested: invested ?? 0,
+          })),
+          ...(partners.length === 0
+            ? []
+            : [
+                {
+                  account_id: ownAccount(world),
+                  share_pct: rest,
+                  invested: 0,
+                },
+              ]),
+        ]
+      );
+      setPayable(services.party, {
+        sourceType: TRIP_RECORD_TYPES.stockVehicle,
+        sourceId: saved,
+        accountId: row.seller_account_id as string | null,
+        amount: (row.purchase_price ?? 0) as number,
+        date: row.acquired_on as string,
+        reference: `Araç alışı ${plate}`,
+      });
+      hooks.events.emit({ type: "trip.stock.changed", stockVehicleId: saved });
+      return saved;
+    },
+    remove: ({ id: stockId, version }, previous) => {
+      if (previous["status"] !== "in_stock")
+        throw tripError(
+          "WRONG_STATUS",
+          "Kaporalı, satılan ya da sahibine dönen araç silinmez."
+        );
+      const objectId = previous["object_id"] as string;
+      const { spent } = data.db
+        .prepare(
+          `SELECT ${EXPENSES} AS spent FROM trip_stock_vehicle t WHERE t.id = ?`
+        )
+        .get(stockId) as { spent: number };
+      if (spent !== 0)
+        throw tripError(
+          "CONFLICT",
+          "Masrafı olan stok araç silinmez; önce masrafları geri alın."
+        );
+      replaceChildren(
+        data,
+        "stock_share",
+        { stock_vehicle_id: stockId },
+        ["account_id"],
+        []
+      );
+      setPayable(services.party, {
+        sourceType: TRIP_RECORD_TYPES.stockVehicle,
+        sourceId: stockId,
+        accountId: null,
+        amount: 0,
+        date: previous["acquired_on"] as string,
+        reference: "",
+      });
+      store.remove(stockId, version);
+      const keys = { vehicleId: previous["vehicle"] as string, objectId };
+      if (
+        vehicles.require(keys.vehicleId)["class_id"] === null &&
+        vehicleUse(data, keys) === null
+      )
+        cards.remove(keys);
+    },
+  };
+};
+
+const FEED = [
+  ["plate", "Plaka"],
+  ["make", "Marka"],
+  ["model", "Model"],
+  ["trim_level", "Tip"],
+  ["model_year", "Yıl"],
+  ["km", "Km"],
+  ["fuel", "Yakıt"],
+  ["transmission", "Vites"],
+  ["color", "Renk"],
+  ["list_price", "Fiyat"],
+  ["listing_no", "İlan no"],
+  ["listing_text", "İlan metni"],
+] as const;
+/** The feed's tags in XML, in the same order. */
+const TAGS = [
+  "plaka",
+  "marka",
+  "model",
+  "tip",
+  "yil",
+  "km",
+  "yakit",
+  "vites",
+  "renk",
+  "fiyat",
+  "ilanNo",
+  "ilanMetni",
+] as const;
+
+const ENTITIES: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+};
+const xmlText = (text: string): string =>
+  text.replace(/[&<>]/g, (sign) => ENTITIES[sign] as string);
+/** A cell of a semicolon file Excel opens in Turkish; a leading formula sign is made text. */
+const csvCell = (text: string): string => {
+  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return /[";\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
+
+/** `stock`: the vehicles for sale, what each costs and earns, its listing, who asked about it. */
+const stockModule = (world: TripWorld): OperationTable => {
+  const { bridge, clock, data, hooks, operations, setting, wallNow } = world;
+  const store = createStore(data, TRIP_TABLE.stock_vehicle);
+  const interests = createStore(data, TRIP_TABLE.interest);
+  const categories = data.db.prepare(
+    `SELECT DISTINCT category FROM attachment_document
+     WHERE entity_type = ? AND entity_id = ? AND deleted_at IS NULL`
+  );
+  const shares = data.db.prepare(
+    `SELECT t.account_id AS customer, ${accountName("t.account_id")} AS name,
+        t.share_pct AS share, t.invested AS invested
+       FROM trip_stock_share t WHERE t.stock_vehicle_id = ? AND t.deleted_at IS NULL
+      ORDER BY t.created_at, t.id`
+  );
+  /** Whose the vehicle is, the gallery's own share last and named by nobody. */
+  const sharesOf = (vehicle: string) => {
+    const own = setting<string>("stock.ownAccount");
+    const rows = shares.all(vehicle) as {
+      customer: string;
+      name: string;
+      share: number;
+      invested: number;
+    }[];
+    return rows
+      .map(({ customer, ...row }) =>
+        customer === own
+          ? { ...row, customer: null, name: null }
+          : { ...row, customer }
+      )
+      .sort(
+        (one, other) => Number(one.name === null) - Number(other.name === null)
+      );
+  };
+  const need = (vehicle: string): RecordServiceRow => {
+    const row = world.record(STOCK_VEHICLE.id).get(vehicle);
+    if (row === null)
+      throw tripError("NOT_FOUND", "Stok araç bulunamadı; silinmiş olabilir.");
+    return row;
+  };
+  const missingFile = (vehicle: string): string[] => {
+    const kept = categories.all(TRIP_RECORD_TYPES.stockVehicle, vehicle) as {
+      category: string;
+    }[];
+    return REQUIRED.filter(
+      (name) => !kept.some(({ category }) => category === name)
+    );
+  };
+  const rowsOf = (filters: Readonly<Record<string, never>>, limit = 1_000) =>
+    world.record(STOCK_VEHICLE.id).list({
+      search: "",
+      filters,
+      sort: { field: "plate", direction: "asc" },
+      offset: 0,
+      limit,
+    });
+  const activeOnly = { status: ["in_stock", "reserved"] } as never;
+
+  /** The listing of one vehicle, from the text of Ayarlar. */
+  const listingOf = (row: RecordServiceRow): string => {
+    const company = companyLetterhead(data);
+    const text = (field: string): string => String(row[field] ?? "");
+    return fillListing(setting<string>("stock.listingText"), {
+      marka: text("make"),
+      model: text("model"),
+      tip: text("trim_level"),
+      yıl: text("model_year"),
+      km: row["km"] === null ? "" : (row["km"] as number).toLocaleString("tr"),
+      yakıt: labelOf(FUELS, row["fuel"]),
+      vites: labelOf(GEARS, row["transmission"]),
+      renk: text("color"),
+      donanım: text("equipment"),
+      boya: paintText(world, row["object_id"] as string),
+      hasar: text("damage_record"),
+      fiyat:
+        row["list_price"] === null ? "" : money(row["list_price"] as number),
+      firma: company.name,
+      telefon: formatPhone(company.phone) ?? String(company.phone ?? ""),
+    });
+  };
+
+  hooks.todayFigures.push(() => {
+    const { rows } = rowsOf(activeOnly);
+    return {
+      inStock: rows.length,
+      aging: rows.filter((row) => row["is_aging"] === true).length,
+    };
+  });
+  hooks.todayItems.push(() =>
+    rowsOf({ "file-missing": true } as never, 100).rows.map((row) => ({
+      group: "stock-file",
+      id: row.id,
+      record: row.id,
+      title: `${String(row["plate"])} · ${String(row["title"])}`,
+      text: `Belgesi eksik: ${missingFile(row.id).join(", ")}`,
+      tone: "danger",
+    }))
+  );
+
+  return {
+    ...bridge(STOCK_VEHICLE, stockRecord(world)),
+    ...operationTable(operations, "stock", {
+      "stock.summary": operation({
+        input: z.object({ vehicle: id }),
+        run: ({ vehicle }) => {
+          const row = need(vehicle);
+          const bought = row["purchase_price"] as number | null;
+          const consignorPrice = row["consignor_price"] as number | null;
+          const expenses =
+            (row["cost"] as number) - ((bought ?? consignorPrice) as number);
+          return {
+            ...stockSummary({
+              purchasePrice: bought,
+              consignorPrice,
+              expenses,
+              listPrice: row["list_price"] as number | null,
+              minPrice: row["min_price"] as number | null,
+            }),
+            expenses,
+            days: row["stock_days"],
+            isAging: row["is_aging"],
+            shares: sharesOf(vehicle),
+            missingFile:
+              row["status"] === "in_stock" || row["status"] === "reserved"
+                ? missingFile(vehicle)
+                : [],
+          };
+        },
+      }),
+      "stock.listing.text": operation({
+        input: z.object({ vehicle: id }),
+        run: ({ vehicle }) => ({ text: listingOf(need(vehicle)) }),
+      }),
+      "stock.feed.export": operation({
+        input: z.object({ format: z.enum(["csv", "xml"]).default("csv") }),
+        run: ({ format }) => {
+          const { rows } = rowsOf({ status: ["in_stock"] } as never, 100_000);
+          if (rows.length === 0)
+            throw tripError("NOT_FOUND", "Satışta araç yok.");
+          const cells = rows.map((row) =>
+            FEED.map(([field]) => {
+              if (field === "fuel") return labelOf(FUELS, row[field]);
+              if (field === "transmission") return labelOf(GEARS, row[field]);
+              if (field === "list_price")
+                return row[field] === null
+                  ? ""
+                  : String((row[field] as number) / 100);
+              if (field === "listing_text")
+                return String(row[field] ?? listingOf(row));
+              return String(row[field] ?? "");
+            })
+          );
+          return {
+            fileName: `stok-listesi-${clock.today()}.${format}`,
+            text:
+              format === "csv"
+                ? `\uFEFF${[FEED.map(([, label]) => label), ...cells]
+                    .map((line) => line.map(csvCell).join(";"))
+                    .join("\r\n")}`
+                : `<?xml version="1.0" encoding="UTF-8"?>\n<araclar>\n${cells
+                    .map(
+                      (line) =>
+                        `  <arac>${line
+                          .map((cell, index) => {
+                            const tag = TAGS[index] as string;
+                            return `<${tag}>${xmlText(cell)}</${tag}>`;
+                          })
+                          .join("")}</arac>`
+                    )
+                    .join("\n")}\n</araclar>\n`,
+          };
+        },
+      }),
+      "stock.returnToOwner": operation({
+        input: z.object({ vehicle: id, day }),
+        undo: "Araç sahibine döndü",
+        run: ({ vehicle, day: leftOn }) => {
+          const row = need(vehicle);
+          if (row["ownership"] !== "consignment")
+            throw tripError(
+              "WRONG_STATUS",
+              "Yalnız konsinye araç sahibine geri verilir."
+            );
+          if (row["status"] === "reserved")
+            throw tripError(
+              "BLOCKED",
+              "Aracın açık satışı var; önce satışı iptal edin."
+            );
+          if (row["status"] !== "in_stock")
+            throw tripError("WRONG_STATUS", "Araç zaten stokta değil.");
+          if (leftOn < (row["acquired_on"] as string) || leftOn > clock.today())
+            throw tripError(
+              "INVALID",
+              "Gün, geliş gününden önce ya da bugünden sonra olamaz.",
+              "day"
+            );
+          store.update(vehicle, row.version, {
+            status: "returned_to_owner",
+            left_on: leftOn,
+          });
+        },
+      }),
+      "stock.interest.add": operation({
+        input: z
+          .object({
+            vehicle: id,
+            customer: id.nullable().default(null),
+            name: z.string().trim().max(120).default(""),
+            phone: z.string().trim().max(30).default(""),
+            source: z.enum(
+              INTEREST_SOURCES.map(({ value }) => value) as [string],
+              { error: "Nereden sorduğunu seçin." }
+            ),
+            note: z.string().trim().max(500).default(""),
+          })
+          .refine(
+            ({ customer, name, phone }) =>
+              customer !== null || name !== "" || phone !== "",
+            { path: ["name"], message: "Müşteriyi seçin ya da adını yazın." }
+          )
+          .refine(
+            ({ phone }) => phone === "" || normalizePhone(phone) !== undefined,
+            {
+              path: ["phone"],
+              message: "Telefonu başında 0 ile 11 hane yazın.",
+            }
+          ),
+        undo: "İlgi kaydı eklendi",
+        run: ({ vehicle, customer, name, phone, source, note }) => {
+          need(vehicle);
+          if (
+            customer !== null &&
+            world.record(CUSTOMER.id).get(customer) === null
+          )
+            throw tripError("NOT_FOUND", "Müşteri bulunamadı.", "customer");
+          return {
+            id: interests.insert({
+              stock_vehicle_id: vehicle,
+              account_id: customer,
+              contact_name: name,
+              phone_e164: phone === "" ? "" : normalizePhone(phone),
+              source,
+              at: wallNow(),
+              note,
+            })["id"],
+          };
+        },
+      }),
+      "stock.interest.list": operation({
+        input: z.object({ vehicle: id }),
+        run: ({ vehicle }) =>
+          interests
+            .list({
+              where: "stock_vehicle_id = ?",
+              params: [vehicle],
+              orderBy: "at DESC, id DESC",
+            })
+            .map((row) => {
+              const customer = row["account_id"] as string | null;
+              const card =
+                customer === null
+                  ? null
+                  : world.record(CUSTOMER.id).get(customer);
+              return {
+                id: row["id"],
+                at: row["at"],
+                customer: card === null ? null : customer,
+                name: card?.["name"] ?? row["contact_name"],
+                phone: card?.["phone"] ?? row["phone_e164"],
+                source: row["source"],
+                note: row["note"],
+              };
+            }),
+      }),
+    }),
+  };
+};
+
+/** The painted and replaced panels in words ("Kaput: Boyalı"); empty when none is written. */
+const paintText = (
+  { cards, services }: Pick<TripWorld, "cards" | "services">,
+  objectId: string
+): string => {
+  const body = cards.profile(objectId).bodyType as VehicleBody | null;
+  const marks = services.cars.damage
+    .list({ objectId: objectId as ObjectId, withClosed: false })
+    .filter(({ kind }) => isPaintKind(kind) && kind !== "original");
+  return damageRows(body, marks)
+    .map(({ part, kind }) => `${part}: ${kind}`)
+    .join(", ");
+};
+
+export { COST, daysSql, EXPENSES, labelOf, paintText, stockModule };

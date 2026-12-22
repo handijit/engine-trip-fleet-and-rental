@@ -90,6 +90,9 @@ describe("a plate", () => {
     });
     expect(ask(9, 11, late)).toMatchObject({ reason: "vehicleBusy" });
     expect(ask(10, 11, late)).toEqual({ isFree: true });
+    // Not late yet, it is taken until the day it was promised for.
+    const out = plan([booking("r1", "a", 5, 8, true)], { now: day(6) });
+    expect(ask(7, 9, out)).toMatchObject({ reason: "vehicleBusy" });
   });
 
   it("out of service is not rented; one in maintenance is from the day it is back", () => {

@@ -45,6 +45,10 @@ type TestWorld = {
     sql: string,
     ...params: (string | number | null)[]
   ) => R[];
+  /** The data process as main asks it: what a backup or the files' service is made over. */
+  readonly data: {
+    readonly request: <T>(message: DataRequest) => Promise<T>;
+  };
   /** Closes the data process and opens it again over the same folder. */
   readonly restart: () => void;
   readonly close: () => void;
@@ -105,9 +109,7 @@ const createTestWorld = ({
               ({ field, message }) => `${field}: ${message}`
             ),
             // Why a whole load was refused: the step of the sample that did it.
-            ...(refusal.details === undefined
-              ? []
-              : [JSON.stringify(refusal.details)]),
+            JSON.stringify(refusal.details),
           ].join(" ")
         ),
         {
@@ -144,6 +146,10 @@ const createTestWorld = ({
       } finally {
         reader.close();
       }
+    },
+    data: {
+      request: <T>(message: DataRequest): Promise<T> =>
+        Promise.resolve().then(() => ask(message) as T),
     },
     restart: (): void => {
       host.close();

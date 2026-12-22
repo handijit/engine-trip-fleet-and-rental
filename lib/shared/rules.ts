@@ -23,6 +23,21 @@ export type {
   EligibilityIssue,
 } from "./rules/eligibility";
 export { checkDriver, drivesCar, yearsBetween } from "./rules/eligibility";
+export type { ListingValues } from "./rules/listing";
+export { fillListing, unknownMarks } from "./rules/listing";
+export type { PriceLine } from "./rules/price-grid";
+export {
+  DAY_TIERS,
+  isWeekend,
+  NO_SEASON,
+  PRICE_DIMENSIONS,
+  priceIssues,
+  priceLines,
+  priceRows,
+  seasonValue,
+  TARIFF_CODE,
+  tierOf,
+} from "./rules/price-grid";
 export type { LateReturn } from "./rules/rental-days";
 export {
   chargedDays,

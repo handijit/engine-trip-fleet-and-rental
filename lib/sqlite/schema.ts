@@ -155,9 +155,20 @@ const TABLES = {
       account_id: ref("party_account"),
       risky: flag(),
       risk_reason: text,
+      // Who the renter or a driver is: a T.C. number is the card's own (`party_contact`).
+      id_kind: choiceOrEmpty(["tckn", "foreign_id", "passport"]),
+      id_no: text,
+      passport_country: text,
+      licence_no: text,
+      licence_class: text,
+      licence_issued_on: optionalDay,
+      licence_valid_until: optionalDay,
     },
     unique: [["account_id"]],
-    checks: ["risky = 0 OR risk_reason <> ''"],
+    checks: [
+      "risky = 0 OR risk_reason <> ''",
+      "licence_valid_until IS NULL OR licence_issued_on IS NULL OR licence_valid_until > licence_issued_on",
+    ],
   },
   // rates
   vehicle_class: {
@@ -194,6 +205,9 @@ const TABLES = {
         "out_of_service",
         "sold",
       ]),
+      // Why a vehicle is not available, and when it is back if that is known.
+      status_note: text,
+      status_until: optionalWallTime,
       hgs_tag_no: text,
     },
     search: ["hgs_tag_no"],
@@ -471,6 +485,8 @@ const TABLES = {
       status: choice(["in_stock", "reserved", "sold", "returned_to_owner"]),
       ownership: choice(["own", "partnership", "consignment"]),
       acquired_on: day,
+      // The day it was sold or went back: its days in stock end.
+      left_on: optionalDay,
       purchase_price: optionalScaled("kurus"),
       currency,
       seller_account_id: optionalRef("party_account"),
@@ -488,6 +504,17 @@ const TABLES = {
       listing_text: text,
       listing_no: text,
       photo_folder: text,
+      // What the introduction card must say (Ticaret Yön. md. 20).
+      vehicle_kind: text,
+      trim_level: text,
+      equipment: text,
+      damage_record: text,
+      restriction: text,
+      warranty_left: text,
+      // What a consigned vehicle's slip must say beside them (md. 19).
+      registration_no: text,
+      owner_statement: text,
+      consigned_until: optionalDay,
       appraisal_id: optionalRef("trip_appraisal"),
     },
     search: ["location", "listing_no"],
