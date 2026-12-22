@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
@@ -20,44 +20,22 @@ import {
   row,
   tab,
 } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
-
-type Row = { readonly id: string; readonly version: number };
-
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64"
-);
-/** A moment some hours from now, as the forms write it. */
-const at = (hours: number): string => {
-  const date = new Date();
-  date.setHours(date.getHours() + hours);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16);
-};
-const day = (hours: number): string => at(hours).slice(0, 10);
-const kurus = (lira: number): number => lira * 100;
-
-const save = async (page: Page, record: string, values: object): Promise<Row> =>
-  ask<Row>(page, `${record}:save`, values);
-
-const next = (page: Page) => button(page, "İleri").click();
-const fact = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible();
-/** Picks a card in a searched list. */
-const pickCard = async (
-  page: Page,
-  scope: ReturnType<Page["locator"]> | Page,
-  label: string,
-  name: string
-): Promise<void> => {
-  await field(scope, label).click();
-  await page.keyboard.type(name);
-  await page.getByRole("option", { name }).first().click();
-};
-
-const closed = (page: Page) => expect(page.getByRole("dialog")).toHaveCount(0);
+import {
+  at,
+  closed,
+  day,
+  fact,
+  kurus,
+  next,
+  pickCard,
+  PNG,
+  save,
+  start,
+  test,
+  show,
+} from "./scenes";
+import type { Row } from "./scenes";
+import { launchHost } from "./launch";
 
 const DRIVER = {
   id_kind: "tckn",
@@ -128,23 +106,6 @@ const openCompany = async (
   const person = (name: string, more: object = {}) =>
     save(page, "party.account", { name, phone: "0532 610 44 18", ...more });
   return { economy, car, person };
-};
-
-// Playwright takes no picture of an Electron window by itself.
-let shown: Page | undefined;
-test.afterEach(async ({}, info) => {
-  if (info.status !== info.expectedStatus)
-    await shown
-      ?.screenshot({ path: info.outputPath("failed.png") })
-      .catch(() => undefined);
-});
-
-const start = async (company: string) => {
-  const host = await launchHost();
-  host.page.setDefaultTimeout(10_000);
-  shown = host.page;
-  await passFirstStart(host.page, { company, isSample: false });
-  return host;
 };
 
 test("S01, S11: a rental from its reservation to its closing, without the internet", async () => {
@@ -686,7 +647,7 @@ test("S06: a long rental's months are charged once, however often the program op
   await app.close();
   for (let round = 0; round < 2; round += 1) {
     const again = await launchHost({ folder });
-    shown = again.page;
+    show(again.page);
     await again.page.getByRole("heading", { name: "Bugün" }).first().waitFor();
     await isRight(again.page);
     await again.app.close();

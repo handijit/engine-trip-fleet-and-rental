@@ -13,6 +13,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import type { AttachmentApi } from "@handijitcom/domain-attachment";
 import {
+  DateField,
   Combobox,
   Field,
   FormGridItem,
@@ -345,6 +346,29 @@ const ChoiceField = <Value extends string>({
   </Field>
 );
 
+/** A day of a dialog that must be given. */
+const DayField = ({
+  label,
+  value,
+  onChange,
+  error,
+}: {
+  readonly label: string;
+  readonly value: string | null;
+  readonly onChange: (day: string | null) => void;
+  readonly error?: string | undefined;
+}): ReactElement => (
+  <Field label={label} isRequired error={error}>
+    {(props) => (
+      <DateField
+        {...props}
+        value={value ?? ""}
+        onChange={(event) => onChange(event.target.value || null)}
+      />
+    )}
+  </Field>
+);
+
 /** A whole number (km, days), with its unit beside it. */
 const WholeField = ({
   label,
@@ -464,6 +488,7 @@ const countText = (page: Page<unknown> | null, noun: string): string =>
 
 export type { Named, Option, Page };
 export {
+  DayField,
   nextStepOn,
   act,
   attachPhotos,

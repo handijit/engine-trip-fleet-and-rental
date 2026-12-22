@@ -42,6 +42,10 @@ const INTEREST_SOURCES = Object.freeze([
 
 /** The expert report's name in a vehicle's file: some vehicles need none (Ticaret Yön. md. 16). */
 const REPORT = "Ekspertiz raporu";
+/** What a report in the file may still lack before the notary (Ticaret Yön. md. 16). */
+const REPORT_DATE = "Ekspertiz raporunun tarihi";
+const FRESH_REPORT =
+  "Noter gününden önceki 10 gün içinde alınmış ekspertiz raporu";
 
 /** The papers of a vehicle's file; the required ones are asked for until they are there. */
 const DOCUMENT_CATEGORIES = Object.freeze([
@@ -321,7 +325,9 @@ export {
   DOCUMENT_CATEGORIES,
   INTEREST_SOURCES,
   PURCHASE_DOCUMENTS,
+  FRESH_REPORT,
   REPORT,
+  REPORT_DATE,
   STOCK_OWNERSHIPS,
   STOCK_STATUS_TONES,
   STOCK_STATUSES,

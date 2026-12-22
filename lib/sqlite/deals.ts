@@ -5,7 +5,9 @@ import {
   distribute,
   isReportFresh,
   outsideRules,
+  FRESH_REPORT,
   REPORT,
+  REPORT_DATE,
   specialBase,
   STOCK_VEHICLE,
   tripError,
@@ -116,12 +118,7 @@ const createDeals = (world: TripWorld): Deals => {
       const issuedOn = reportOf(vehicle)?.issuedOn ?? null;
       return issuedOn !== null && isReportFresh(issuedOn, notaryOn)
         ? lacking
-        : [
-            ...lacking,
-            issuedOn === null
-              ? "Ekspertiz raporunun tarihi"
-              : "Noter gününden önceki 10 gün içinde alınmış ekspertiz raporu",
-          ];
+        : [...lacking, issuedOn === null ? REPORT_DATE : FRESH_REPORT];
     },
   };
 };

@@ -22,7 +22,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { customerBox } from "../dialogs/customer";
-import { MoneyField, TextField, useSave, WholeField } from "../kit";
+import { DayField, MoneyField, TextField, useSave, WholeField } from "../kit";
 import type { Named } from "../kit";
 import type { FieldRenderer } from "../parts/fields";
 import { pickBox } from "../parts/pick";
@@ -33,29 +33,6 @@ type DialogProps = {
   readonly onClose: () => void;
   readonly onDone: () => void;
 };
-
-/** The day a step is of. */
-const DayField = ({
-  label,
-  value,
-  onChange,
-  error,
-}: {
-  readonly label: string;
-  readonly value: string | null;
-  readonly onChange: (day: string | null) => void;
-  readonly error?: string | undefined;
-}): ReactElement => (
-  <Field label={label} isRequired error={error}>
-    {(props) => (
-      <DateField
-        {...props}
-        value={value ?? ""}
-        onChange={(event) => onChange(event.target.value || null)}
-      />
-    )}
-  </Field>
-);
 
 const vehicleBox = (known: Named | null): FieldRenderer =>
   pickBox({

@@ -1,16 +1,30 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { WriteButton } from "@handijitcom/app-kit/react";
-import type { AttachmentApi } from "@handijitcom/domain-attachment";
+import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
+import type {
+  AttachmentApi,
+  AttachmentDocument,
+} from "@handijitcom/domain-attachment";
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
 import {
   DOCUMENT_CATEGORIES,
+  FRESH_REPORT,
+  REPORT,
+  REPORT_DATE,
   RENTAL_PAPERS,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { Alert, toast, UISize, UIVariant } from "@handijitcom/ui";
+import {
+  Alert,
+  FormGrid,
+  FormGridItem,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
 import type { ReactElement } from "react";
+import { useState } from "react";
 
-import { act, useAttachments } from "../kit";
+import { act, DayField, TextField, useAttachments, useSave } from "../kit";
 
 const PHOTO = "Fotoğraf";
 
@@ -70,6 +84,53 @@ const FilesTab = ({
   );
 };
 
+/** An expert's report in the file: the sale asks for its day, the protocol prints its number. */
+const ReportDialog = ({
+  files,
+  report,
+  onClose,
+}: {
+  readonly files: AttachmentApi;
+  readonly report: AttachmentDocument;
+  /** Closed, with or without the day: the file itself is there. */
+  readonly onClose: () => void;
+}): ReactElement => {
+  const [number, setNumber] = useState(report.number);
+  const [day, setDay] = useState(report.issuedOn);
+  const save = useSave([]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title="Ekspertiz raporu bilgileri"
+      submitLabel="Kaydet"
+      isSubmitting={save.isSaving}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          files.update({
+            documentId: report.id,
+            version: report.version,
+            patch: { number, issuedOn: day },
+          })
+        );
+        if (isDone) onClose();
+      }}
+      size="compact"
+      testId="report-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={12}>
+          <DayField label="Raporun günü" value={day} onChange={setDay} />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <TextField label="Rapor no" value={number} onChange={setNumber} />
+        </FormGridItem>
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
 /** Papers a vehicle still lacks, each added with one press as what it is. */
 const MissingPapers = ({
   title,
@@ -84,36 +145,82 @@ const MissingPapers = ({
   readonly onAdded: () => void;
 }): ReactElement => {
   const files = useAttachments();
-  const add = (category: string): void =>
-    void act(async () => {
-      const outcomes = await (files as AttachmentApi).pick({
-        entity: { type: TRIP_RECORD_TYPES.stockVehicle, id },
-        category,
-        ...(category === PHOTO ? { purpose: "photo" as const } : {}),
-      });
-      for (const outcome of outcomes)
-        if (outcome.status === "rejected")
-          toast.error(`${outcome.fileName}: ${outcome.message}`);
-      if (outcomes.some(({ status }) => status !== "rejected")) onAdded();
+  const [report, setReport] = useState<AttachmentDocument | null>(null);
+  const entity = { type: TRIP_RECORD_TYPES.stockVehicle, id };
+  const add = async (api: AttachmentApi, category: string): Promise<void> => {
+    const outcomes = await api.pick({
+      entity,
+      category,
+      ...(category === PHOTO ? { purpose: "photo" as const } : {}),
     });
+    let added: AttachmentDocument | null = null;
+    for (const outcome of outcomes)
+      if (outcome.status === "rejected")
+        toast.error(`${outcome.fileName}: ${outcome.message}`);
+      else if (outcome.status === "existing")
+        toast.error(
+          `Bu dosya zaten ekli: ${outcome.document.category || outcome.document.title}. Başka bir dosya seçin.`
+        );
+      else added = outcome.document;
+    if (added === null) return;
+    if (category === REPORT) setReport(added);
+    else onAdded();
+  };
+  /** What a missing paper asks for: a file of its kind, or the day of the report already there. */
+  const askFor = (paper: string): { label: string; run: () => void } => {
+    const api = files as AttachmentApi;
+    if (paper === REPORT_DATE)
+      return {
+        label: "Ekspertiz raporunun tarihini yaz",
+        run: () =>
+          void act(async () => {
+            const known = await api.list(entity);
+            setReport(known.find((each) => each.category === REPORT) ?? null);
+          }),
+      };
+    return {
+      label:
+        paper === FRESH_REPORT ? "Yeni ekspertiz raporu ekle" : `${paper} ekle`,
+      run: () =>
+        void act(() => add(api, paper === FRESH_REPORT ? REPORT : paper)),
+    };
+  };
   return (
     <Alert tone="warning" title={title}>
       {files === null ? (
         missing.join(", ")
       ) : (
-        <span className="trip-row-actions">
-          {missing.map((category) => (
-            <WriteButton
-              type="button"
-              key={category}
-              variant={UIVariant.SECONDARY}
-              size={UISize.SMALL}
-              onClick={() => add(category)}
-            >
-              {`${category} ekle`}
-            </WriteButton>
-          ))}
-        </span>
+        <>
+          {missing.includes(FRESH_REPORT) && (
+            <p>
+              Dosyadaki rapor eski: noter gününden önceki 10 gün içinde alınmış
+              olmalı.
+            </p>
+          )}
+          <span className="trip-row-actions">
+            {missing.map(askFor).map(({ label, run }) => (
+              <WriteButton
+                type="button"
+                key={label}
+                variant={UIVariant.SECONDARY}
+                size={UISize.SMALL}
+                onClick={run}
+              >
+                {label}
+              </WriteButton>
+            ))}
+          </span>
+          {report !== null && (
+            <ReportDialog
+              files={files}
+              report={report}
+              onClose={() => {
+                setReport(null);
+                onAdded();
+              }}
+            />
+          )}
+        </>
       )}
     </Alert>
   );
