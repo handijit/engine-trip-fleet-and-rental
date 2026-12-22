@@ -266,7 +266,7 @@ const stock = (
 const tripReports = ({
   clock: { today },
   hooks,
-  program: { term },
+  program: { isModuleOn, term },
   setting,
 }: Pick<
   TripWorld,
@@ -286,7 +286,8 @@ const tripReports = ({
     group: "billing",
     partyLabel: term("customer"),
   }),
-  deposits(today, depositStateSql),
+  // A deposit is taken for a rental; a gallery holds a sale's down payment on the account.
+  ...(isModuleOn("rental") ? [deposits(today, depositStateSql)] : []),
   debtorsReport({
     id: "debtors",
     group: "party",

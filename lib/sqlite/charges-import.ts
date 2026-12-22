@@ -129,11 +129,12 @@ const MOMENT =
   /^(\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4})[T ]*(?:(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?.*)?$/u;
 const TIME = /^(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/u;
 
-/** A day as a file writes it, `12.3.2026` or ISO; null when it is none. */
-const dayOf = (text: string): string | null => {
+/** A day as a file writes it, `12.3.2026` or ISO, its time left out; null when it is none. */
+const dayOf = (cell: string): string | null => {
+  const text = MOMENT.exec(cell)?.[1] ?? "";
   if (/^\d{4}-\d{2}-\d{2}$/u.test(text)) return text;
   if (parseDateTr(text) === undefined) return null;
-  const [day = "", month = "", year = ""] = text.trim().split(/[./]/u);
+  const [day = "", month = "", year = ""] = text.split(/[./]/u);
   return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 };
 
@@ -143,8 +144,9 @@ const momentOf = (
   time: string
 ): { readonly at: string; readonly seconds: string } | null => {
   const parts = MOMENT.exec(text);
-  const day = dayOf(parts?.[1] ?? "");
-  const [, hour, minute, seconds = ""] =
+  const day = dayOf(text);
+  // A file without seconds is the same passage as one that writes them as nought.
+  const [, hour, minute, seconds = "00"] =
     TIME.exec(time) ??
     (parts?.[2] === undefined
       ? []

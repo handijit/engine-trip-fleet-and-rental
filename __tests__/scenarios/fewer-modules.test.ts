@@ -38,6 +38,19 @@ describe("a program with fewer modules", () => {
     });
   });
 
+  it("of a gallery has no report of deposits, a rental fleet has", () => {
+    const asked = { id: "deposits", request: { filters: {} } };
+    expect(
+      without("rates", "rental", "charges").refusal(
+        "dashboard.report.page",
+        asked
+      )
+    ).toBe("NOT_FOUND");
+    expect(
+      without("stock", "deals", "wanted").call("dashboard.report.page", asked)
+    ).toMatchObject({ rows: [] });
+  });
+
   it("of a rental fleet has no stock to print or to list", () => {
     const trip = without("stock", "deals", "wanted");
     const clio = trip.vehicle(trip.vehicleClass("Ekonomi"));
