@@ -7,7 +7,11 @@ import {
   useNavigation,
   Wizard,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  ReasonDialog,
+} from "@handijitcom/app-kit/program-react";
 import {
   createRecordClient,
   RecordRefusal,
@@ -45,7 +49,6 @@ import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
 import { customerBox } from "../dialogs/customer";
-import { ReasonDialog } from "../dialogs/reason";
 import {
   dayText,
   Fact,

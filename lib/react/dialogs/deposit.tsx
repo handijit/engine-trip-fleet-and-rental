@@ -1,5 +1,9 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import { DEPOSIT_KIND_OPTIONS } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { SourceRef } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
@@ -20,7 +24,7 @@ import { useState } from "react";
 import { AskFirst } from "./confirm";
 import { MethodField, usePaper } from "./collect";
 import type { Paper } from "./collect";
-import { METHOD_OF, MoneyField, moneyText, useSave } from "../kit";
+import { METHOD_OF, MoneyField, moneyText } from "../kit";
 
 type DepositKind = (typeof DEPOSIT_KIND_OPTIONS)[number]["value"];
 /** A deposit as its list and its rental's page show it. */
@@ -57,7 +61,7 @@ const DepositDialog = ({
   const [amount, setAmount] = useState<number | null>(suggested);
   const [holdRef, setHoldRef] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
-  const save = useSave(["kind", "amount", "holdRef", "holdExpiresOn"]);
+  const save = useFormSave(["kind", "amount", "holdRef", "holdExpiresOn"]);
   return (
     <WriteFormDialog
       isOpen
@@ -178,7 +182,7 @@ const CutDialog = ({
   const [typed, setTyped] = useState<number | null | undefined>(undefined);
   const [reason, setReason] = useState("");
   const [isTold, setTold] = useState(false);
-  const save = useSave(["amount", "reason", "isTold"]);
+  const save = useFormSave(["amount", "reason", "isTold"]);
   const offered =
     detail.data === null
       ? null
@@ -260,7 +264,7 @@ const GiveBackDialog = ({
   const [method, setMethod] = useState<"cash" | "transfer">(
     deposit.deposit_kind === "cash" ? "cash" : "transfer"
   );
-  const save = useSave(["method"]);
+  const save = useFormSave(["method"]);
   if (deposit.deposit_kind === "card_hold")
     return (
       <AskFirst

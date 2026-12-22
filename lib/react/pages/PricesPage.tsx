@@ -9,7 +9,11 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { GridColumn } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import { DAY_TIERS } from "@handijitcom/engine-trip-fleet-and-rental";
 import type {
   PriceLine,
@@ -29,7 +33,7 @@ import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
 import { RaiseDialog } from "../dialogs/raise";
-import { LIST_LIMIT, moneyText, useSave } from "../kit";
+import { LIST_LIMIT, moneyText } from "../kit";
 import type { Page as RowPage } from "../kit";
 import { Rules } from "../parts/panel";
 import type { PricesTab, Route } from "../routes";
@@ -173,7 +177,7 @@ const PriceForm = ({
   );
   const [isDirty, setDirty] = useState(false);
   const [dialog, setDialog] = useState<"raise" | "discard" | null>(null);
-  const save = useSave(["effectiveFrom"]);
+  const save = useFormSave(["effectiveFrom"]);
   useUnsavedWork(isDirty);
   const nameOf = (line: PriceLine): string =>
     classes.find(({ id }) => id === line.classId)?.name ?? "";

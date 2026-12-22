@@ -163,7 +163,11 @@ const ChargesImportPage = (): ReactElement => {
       finishLabel={
         taken > 0 ? `${taken.toLocaleString("tr")} kaydı al` : "Kaydet"
       }
-      isDirty={sheet !== null}
+      // A file whose every row is here already leaves nothing to lose.
+      isDirty={
+        sheet !== null &&
+        (data === null || data.missing.length > 0 || taken > 0)
+      }
       onCancel={back}
       onFinish={save}
       testId="charges-import"

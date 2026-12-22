@@ -8,6 +8,7 @@ import {
 import {
   PhoneWithMessage,
   useEngine,
+  useFormSave,
 } from "@handijitcom/app-kit/program-react";
 import {
   CHARGE_KINDS,
@@ -51,7 +52,6 @@ import {
   moneyText,
   TextField,
   useOpen,
-  useSave,
   wallText,
 } from "../kit";
 import { FilesTab } from "../parts/files";
@@ -641,7 +641,7 @@ const NoticeDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const [reference, setReference] = useState("");
-  const save = useSave(["reference"]);
+  const save = useFormSave(["reference"]);
   return (
     <WriteFormDialog
       isOpen

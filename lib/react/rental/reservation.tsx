@@ -12,6 +12,7 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
+  useFormSave,
 } from "@handijitcom/app-kit/program-react";
 import {
   CHANNELS,
@@ -43,7 +44,6 @@ import {
   moneyText,
   NO_CASH,
   useOpen,
-  useSave,
   wallText,
 } from "../kit";
 import type { Route } from "../routes";
@@ -130,7 +130,7 @@ const EndDialog = ({
   );
   const [reason, setReason] = useState("");
   const [cut, setCut] = useState<number | null>(null);
-  const save = useSave(["reason", "cut"]);
+  const save = useFormSave(["reason", "cut"]);
   const paid = ending.data?.paid ?? 0;
   const most = ending.data?.[kind] ?? 0;
   const isCancel = kind === "cancel";

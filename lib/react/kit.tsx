@@ -1,5 +1,4 @@
 import {
-  fieldError,
   formatDay,
   formatMoney,
   ProgramRefusalError,
@@ -136,44 +135,6 @@ const nextStepOn = (
         ],
       }
     : { button: { nextStep: step }, menu: [] };
-
-/**
- * A form's save: busy while it runs, a refusal said on its field (`fields`, those the form
- * draws) or else over the buttons; `run` answers whether it was saved.
- */
-const useSave = (
-  fields: readonly string[] = []
-): {
-  readonly isSaving: boolean;
-  readonly error: string | null;
-  readonly fieldError: (field: string) => string | undefined;
-  readonly run: (work: () => Promise<unknown>) => Promise<boolean>;
-} => {
-  const [isSaving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<unknown>(null);
-  const isOnField =
-    failure instanceof ProgramRefusalError &&
-    failure.fields.some((issue) => fields.includes(issue.field));
-  return {
-    isSaving,
-    error: failure === null || isOnField ? null : sayError(failure),
-    fieldError: (field) =>
-      failure === null ? undefined : fieldError(failure, field),
-    run: async (work) => {
-      setSaving(true);
-      setFailure(null);
-      try {
-        await work();
-        return true;
-      } catch (cause) {
-        setFailure(cause);
-        return false;
-      } finally {
-        setSaving(false);
-      }
-    },
-  };
-};
 
 /** An act outside a form: what it is refused for is said in a message. */
 const act = async (work: () => Promise<unknown>): Promise<void> => {
@@ -511,7 +472,6 @@ export {
   TextField,
   useAttachments,
   useOpen,
-  useSave,
   wallText,
   WholeField,
 };

@@ -1,6 +1,10 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { WholeNumberInput, WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import {
   MAINTENANCE_PLAN,
   SETTING_DEFAULTS,
@@ -19,7 +23,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, MoneyField, useSave } from "../kit";
+import { CustomerField, MoneyField } from "../kit";
 import type { Named } from "../kit";
 
 /** A maintenance plan as `upkeep.plan.list` answers it. */
@@ -68,7 +72,7 @@ const SendDialog = ({
   const { call } = useEngine();
   const [note, setNote] = useState("");
   const [until, setUntil] = useState("");
-  const save = useSave(["note", "until"]);
+  const save = useFormSave(["note", "until"]);
   return (
     <WriteFormDialog
       isOpen
@@ -164,7 +168,7 @@ const PlanDialog = ({
     setForm({ ...form, ...patch });
   const months = form.months ?? textOf(kept("upkeep.intervalMonths"));
   const km = form.km ?? textOf(kept("upkeep.intervalKm"));
-  const save = useSave(["name", "everyMonths", "everyKm", "startOn"]);
+  const save = useFormSave(["name", "everyMonths", "everyKm", "startOn"]);
   const hasClass = plan === null && (vehicle.classId ?? null) !== null;
   return (
     <WriteFormDialog
@@ -321,7 +325,7 @@ const UpkeepDialog = ({
   });
   const change = (patch: Partial<typeof form>): void =>
     setForm({ ...form, ...patch });
-  const save = useSave(["doneOn", "km", "amount", "vat"]);
+  const save = useFormSave(["doneOn", "km", "amount", "vat"]);
   return (
     <WriteFormDialog
       isOpen
@@ -452,7 +456,7 @@ const MeterDialog = ({
   const { call } = useEngine();
   const [km, setKm] = useState("");
   const [isMissing, setMissing] = useState(false);
-  const save = useSave(["km"]);
+  const save = useFormSave(["km"]);
   return (
     <WriteFormDialog
       isOpen

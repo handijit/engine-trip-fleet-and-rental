@@ -15,6 +15,7 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
+  ReasonDialog,
 } from "@handijitcom/app-kit/program-react";
 import {
   FORM_FIELDS,
@@ -38,7 +39,6 @@ import { CollectFor, PayDialog } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
 import { MergeDialog } from "../dialogs/customer";
 import { Message } from "../dialogs/message";
-import { ReasonDialog } from "../dialogs/reason";
 import type { Deal } from "../gallery/deal";
 import { NewDealDialog } from "../gallery/deal-dialogs";
 import { dealColumns } from "../gallery/deals";

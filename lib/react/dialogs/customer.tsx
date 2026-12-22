@@ -9,6 +9,7 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
+  useFormSave,
 } from "@handijitcom/app-kit/program-react";
 import {
   formatPhone,
@@ -22,7 +23,7 @@ import type { FieldChildProps } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, CustomerSelect, useSave } from "../kit";
+import { CustomerField, CustomerSelect } from "../kit";
 import type { Named } from "../kit";
 import type { FieldRenderer } from "../parts/fields";
 import type { Route } from "../routes";
@@ -185,7 +186,7 @@ const MergeDialog = ({
   const { call, lower } = useEngine();
   const navigation = useNavigation<Route>();
   const [other, setOther] = useState<Named | null>(null);
-  const save = useSave(["merge"]);
+  const save = useFormSave(["merge"]);
   const found = useLoad(
     () =>
       call<readonly Duplicate[]>("party.duplicates.find", {

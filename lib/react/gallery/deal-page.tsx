@@ -7,7 +7,11 @@ import {
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  ReasonDialog,
+} from "@handijitcom/app-kit/program-react";
 import {
   CREDIT_STATUS_TONES,
   CREDIT_STATUSES,
@@ -29,7 +33,6 @@ import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
 import { PaymentDialog } from "../dialogs/payment";
-import { ReasonDialog } from "../dialogs/reason";
 import { act, dayText, Fact, kmText, labelIn, useOpen } from "../kit";
 import { FilesTab, MissingPapers } from "../parts/files";
 import type { Route } from "../routes";

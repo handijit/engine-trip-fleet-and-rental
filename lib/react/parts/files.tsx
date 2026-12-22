@@ -1,3 +1,4 @@
+import { useFormSave } from "@handijitcom/app-kit/program-react";
 import { todayIso } from "@handijitcom/app-kit";
 import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type {
@@ -24,7 +25,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { act, DayField, TextField, useAttachments, useSave } from "../kit";
+import { act, DayField, TextField, useAttachments } from "../kit";
 
 const PHOTO = "Fotoğraf";
 
@@ -97,7 +98,7 @@ const ReportDialog = ({
 }): ReactElement => {
   const [number, setNumber] = useState(report.number);
   const [day, setDay] = useState(report.issuedOn);
-  const save = useSave([]);
+  const save = useFormSave([]);
   return (
     <WriteFormDialog
       isOpen

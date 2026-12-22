@@ -1,6 +1,6 @@
 import { CollectDialog, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
-import { useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import type { SourceRef } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   ChipGroup,
@@ -14,7 +14,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, METHOD_OF, MoneyField, useSave } from "../kit";
+import { CustomerField, METHOD_OF, MoneyField } from "../kit";
 import type { Named } from "../kit";
 
 const METHODS: readonly { value: PaymentMethod; label: string }[] = [
@@ -136,7 +136,7 @@ const CollectAny = ({
   const [customer, setCustomer] = useState<Named | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("cash");
-  const save = useSave(["customer", "amount", "method"]);
+  const save = useFormSave(["customer", "amount", "method"]);
   return (
     <WriteFormDialog
       isOpen
@@ -218,7 +218,7 @@ const PayDialog = ({
   const [amount, setAmount] = useState<number | null>(suggested);
   const [method, setMethod] = useState<PaymentMethod>("transfer");
   const [note, setNote] = useState("");
-  const save = useSave(["customer", "amount", "method", "note"]);
+  const save = useFormSave(["customer", "amount", "method", "note"]);
   return (
     <WriteFormDialog
       isOpen

@@ -343,9 +343,9 @@ test("S10: a customer who waits for a vehicle is told once", async () => {
     await row(page, new RegExp(name)).getByText(/Fiat/).first().click();
     await button(dialog(page), "Haber ver").click();
     await button(dialog(page), /WhatsApp/).click();
-    await button(dialog(page), /Kapat|Vazgeç/)
-      .last()
-      .click();
+    // The message closes itself once WhatsApp is open; the wanted one stays under it.
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await button(dialog(page), "Kapat").first().click();
     await closed(page);
   };
   await toTell(1);

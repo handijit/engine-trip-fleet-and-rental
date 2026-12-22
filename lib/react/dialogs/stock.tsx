@@ -1,6 +1,6 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import { INTEREST_SOURCES } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   DateField,
@@ -15,7 +15,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, useSave } from "../kit";
+import { CustomerField } from "../kit";
 import type { Named } from "../kit";
 
 type DialogProps = {
@@ -40,7 +40,7 @@ const InterestDialog = ({
   });
   const change = (patch: Partial<typeof form>): void =>
     setForm({ ...form, ...patch });
-  const save = useSave(["name", "phone", "customer", "source"]);
+  const save = useFormSave(["name", "phone", "customer", "source"]);
   return (
     <WriteFormDialog
       isOpen
@@ -141,7 +141,7 @@ const ReturnDialog = ({
 }: DialogProps): ReactElement => {
   const { call } = useEngine();
   const [day, setDay] = useState(todayIso());
-  const save = useSave(["day"]);
+  const save = useFormSave(["day"]);
   return (
     <WriteFormDialog
       isOpen

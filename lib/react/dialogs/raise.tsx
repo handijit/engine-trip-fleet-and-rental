@@ -1,6 +1,10 @@
 import { formatPct } from "@handijitcom/app-kit";
 import { TableCard, WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import { NO_SEASON } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { Season } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
@@ -17,7 +21,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { MoneyField, moneyText, useSave } from "../kit";
+import { MoneyField, moneyText } from "../kit";
 
 type Kind = "percent" | "amount";
 type RaisedRow = {
@@ -94,7 +98,7 @@ const RaiseDialog = ({
     [JSON.stringify(input)]
   );
   const raised = isReady ? (preview.data?.raised ?? []) : [];
-  const save = useSave(["effectiveFrom"]);
+  const save = useFormSave(["effectiveFrom"]);
   // Said on the field once "Taslağa yaz" was pressed without it.
   const [isAsked, setAsked] = useState(false);
   const missing = (isEmpty: boolean, text: string): string | undefined =>

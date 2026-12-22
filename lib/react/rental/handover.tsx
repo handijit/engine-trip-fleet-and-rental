@@ -11,6 +11,7 @@ import {
   sayError,
   useEngine,
   useLoad,
+  useFormSave,
 } from "@handijitcom/app-kit/program-react";
 import { DamageEditor } from "@handijitcom/domain-vehicle/react";
 import type { VehicleBody } from "@handijitcom/domain-vehicle";
@@ -37,7 +38,6 @@ import {
   refusedFields,
   TextField,
   useAttachments,
-  useSave,
 } from "../kit";
 import { marksOf } from "../parts/damage";
 import type { Damage, Drafts } from "../parts/damage";
@@ -96,7 +96,7 @@ const SignDialog = ({
   const { call, print } = useEngine();
   const [signature, setSignature] = useState<string | null>(null);
   const [givenAs, setGivenAs] = useState<GivenAs | null>("paper");
-  const save = useSave(["signature", "givenAs"]);
+  const save = useFormSave(["signature", "givenAs"]);
   return (
     <WriteFormDialog
       isOpen

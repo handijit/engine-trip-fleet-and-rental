@@ -1,6 +1,10 @@
 import { RecordPage, useNavigation } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import {
   CONTRACT_STATE_TONES,
   CONTRACT_STATES,
@@ -21,7 +25,6 @@ import {
   moneyText,
   NO_CASH,
   TextField,
-  useSave,
   wallText,
 } from "../kit";
 import { FilesTab } from "../parts/files";
@@ -50,7 +53,7 @@ const CancelDialog = ({
   const { call } = useEngine();
   const [reason, setReason] = useState("");
   const [cut, setCut] = useState<number | null>(null);
-  const save = useSave(["reason", "cut"]);
+  const save = useFormSave(["reason", "cut"]);
   const paid = rental.money.advance;
   return (
     <WriteFormDialog
@@ -120,32 +123,24 @@ const RentalPage = ({
   id,
   tab = "summary",
   isNew = false,
-  isSettled = false,
 }: {
   readonly id: string;
   readonly tab?: string;
   readonly isNew?: boolean;
-  readonly isSettled?: boolean;
 }): ReactElement => {
   const { call, has, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const [asked, setDialog] = useState<Dialog | null>(isNew ? "deposit" : null);
+  const [dialog, setDialog] = useState<Dialog | null>(isNew ? "deposit" : null);
   const [round, setRound] = useState(0);
   const load = useLoad(
     () => call<Rental>("rental.contract.detail", { contract: id }),
     [id, round]
   );
   const rental = load.data;
-  const held = rental?.money.deposits.find(({ left }) => left > 0);
-  const dialog: Dialog | null =
-    asked ??
-    (isSettled && held !== undefined && (rental as Rental).money.open > 0
-      ? { deposit: held, kind: "cut" }
-      : null);
   const close = (): void => {
     setDialog(null);
     // Coming back to the page does not ask again.
-    if (isNew || isSettled) navigation.replace({ view: "rental", id, tab });
+    if (isNew) navigation.replace({ view: "rental", id, tab });
   };
   const changed = (): void => {
     close();

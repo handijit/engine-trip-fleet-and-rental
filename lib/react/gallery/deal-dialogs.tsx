@@ -3,6 +3,7 @@ import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
   useEngine,
+  useFormSave,
 } from "@handijitcom/app-kit/program-react";
 import {
   CREDIT_STATUSES,
@@ -22,7 +23,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { customerBox } from "../dialogs/customer";
-import { DayField, MoneyField, TextField, useSave, WholeField } from "../kit";
+import { DayField, MoneyField, TextField, WholeField } from "../kit";
 import type { Named } from "../kit";
 import type { FieldRenderer } from "../parts/fields";
 import { pickBox } from "../parts/pick";
@@ -128,7 +129,7 @@ const CreditDialog = ({
   const { call } = useEngine();
   const [status, setStatus] = useState<string>("approved");
   const [notaryOn, setNotaryOn] = useState<string | null>(deal.notary_on);
-  const save = useSave(["creditStatus", "notaryOn"]);
+  const save = useFormSave(["creditStatus", "notaryOn"]);
   const isApproved = status === "approved";
   return (
     <WriteFormDialog
@@ -201,7 +202,7 @@ const NotaryDialog = ({
 }: DialogProps & { readonly deal: DealFacts }): ReactElement => {
   const { call } = useEngine();
   const [day, setDay] = useState<string | null>(deal.notary_on ?? todayIso());
-  const save = useSave(["notaryOn"]);
+  const save = useFormSave(["notaryOn"]);
   return (
     <WriteFormDialog
       isOpen
@@ -254,7 +255,7 @@ const DeliverDialog = ({
   );
   const [km, setKm] = useState(known);
   const [handed, setHanded] = useState("2 anahtar, ruhsat");
-  const save = useSave(["day", "notaryOn", "km", "handed"]);
+  const save = useFormSave(["day", "notaryOn", "km", "handed"]);
   return (
     <WriteFormDialog
       isOpen
@@ -337,7 +338,7 @@ const CancelDealDialog = ({
   const { call } = useEngine();
   const [reason, setReason] = useState("");
   const [fee, setFee] = useState<number | null>(null);
-  const save = useSave(["reason", "reportFee"]);
+  const save = useFormSave(["reason", "reportFee"]);
   return (
     <WriteFormDialog
       isOpen

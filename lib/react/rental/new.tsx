@@ -4,7 +4,11 @@ import {
   Wizard,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import { createRecordClient, rowOf } from "@handijitcom/app-kit/records";
 import {
   COVER_KINDS,
@@ -44,7 +48,6 @@ import {
   moneyText,
   refusedFields,
   TextField,
-  useSave,
   wallText,
   WholeField,
 } from "../kit";
@@ -130,7 +133,7 @@ const WizardForm = ({
   // What the limits said of each driver, by its key.
   const checked = useRef(new Map<string, Eligibility | null>());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
-  const opening = useSave();
+  const opening = useFormSave();
   const set = (patch: Partial<Draft>): void => {
     setDraft((current) => ({ ...current, ...patch }));
     const touched = Object.keys(patch);

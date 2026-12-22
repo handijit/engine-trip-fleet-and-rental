@@ -3,6 +3,8 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
+  useFormSave,
+  ReasonDialog,
 } from "@handijitcom/app-kit/program-react";
 import { useNavigation, WriteButton } from "@handijitcom/app-kit/react";
 import {
@@ -29,7 +31,6 @@ import { useState } from "react";
 import { CollectFor } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
 import { Message } from "../dialogs/message";
-import { ReasonDialog } from "../dialogs/reason";
 import {
   act,
   dayText,
@@ -38,7 +39,6 @@ import {
   MoneyField,
   moneyText,
   TextField,
-  useSave,
   wallText,
 } from "../kit";
 import type { Page } from "../kit";
@@ -136,7 +136,7 @@ const ChargeDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const [fee, setFee] = useState<number | null>(null);
-  const save = useSave(["fee"]);
+  const save = useFormSave(["fee"]);
   const everyId = async (): Promise<string[]> => {
     const ids: string[] = [];
     let cursor: string | null = null;
@@ -209,7 +209,7 @@ const LetterDialog = ({
 }): ReactElement => {
   const { call, print } = useEngine();
   const [office, setOffice] = useState("");
-  const save = useSave(["office"]);
+  const save = useFormSave(["office"]);
   return (
     <WriteFormDialog
       isOpen

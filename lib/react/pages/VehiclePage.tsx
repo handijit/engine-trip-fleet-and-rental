@@ -10,6 +10,7 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
+  ReasonDialog,
 } from "@handijitcom/app-kit/program-react";
 import {
   FORM_FIELDS,
@@ -33,7 +34,6 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
-import { ReasonDialog } from "../dialogs/reason";
 import {
   MeterDialog,
   PlanDialog,

@@ -1,5 +1,9 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import {
   Alert,
   DateField,
@@ -18,7 +22,6 @@ import {
   moneyText,
   plusDays,
   TextField,
-  useSave,
   wallText,
 } from "../kit";
 import type { Page } from "../kit";
@@ -44,7 +47,7 @@ const ExtendDialog = ({
   );
   const [typed, setTyped] = useState<number | null>(null);
   const [reason, setReason] = useState("");
-  const save = useSave(["endsAt", "total", "manualReason"]);
+  const save = useFormSave(["endsAt", "total", "manualReason"]);
   const preview = useLoad(
     () =>
       endsAt > rental.endsAt
@@ -142,7 +145,7 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
   const [from, setFrom] = useState(NO_LOOK);
   const [to, setTo] = useState(NO_LOOK);
   const [after, setAfter] = useState<AfterReturn>("maintenance");
-  const save = useSave([
+  const save = useFormSave([
     "vehicle",
     "reason",
     "from.km",

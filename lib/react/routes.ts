@@ -103,8 +103,6 @@ type Route =
       readonly tab?: string;
       /** Written just now with a deposit to take: it is asked for at once. */
       readonly isNew?: boolean;
-      /** Its differences were settled just now: what is owed is taken from the deposit held. */
-      readonly isSettled?: boolean;
     }
   | { readonly view: "reservation"; readonly id: string }
   | {

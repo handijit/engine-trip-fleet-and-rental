@@ -9,6 +9,7 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
+  ReasonDialog,
 } from "@handijitcom/app-kit/program-react";
 import {
   FORM_FIELDS,
@@ -30,7 +31,6 @@ import { useState } from "react";
 
 import { customerBox } from "../dialogs/customer";
 import { Message } from "../dialogs/message";
-import { ReasonDialog } from "../dialogs/reason";
 import {
   act,
   dayText,

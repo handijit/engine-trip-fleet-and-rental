@@ -7,7 +7,11 @@ import {
   useUnsavedWork,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import type { DamageMark, VehicleBody } from "@handijitcom/domain-vehicle";
 import { DamageList, DamageSketch } from "@handijitcom/domain-vehicle/react";
 import {
@@ -36,7 +40,6 @@ import {
   moneyText,
   refusedFields,
   TextField,
-  useSave,
   wallText,
 } from "../kit";
 import { FilesTab } from "../parts/files";
@@ -194,7 +197,7 @@ const ReturnForm = ({
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [isDirty, setDirty] = useState(false);
-  const save = useSave();
+  const save = useFormSave();
   useUnsavedWork(isDirty);
   const change = (next: readonly Item[]): void => {
     setDirty(true);
@@ -249,12 +252,7 @@ const ReturnForm = ({
         ? `Farklar kapatıldı: ${moneyText(total) as string} kiracının hesabına yazıldı.`
         : "Farklar kapatıldı."
     );
-    navigation.replace({
-      view: "rental",
-      id: rental.id,
-      tab: "account",
-      isSettled: true,
-    });
+    navigation.replace({ view: "rental", id: rental.id, tab: "account" });
   };
   const hasDamage = items.some(isDamage);
   return (

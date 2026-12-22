@@ -4,7 +4,11 @@ import {
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
 import { formatDay } from "@handijitcom/app-kit";
 import type { DamageMark, VehicleBody } from "@handijitcom/domain-vehicle";
 import {
@@ -25,7 +29,7 @@ import {
 import type { ComponentProps, ReactElement } from "react";
 import { useState } from "react";
 
-import { act, useSave } from "../kit";
+import { act } from "../kit";
 
 type Damage = {
   readonly body: VehicleBody | null;
@@ -68,7 +72,7 @@ const DamageForm = ({
   const known = damage.marks.filter(({ source }) => source.id !== vehicle);
   const [drafts, setDrafts] = useState<Drafts>(() => draftsOf(own));
   const [isDirty, setDirty] = useState(false);
-  const save = useSave();
+  const save = useFormSave();
   useUnsavedWork(isDirty);
   const submit = async (): Promise<void> => {
     const isDone = await save.run(() =>
@@ -131,7 +135,7 @@ const RepairDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const [note, setNote] = useState("");
-  const save = useSave();
+  const save = useFormSave();
   return (
     <WriteFormDialog
       isOpen
