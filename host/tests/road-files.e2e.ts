@@ -15,7 +15,7 @@ import { expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import { answerDialogs, ask, button, menu } from "./drive";
-import { day, DRIVER, next, openCompany, start, test } from "./scenes";
+import { day, DRIVER, openCompany, start, test } from "./scenes";
 
 const PLATE = "34 KRL 501";
 /** Yesterday, a day both rentals fit in. */
@@ -54,6 +54,7 @@ const timesAlone = (workbook: Uint8Array): Uint8Array =>
         : { name, data };
     })
   );
+const counts = (page: Page) => page.getByTestId("import-counts");
 /** Loads a file in the wizard up to its preview. */
 const load = async (
   app: ElectronApplication,
@@ -64,10 +65,8 @@ const load = async (
   await menu(page, "Ceza ve geçişler");
   await button(page, "Dosya yükle").first().click();
   await button(page, "Dosya seç").click();
-  await expect(page.getByText(/Eşleme hatırlanır/).first()).toBeVisible();
-  await next(page);
+  await expect(counts(page)).toBeVisible();
 };
-const counts = (page: Page) => page.getByTestId("import-counts");
 
 test("a toll file of Excel gives each passage to the renter of its minute", async () => {
   test.setTimeout(240_000);

@@ -384,8 +384,7 @@ test("S04: a month's tolls out of a file, and a fine", async () => {
     await button(page, "Dosya yükle").first().click();
     await button(page, "Dosya seç").click();
     // The file's columns are known: the wizard is at the matching by itself.
-    await fact(page, /Eşleme hatırlanır/);
-    await next(page);
+    await expect(page.getByTestId("import-counts")).toBeVisible();
   };
   await load();
   await fact(page, "Araç ofisteydi");
@@ -399,7 +398,6 @@ test("S04: a month's tolls out of a file, and a fine", async () => {
   ).toContainText("47");
   await load();
   await fact(page, "Önce yazılmış");
-  await next(page).catch(() => undefined);
   await menu(page, "Ceza ve geçişler");
   await tab(page, /^Kiracıya yansıtılacak/);
   await button(page, "Hepsini yansıt").click();

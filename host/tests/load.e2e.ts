@@ -12,7 +12,6 @@ import {
   day,
   DRIVER,
   fact,
-  next,
   openCompany,
   start,
   test,
@@ -85,10 +84,6 @@ test("ten thousand tolls are loaded, matched and charged", async () => {
   await button(page, "Dosya yükle").first().click();
   await took("read and matched", async () => {
     await button(page, "Dosya seç").click();
-    await expect(page.getByText(/Eşleme hatırlanır/).first()).toBeVisible({
-      timeout: 60_000,
-    });
-    await next(page);
     await expect(button(page, /10\.?000 kaydı al/)).toBeVisible({
       timeout: 60_000,
     });

@@ -328,6 +328,7 @@ const RentalPage = ({
                       <SummaryTab
                         rental={rental}
                         onWrite={() => setDialog("message")}
+                        onExtend={() => setDialog("extend")}
                       />
                     </>
                   ),

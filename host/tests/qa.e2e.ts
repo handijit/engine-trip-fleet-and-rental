@@ -125,7 +125,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       ],
       dialogs: [
         more("Tahsil et"),
-        more("Uzat"),
+        dialog("Uzat"),
         more("Araç değiştir"),
         more("Teminat al"),
       ],
@@ -423,8 +423,6 @@ const allow = [
   /Fiyat: [\d.]+ TL/u,
   // The regulation's own word for a consumer's deposit (Kiralama Yön. md. 14/3).
   /[Kk]art provizyonu/u,
-  // A model's name, no amount.
-  /\b3008\b/u,
 ];
 /** A till's money that went out and a vehicle's loss are signed; neither is an account's debt. */
 const rules = {

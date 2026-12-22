@@ -125,9 +125,16 @@ const ChargesImportPage = (): ReactElement => {
       if (fileName === null) return;
       const filled = sheets.find(({ rows }) => rows.length > 1);
       if (filled === undefined) throw new Error("Dosyada satır yok.");
+      const read = sheetOf(fileName, filled.rows);
+      const { missing } = await call<Preview>("charges.import.preview", {
+        file,
+        headers: read.headers,
+        rows: read.rows.slice(0, 1),
+      });
       setMapping(null);
-      setSheet(sheetOf(fileName, filled.rows));
-      setIndex(1);
+      setSheet(read);
+      // Every column known: straight to whose each row is, the columns one step back.
+      setIndex(missing.length === 0 ? 2 : 1);
     });
   const back = (): void => navigation.navigate({ view: "charges" });
   const save = async (): Promise<void> => {

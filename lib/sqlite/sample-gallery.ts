@@ -7,7 +7,7 @@ const CARS = [
   ["Ford", "Focus", "hatchback", 720_000],
   ["Renault", "Megane", "sedan", 810_000],
   ["Fiat", "Egea", "sedan", 690_000],
-  ["Peugeot", "3008", "suv", 1_420_000],
+  ["Peugeot", "408", "hatchback", 1_420_000],
   ["Hyundai", "Tucson", "suv", 1_510_000],
   ["Opel", "Astra", "hatchback", 760_000],
 ] as const;
@@ -38,7 +38,7 @@ const SEARCHES = [
   ["Toyota", "Corolla", 1_150_000],
   ["Renault", "Clio", 650_000],
   ["Honda", "Civic", 1_250_000],
-  ["Peugeot", "3008", 1_700_000],
+  ["Peugeot", "408", 1_700_000],
   ["BMW", "3.20", 1_900_000],
   ["Opel", "Astra", 700_000],
   ["Skoda", "Octavia", 1_300_000],

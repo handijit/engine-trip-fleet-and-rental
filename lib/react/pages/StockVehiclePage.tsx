@@ -113,6 +113,12 @@ const FORMS = {
 type Dialog =
   keyof typeof FORMS | "deal" | "expense" | "interest" | "return" | "remove";
 
+/** Puts the listing's text on the clipboard. */
+const copyText = async (text: string): Promise<void> => {
+  await navigator.clipboard.writeText(text);
+  toast.success("İlan metni kopyalandı.");
+};
+
 /** Stok araç: what it cost and leaves, its expenses, damage, who asked, its files and listing. */
 const StockVehiclePage = ({
   id,
@@ -148,6 +154,13 @@ const StockVehiclePage = ({
     close();
     setRound((value) => value + 1);
   };
+  const copyListing = (): void =>
+    void act(async () => {
+      const { text } = await call<{ text: string }>("stock.listing.text", {
+        vehicle: id,
+      });
+      await copyText(row?.listing_text ?? text);
+    });
   const isHere = row?.status === "in_stock" || row?.status === "reserved";
   const isConsigned = row?.ownership === "consignment";
   const ask = (which: Dialog) => (): void => setDialog(which);
@@ -244,7 +257,12 @@ const StockVehiclePage = ({
             frame: "cards",
             content:
               row === null || summary === null ? null : (
-                <SummaryTab row={row} summary={summary} onChanged={changed} />
+                <SummaryTab
+                  row={row}
+                  summary={summary}
+                  onChanged={changed}
+                  onCopy={copyListing}
+                />
               ),
           },
           {
@@ -388,10 +406,12 @@ const SummaryTab = ({
   row,
   summary,
   onChanged,
+  onCopy,
 }: {
   readonly row: StockVehicle;
   readonly summary: Summary;
   readonly onChanged: () => void;
+  readonly onCopy: () => void;
 }): ReactElement => {
   const open = useOpen();
   const isConsigned = row.ownership === "consignment";
@@ -445,6 +465,30 @@ const SummaryTab = ({
           ]}
         />
       </ContentCard>
+      {(row.status === "in_stock" || row.status === "reserved") && (
+        <ContentCard
+          title="İlan"
+          actions={
+            <Button
+              type="button"
+              variant={UIVariant.SECONDARY}
+              size={UISize.XSMALL}
+              onClick={onCopy}
+            >
+              İlan metnini kopyala
+            </Button>
+          }
+        >
+          <FormGrid>
+            <Fact label="İlan no">{row.listing_no}</Fact>
+            <Fact label="Metin" span={6}>
+              {row.listing_text === null
+                ? "Aracın bilgilerinden hazırlanır"
+                : "Sizin yazdığınız metin"}
+            </Fact>
+          </FormGrid>
+        </ContentCard>
+      )}
       {summary.shares.length > 0 && (
         <TableCard title="Ortaklar">
           <DataTable
@@ -648,12 +692,7 @@ const ListingTab = ({
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               disabled={text === ""}
-              onClick={() =>
-                void act(async () => {
-                  await navigator.clipboard.writeText(text);
-                  toast.success("İlan metni kopyalandı.");
-                })
-              }
+              onClick={() => void act(() => copyText(text))}
             >
               Kopyala
             </Button>

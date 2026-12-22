@@ -111,9 +111,9 @@ test("the program is read-only while its license is not valid", async () => {
   await tab(/^Kirada/);
   await openRow(page, /KS-000035/);
   await greyed("İade al");
+  await greyed("Uzat");
   await greyedItems([
     "Tahsil et",
-    "Uzat",
     "Araç değiştir",
     "Teminat al",
     "Fatura hazırla",

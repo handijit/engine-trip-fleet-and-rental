@@ -84,7 +84,11 @@ const kmLimitText = ({ extraKmPrice, kmLimit, kmLimitMode }: Rental): string =>
 const SummaryTab = ({
   rental,
   onWrite,
-}: TabProps & { readonly onWrite: () => void }): ReactElement => {
+  onExtend,
+}: TabProps & {
+  readonly onWrite: () => void;
+  readonly onExtend: () => void;
+}): ReactElement => {
   const open = useOpen();
   const line = rental.lines.at(-1) as Line;
   const { customer, price } = rental;
@@ -100,7 +104,24 @@ const SummaryTab = ({
           {`Araç ${wallText(rental.endsAt)} dönecekti; gelmedi. Süreyi uzatın ya da iade alın.`}
         </Alert>
       )}
-      <ContentCard title="Kiralama">
+      <ContentCard
+        title="Kiralama"
+        {...(rental.status === "open"
+          ? {
+              // The renter who calls to keep the vehicle longer is asked for nothing else.
+              actions: (
+                <WriteButton
+                  type="button"
+                  variant={UIVariant.SECONDARY}
+                  size={UISize.XSMALL}
+                  onClick={onExtend}
+                >
+                  Uzat
+                </WriteButton>
+              ),
+            }
+          : {})}
+      >
         <FormGrid>
           <Fact label="Kiracı">
             <Reference
