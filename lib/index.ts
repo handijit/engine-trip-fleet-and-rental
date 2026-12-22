@@ -1,4 +1,9 @@
-export { FORM_FIELDS, FORM_RECORDS, stockStepsOf } from "./shared/forms";
+export {
+  APPRAISAL_STEPS,
+  FORM_FIELDS,
+  FORM_RECORDS,
+  stockStepsOf,
+} from "./shared/forms";
 export {
   ATTACHMENT_RECORDS_CHANNEL,
   ATTACHMENTS_CHANNEL,
@@ -20,7 +25,7 @@ export {
   MESSAGE_TEXTS,
   SETTING_DEFAULTS,
 } from "./shared/messages";
-export type { Season, SettingKey } from "./shared/messages";
+export type { MessageText, Season, SettingKey } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { TripModule } from "./shared/modules";
 export { OUTPUT_NAMES } from "./shared/outputs";
@@ -116,12 +121,15 @@ export {
   WANTED_STATES,
 } from "./shared/records/wanted";
 export { TRIP_RECORD_TYPES } from "./shared/types";
-export type { Tone } from "./shared/types";
+export type { SourceRef, Tone } from "./shared/types";
 export { ENGINE_TERMS } from "./shared/terms";
 export * from "./shared/rules";
 export {
+  EXPERT_REPORT,
   MAINTENANCE_PLAN,
   PER_DAY,
   READY_CLASSES,
   READY_EXTRAS,
+  RENTAL_PAPERS,
+  VALUE_LOSS_PAPER,
 } from "./shared/lists";

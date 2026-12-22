@@ -132,7 +132,7 @@ const quoteRental = (
       if (!isNoPrice(error)) throw error;
       throw tripError(
         "INVALID",
-        `Bu sınıfın bu tarihlerdeki ${tierOf(days).label} fiyatı yok; Ayarlar › Fiyatlar'dan yazın.`,
+        `Bu sınıfın bu tarihlerdeki ${tierOf(days).label} fiyatı yok; Fiyatlar'dan yazın.`,
         "vehicleClass"
       );
     }

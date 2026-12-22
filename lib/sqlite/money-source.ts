@@ -1,7 +1,5 @@
 import type { LineInput } from "@handijitcom/domain-commercial-document";
-
-/** A record of the engine by its type and id, as another package's row names it. */
-type SourceRef = { readonly type: string; readonly id: string };
+import type { SourceRef } from "@handijitcom/engine-trip-fleet-and-rental";
 
 /** How money comes in or goes out: the till, the POS, the bank. */
 const PAY_METHODS = ["cash", "card", "wire_transfer"] as const;

@@ -21,7 +21,11 @@ import {
   tripError,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableView,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import { z } from "zod";
@@ -32,8 +36,8 @@ import { day, id, kurus, nothing, reason } from "../input";
 import { draftInvoice, SALES_INVOICE } from "../invoicing";
 import { DEPOSIT_KINDS, PAY_METHODS } from "../money-source";
 import type { DepositRules, SourceRef } from "../money-source";
-import { tableView } from "../table-record";
 import type { TripWorld } from "../world";
+import { TRIP_TABLE } from "../schema";
 
 /** The days before a card's hold ends when Bugün says so. */
 const HOLD_WARN_DAYS = 3;
@@ -99,15 +103,15 @@ const paymentRecord = ({
 };
 
 /** Where a deposit stands today, as SQL: a hold about to end is told apart. */
-const stateSql = (today: string): string => `CASE
+const depositStateSql = (today: string): string => `CASE
   WHEN t.status IN ('held','partly_captured') AND t.hold_expires_on <= '${addDays(today, HOLD_WARN_DAYS)}'
   THEN 'expiring' ELSE t.status END`;
 
 const depositRecord = (world: TripWorld): RecordService => {
   const { clock, data, deposits } = world;
-  const state = (): string => stateSql(clock.today());
+  const state = (): string => depositStateSql(clock.today());
   const view = tableView(data, {
-    table: "deposit",
+    table: TRIP_TABLE.deposit,
     select:
       () => `t.account_id AS customer, ${accountName("t.account_id")} AS party_name,
       t.source_type AS source_type, t.source_id AS source_id,
@@ -705,4 +709,4 @@ const billingModule = (world: TripWorld): OperationTable => {
 /** A day as the lists of Bugün say it: `24.12.2026`. */
 const dayText = (date: string): string => date.split("-").reverse().join(".");
 
-export { billingModule, dayText };
+export { billingModule, depositStateSql, dayText };

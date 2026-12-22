@@ -1,5 +1,6 @@
 import {
   ALL_RECORDS,
+  APPRAISAL_STEPS,
   FORM_FIELDS,
   FORM_RECORDS,
   STOCK_VEHICLE,
@@ -23,27 +24,41 @@ describe("a form", () => {
         form,
         strangers(FORM_RECORDS[form as keyof typeof FORM_FIELDS], fields),
       ]).toEqual([form, []]);
+    for (const fields of Object.values(APPRAISAL_STEPS))
+      expect(strangers("appraisal", fields)).toEqual([]);
   });
 
   it("asks everything a record cannot be saved without", () => {
-    const asked = new Set<string>([
-      ...FORM_FIELDS.customerNew,
-      ...FORM_FIELDS.vehicleNew,
-      ...FORM_FIELDS.vehicleExpense,
-      // The page the expense is written on says whose it is.
-      "vehicle",
-    ]);
-    for (const { id, fields } of ALL_RECORDS)
-      if (["customer", "vehicle", "vehicle_expense"].includes(id))
-        expect(
-          Object.entries(fields)
-            .filter(
-              ([, field]) =>
-                field.required === true && field.default === undefined
-            )
-            .map(([name]) => name)
-            .filter((name) => !asked.has(name))
-        ).toEqual([]);
+    // The page a form is opened on says these itself.
+    const known: Readonly<Record<string, readonly string[]>> = {
+      vehicle_expense: ["vehicle"],
+    };
+    const NEW = {
+      customer: FORM_FIELDS.customerNew,
+      vehicle: FORM_FIELDS.vehicleNew,
+      vehicle_expense: FORM_FIELDS.vehicleExpense,
+      reservation: FORM_FIELDS.reservationNew,
+      chargeback: FORM_FIELDS.charge,
+      deal: FORM_FIELDS.dealNew,
+      wanted: FORM_FIELDS.wanted,
+      employee: FORM_FIELDS.staff,
+      appraisal: Object.values(APPRAISAL_STEPS).flat(),
+    } as Readonly<Record<string, readonly string[]>>;
+    for (const { id, fields } of ALL_RECORDS) {
+      const asked = NEW[id];
+      if (asked === undefined) continue;
+      expect([
+        id,
+        Object.entries(fields)
+          .filter(
+            ([name, field]) =>
+              field.required === true &&
+              field.default === undefined &&
+              ![...asked, ...(known[id] ?? [])].includes(name)
+          )
+          .map(([name]) => name),
+      ]).toEqual([id, []]);
+    }
   });
 
   it("of a vehicle bought asks by whose it is", () => {

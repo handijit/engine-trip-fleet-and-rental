@@ -9,7 +9,11 @@ import {
   tripError,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import { z } from "zod";
@@ -17,7 +21,6 @@ import { z } from "zod";
 import { accountName } from "./account";
 import { damageMark, id } from "./input";
 import { TRIP_TABLE } from "./schema";
-import { tableRecord } from "./table-record";
 import { plateSql } from "./vehicle-card";
 import type { TripWorld } from "./world";
 
@@ -99,7 +102,7 @@ const appraisalRecord = (world: TripWorld): RecordService => {
     (): string => `CASE WHEN t.status = 'open' AND t.valid_until < '${clock.today()}'
     AND ${DEAL} IS NULL THEN 'expired' ELSE t.status END`;
   return tableRecord(data, {
-    table: "appraisal",
+    table: TRIP_TABLE.appraisal,
     select: () => `t.code AS code, t.account_id AS customer,
       ${accountName("t.account_id")} AS customer_name, t.purpose AS purpose,
       NULLIF(${plateSql("t.plate_key")}, '') AS plate, NULLIF(t.vin, '') AS vin, t.make AS make,

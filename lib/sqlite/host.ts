@@ -5,7 +5,6 @@ import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
   OperationTable,
-  SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
 import { createAppraisals } from "./appraisals";
@@ -23,6 +22,7 @@ import { partyModule } from "./modules/party";
 import { ratesModule } from "./modules/rates";
 import { rentalModule } from "./modules/rental";
 import { sampleModule } from "./modules/sample";
+import type { TripSampleScript } from "./sample-parts";
 import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { stockModule } from "./modules/stock";
@@ -44,13 +44,13 @@ type TripDataHostOptions = {
   readonly sector?: {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (world: TripWorld) => OperationTable;
-    readonly sample?: SampleScript;
+    readonly sample?: TripSampleScript;
   };
   /** The clock in milliseconds; default `Date.now()`. */
   readonly now?: () => number;
 };
 
-const NO_SAMPLE: SampleScript = () => undefined;
+const NO_SAMPLE: TripSampleScript = () => undefined;
 
 /** The data process's host of a program on the engine, over `data.sqlite`. */
 const createTripDataHost = ({

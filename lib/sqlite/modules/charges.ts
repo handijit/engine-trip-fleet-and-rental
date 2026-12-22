@@ -1,5 +1,10 @@
 import type { RecordService } from "@handijitcom/engine-kit";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  flagClause,
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import type { ColumnMapping } from "@handijitcom/data";
@@ -20,9 +25,9 @@ import { createRoadImport, ROAD_FIELDS } from "../charges-import";
 import type { RoadRequest, RoadState } from "../charges-import";
 import { id, reason } from "../input";
 import { draftInvoice } from "../invoicing";
-import { tableRecord } from "../table-record";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
+import { TRIP_TABLE } from "../schema";
 
 const ROAD = ROAD_KINDS.map(({ value }) => `'${value}'`).join(", ");
 /** The charges whose debt is not paid yet, read from the open items: few of the many there are. */
@@ -78,7 +83,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
 
   const chargeRecord = (): RecordService =>
     tableRecord(data, {
-      table: "chargeback",
+      table: TRIP_TABLE.chargeback,
       joins: `JOIN trip_vehicle v ON v.id = t.vehicle_id
         JOIN asset_object o ON o.id = v.object_id
         LEFT JOIN trip_rental_line l ON l.id = t.line_id
@@ -97,13 +102,14 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           CASE ${Object.entries(states)
             .map(([state, clause]) => `WHEN ${clause} THEN '${state}'`)
             .join(" ")} END AS state,
-          t.status AS status, t.driver_notice_on AS driver_notice_on,
+          t.line_id IS NOT NULL AS is_matched, t.status AS status, t.driver_notice_on AS driver_notice_on,
           NULLIF(t.driver_notice_to, '') AS driver_notice_to,
           NULLIF(t.waive_reason, '') AS waive_reason,
           ${KIND_LABEL} || ' · ' || ${plateSql("o.code")} AS title`;
       },
       search:
         "t.search || ' ' || v.search || ' ' || COALESCE(k.search, '') || ' ' || COALESCE(c.search, '')",
+      booleans: ["is_matched"],
       name: "t.occurred_at",
       sorts: { due_on: "COALESCE(t.due_on, '9999-12-31')" },
       filters: {
@@ -116,6 +122,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
         },
         kind: "t.kind",
         vehicle: "t.vehicle_id",
+        matched: (value) => flagClause("(t.line_id IS NOT NULL)", value),
       },
       write: ({ value, previous }) => {
         if (

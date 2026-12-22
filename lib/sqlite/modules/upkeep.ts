@@ -91,6 +91,7 @@ const upkeepModule = (world: TripWorld): OperationTable => {
     });
   };
 
+  hooks.maintenance.push(due);
   hooks.todayItems.push((today) =>
     due(DUE_DAYS).map((plan) => {
       const isLate = plan.isKmDue || (plan.dueOn as string) < today;

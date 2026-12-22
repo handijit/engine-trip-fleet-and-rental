@@ -1,6 +1,5 @@
-// S12, its half without the till: 300 vehicles, 100,000 contracts and 20,000 cards of stock. Run by
-// hand (`VOLUME=1 npx vitest run volume`); its figures are kept in docs/PROGRESS.md. The tolls and
-// fines (500,000 of them, and their file of 10,000 lines) come with the module that keeps them.
+// S12: 300 vehicles, 100,000 contracts, 500,000 tolls and fines, 20,000 cards of stock, and an HGS
+// file of 10,000 lines read over them. Run by hand (`VOLUME=1 npx vitest run volume`).
 import { performance } from "node:perf_hooks";
 
 import { expect, it } from "vitest";
@@ -12,6 +11,8 @@ const VEHICLES = 300;
 const CONTRACTS = Number(process.env["VOLUME_CONTRACTS"] ?? 100_000);
 const STOCK = Number(process.env["VOLUME_STOCK"] ?? 20_000);
 const CUSTOMERS = Number(process.env["VOLUME_CUSTOMERS"] ?? 5_000);
+const CHARGES = Number(process.env["VOLUME_CHARGES"] ?? 500_000);
+const TOLLS = 10_000;
 const IMPORTED = Number(process.env["VOLUME_IMPORTED"] ?? 1_000);
 const NAMES = ["Aydın", "Bereket", "Çınar", "Demir", "Güneş", "İpek", "Şahin"];
 const MODELS = [
@@ -97,6 +98,21 @@ it.runIf(process.env["VOLUME"] === "1")(
         .slice(0, 16);
     // Each vehicle's rentals one after the other, a day each: most behind, two months ahead.
     const per = Math.ceil(CONTRACTS / VEHICLES);
+    const charge = db.prepare(
+      `INSERT INTO trip_chargeback (id, version, created_at, updated_at, kind, vehicle_id, occurred_at,
+         amount, fee_amount, source, source_hash, line_id, status)
+       VALUES (?, ${stamp}, ?, ?, ?, 4850, 1000, 'file', ?, ?, ?)`
+    );
+    const debt = db.prepare(
+      `INSERT INTO party_movement (id, version, created_at, updated_at, account_id, date, due_date, kind,
+         side, amount, currency, rate, amount_base, source_type, source_id, reference, origin)
+       VALUES (?, ${stamp}, ?, ?, ?, 'charge', 'debit', ?, 'TRY', 1000000, ?, ?, ?, ?, 'post')`
+    );
+    // The last month's charges are not paid yet.
+    const open = db.prepare(
+      "INSERT INTO party_open_item (movement_id, account_id, currency, open_amount) VALUES (?, ?, 'TRY', ?)"
+    );
+    const perContract = Math.ceil(CHARGES / CONTRACTS);
     db.exec("BEGIN");
     for (let index = 0; index < CONTRACTS; index += 1) {
       const offset = (index % per) - (per - 60);
@@ -113,16 +129,53 @@ it.runIf(process.env["VOLUME"] === "1")(
         from,
         to
       );
+      const lineId = crypto.randomUUID();
+      const vehicleId = (vehicles[Math.floor(index / per)] as Row).id;
+      const account = (customers[index % CUSTOMERS] as Row).id;
       line.run(
-        crypto.randomUUID(),
+        lineId,
         now,
         now,
         id,
-        (vehicles[Math.floor(index / per)] as Row).id,
+        vehicleId,
         from,
         to,
         offset < -1 ? "returned" : offset < 0 ? "out" : "reserved"
       );
+      const owe = (type: string, source: string, amount: number): void => {
+        const movement = crypto.randomUUID();
+        debt.run(
+          movement,
+          now,
+          now,
+          account,
+          from.slice(0, 10),
+          from.slice(0, 10),
+          amount,
+          amount,
+          type,
+          source,
+          `K${String(index)}`
+        );
+        if (type === "trip.chargeback" && offset > -60)
+          open.run(movement, account, amount);
+      };
+      if (offset < 0) owe("trip.rental_contract", id, 500_000);
+      for (let toll = 0; toll < perContract; toll += 1) {
+        const chargeId = crypto.randomUUID();
+        charge.run(
+          chargeId,
+          now,
+          now,
+          toll % 5 === 4 ? "traffic_fine" : "toll",
+          vehicleId,
+          `${from.slice(0, 11)}${String(11 + toll)}:15`,
+          `H${String(index)}-${String(toll)}`,
+          lineId,
+          offset < -30 ? "charged" : "matched"
+        );
+        if (offset < -30) owe("trip.chargeback", chargeId, 5_850);
+      }
     }
     db.exec("COMMIT");
     say(`written in ${((performance.now() - started) / 1_000).toFixed(0)} s`);
@@ -133,6 +186,11 @@ it.runIf(process.env["VOLUME"] === "1")(
       (): unknown =>
         trip.call(channel, input);
     const clio = (vehicles[7] as Row).id;
+    const report =
+      (id: string, filters: object = {}) =>
+      (): unknown =>
+        trip.call("dashboard.report.page", { id, request: { filters } });
+    const grid = { from: dayAt(0).slice(0, 10), days: 31 };
     const limits: readonly [string, number, () => unknown][] = [
       [
         "search, a plate",
@@ -157,10 +215,56 @@ it.runIf(process.env["VOLUME"] === "1")(
       ["customers", 300, read("party.account:list", { limit: 100 })],
       ["a vehicle", 100, () => trip.get("vehicles.vehicle", clio)],
       ["today", 1_000, read("dashboard.today")],
+      ["calendar page", 300, read("rental.availability.grid", grid)],
       [
-        "stock report",
+        "rentals out",
+        300,
+        read("rental.contract:list", {
+          filters: { state: ["open", "overdue"] },
+          limit: 100,
+        }),
+      ],
+      [
+        "rentals, searched",
+        300,
+        read("rental.contract:list", { search: "K99" }),
+      ],
+      [
+        "charges to pass on",
+        300,
+        read("charges.chargeback:list", {
+          filters: { state: ["matched"] },
+          limit: 100,
+        }),
+      ],
+      ["charges", 300, read("charges.chargeback:list", { limit: 100 })],
+      ["a vehicle's profit", 300, read("vehicles.profit", { vehicle: clio })],
+      ["stock report", 2_000, report("stock")],
+      [
+        "occupancy, a year",
         2_000,
-        read("dashboard.report.page", { id: "stock", request: {} }),
+        report("occupancy", {
+          period: { from: "2026-01-01", to: "2026-12-31" },
+        }),
+      ],
+      [
+        "profit, a month",
+        2_000,
+        report("vehicle-profit", {
+          period: { from: "2026-12-01", to: "2026-12-31" },
+        }),
+      ],
+      [
+        "income, a month",
+        2_000,
+        report("rental-income", {
+          period: { from: "2026-12-01", to: "2026-12-31" },
+        }),
+      ],
+      [
+        "charges report, a month",
+        2_000,
+        report("charges", { period: { from: "2026-12-01", to: "2026-12-31" } }),
       ],
     ];
     const slow = limits.filter(([name, limit, run]) => {
@@ -176,6 +280,32 @@ it.runIf(process.env["VOLUME"] === "1")(
       );
       return middle > limit;
     });
+    started = performance.now();
+    const tolls = trip.call<{ created: number; matched: number }>(
+      "charges.import",
+      {
+        file: "toll",
+        headers: ["Plaka", "Geçiş tarihi", "Giriş", "Çıkış", "Tutar"],
+        rows: Array.from({ length: TOLLS }, (_, index) => [
+          (vehicles[index % VEHICLES] as Row)["plate"],
+          `${dayAt(-2 - (index % 28))
+            .slice(0, 10)
+            .split("-")
+            .reverse()
+            .join(
+              "."
+            )} ${String(10 + (index % 12))}:${String(index % 60).padStart(2, "0")}:${String(Math.floor(index / 60) % 60).padStart(2, "0")}`,
+          "Kurtköy",
+          "Gebze",
+          "48,50",
+        ]),
+      }
+    );
+    const read10k = performance.now() - started;
+    say(
+      `${JSON.stringify(tolls)} of ${String(TOLLS)}: ${read10k.toFixed(0)} ms`
+    );
+    expect(read10k).toBeLessThan(10_000);
     started = performance.now();
     trip.answer("party.account:import-commit", {
       fileName: "musteri.xlsx",

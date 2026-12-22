@@ -83,7 +83,7 @@ const returnOperations = (
     if (next === null)
       throw tripError(
         "INVALID",
-        "Bu süre için fiyat yok; Ayarlar › Fiyatlar'dan yazın ya da yeni tutarı girin.",
+        "Bu süre için fiyat yok; Fiyatlar'dan yazın ya da yeni tutarı girin.",
         "total"
       );
     const agreed =

@@ -23,6 +23,8 @@ import {
   companyLetterhead,
   operation,
   operationTable,
+  replaceChildren,
+  tableView,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { formatPhone, normalizePhone } from "@handijitcom/tr";
@@ -34,7 +36,6 @@ import type { Appraisals } from "../appraisals";
 import { day, id } from "../input";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
-import { replaceChildren, tableView } from "../table-record";
 import { CARD_JOINS, cardSelect, KM_SQL, vehicleUse } from "../vehicle-card";
 import type { TripWorld } from "../world";
 
@@ -124,7 +125,7 @@ const stockRecord = (
      WHERE stock_vehicle_id = ? AND account_id <> ? AND deleted_at IS NULL ORDER BY created_at, id`
   );
   const record = tableView(data, {
-    table: "stock_vehicle",
+    table: TRIP_TABLE.stock_vehicle,
     joins: `${CARD_JOINS}
       JOIN trip_vehicle v ON v.object_id = t.object_id AND v.deleted_at IS NULL`,
     select:
@@ -258,7 +259,7 @@ const stockRecord = (
       const rest = partners.reduce((left, { share }) => left - share, 10_000);
       replaceChildren(
         data,
-        "stock_share",
+        TRIP_TABLE.stock_share,
         { stock_vehicle_id: saved },
         ["account_id"],
         [
@@ -333,7 +334,7 @@ const stockRecord = (
         );
       replaceChildren(
         data,
-        "stock_share",
+        TRIP_TABLE.stock_share,
         { stock_vehicle_id: stockId },
         ["account_id"],
         []
@@ -465,7 +466,7 @@ const stockModule = (
     });
   const activeOnly = { status: ["in_stock", "reserved"] } as never;
 
-  /** The listing of one vehicle, from the text of Ayarlar. */
+  /** The listing of one vehicle, from the text of Stok araçlar › Kurallar. */
   const listingOf = (row: RecordServiceRow): string => {
     const company = companyLetterhead(data);
     const text = (field: string): string => String(row[field] ?? "");

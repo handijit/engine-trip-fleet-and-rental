@@ -6,7 +6,13 @@ import type {
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   ALL_RECORDS,
+  CONTRACT,
+  CONTRACT_STATES,
   CUSTOMER,
+  DEAL,
+  DEAL_STAGES,
+  RESERVATION,
+  RESERVATION_STATUSES,
   STOCK_STATUSES,
   STOCK_VEHICLE,
   VEHICLE,
@@ -68,6 +74,18 @@ const shellModule = (world: TripWorld): OperationTable => {
         source(CUSTOMER, "name", (row) => ({
           title: row["name"] as string,
           subtitle: formatPhoneInput(row["phone"]),
+        })),
+        source(CONTRACT, "code", (row) => ({
+          title: `${row["code"] as string} · ${row["party_name"] as string}`,
+          subtitle: `${row["plate"] as string} · ${labelOf(CONTRACT_STATES, row["state"])}`,
+        })),
+        source(RESERVATION, "code", (row) => ({
+          title: `${row["code"] as string} · ${row["contact_name"] as string}`,
+          subtitle: labelOf(RESERVATION_STATUSES, row["status"]),
+        })),
+        source(DEAL, "code", (row) => ({
+          title: `${row["code"] as string} · ${row["buyer_name"] as string}`,
+          subtitle: `${row["plate"] as string} · ${labelOf(DEAL_STAGES, row["stage"])}`,
         })),
       ],
     }),

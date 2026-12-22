@@ -10,6 +10,7 @@ import {
   checkDriver,
   CONTRACT,
   CUSTOMER,
+  DEPOSIT,
   isCoverAllowed,
   isShortConsumer,
   maxDeposit,
@@ -21,7 +22,12 @@ import {
   TRIP_RECORD_TYPES,
   VEHICLE,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  replaceChildren,
+  tableView,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import { z } from "zod";
@@ -32,7 +38,6 @@ import { rentalCompany } from "../company";
 import { day, id, reason, wallTime } from "../input";
 import { money } from "../money";
 import { quoteExtras, quoteRental } from "../quote";
-import { replaceChildren, tableView } from "../table-record";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import {
@@ -42,6 +47,7 @@ import {
   suitableClasses,
   tryQuote,
 } from "./plan";
+import { TRIP_TABLE } from "../schema";
 
 const QTY = 10_000;
 /** The toll tag is given for nothing (Kiralama Yön. md. 13/6): no extra of its name has a price. */
@@ -70,7 +76,7 @@ const contractRecord = (world: TripWorld): RecordService => {
   const returnsToday = (): string =>
     `(t.status = 'open' AND t.ends_at >= '${clock.today()}T00:00' AND t.ends_at < '${addDays(clock.today(), 1)}T00:00')`;
   const view = tableView(data, {
-    table: "rental_contract",
+    table: TRIP_TABLE.rental_contract,
     joins: `LEFT JOIN trip_vehicle v ON v.id = ${LAST_VEHICLE}
       LEFT JOIN asset_object o ON o.id = v.object_id
       LEFT JOIN vehicle_profile p ON p.object_id = v.object_id AND p.deleted_at IS NULL
@@ -492,14 +498,14 @@ const contractOperations = (
     else contracts.lines.update(line.id, line.version, place);
     replaceChildren(
       data,
-      "rental_driver",
+      TRIP_TABLE.rental_driver,
       { contract_id: saved },
       ["contact_id"],
       drivers
     );
     replaceChildren(
       data,
-      "rental_extra",
+      TRIP_TABLE.rental_extra,
       { contract_id: saved },
       ["product_id"],
       price.extras.map(({ extra, per, qty, unitPrice }) => ({
@@ -645,7 +651,9 @@ const contractOperations = (
         depositAsked:
           classOf(world, vehicleClass as string)["deposit_amount"] ?? 0,
         depositMost: isRegulated ? maxDeposit(rent, days) : null,
-        deposits: deposits.ofSource(ref),
+        deposits: deposits
+          .ofSource(ref)
+          .map((each) => world.record(DEPOSIT.id).get(each.id)),
       },
       charges: contracts.chargesOf(contractId).map((charge) => ({
         id: charge["id"],

@@ -1,0 +1,325 @@
+import { describe, expect, it } from "vitest";
+
+import { openGallery } from "../support/gallery";
+import { openRental } from "../support/rental";
+import { price, tl } from "../support/trip";
+import type { Trip } from "../support/trip";
+
+type Values = Record<string, unknown>;
+
+/** A report's rows as its page shows them. */
+const report = (
+  trip: Pick<Trip, "call">,
+  id: string,
+  filters: Values = {},
+  more: Values = {}
+): Values[] =>
+  trip
+    .call<{ rows: { values: Values }[] }>("dashboard.report.page", {
+      id,
+      request: { filters, ...more },
+    })
+    .rows.map(({ values }) => values);
+const pick = (rows: readonly Values[], ...keys: string[]): unknown[][] =>
+  rows.map((row) => keys.map((key) => row[key]));
+
+const PRICES = [1_200, 1_000, 900, 800, 700] as const;
+const ready = () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, PRICES]]);
+  const firm = rental.customer("Demir Ltd.", { kind: "company" });
+  const man = rental.driver("Ali Demir");
+  const contract = (values: Values = {}) =>
+    rental.save({
+      customer: firm.id,
+      isConsumer: false,
+      drivers: [{ customer: man.id }],
+      ...values,
+    });
+  return { rental, firm, man, contract };
+};
+const total = (rows: readonly Values[], key: string): number =>
+  rows.reduce((sum, row) => sum + (row[key] as number), 0);
+
+describe("the rental reports", () => {
+  it("share a swapped contract's rent between its vehicles, to the kuruş", () => {
+    const { rental, contract } = ready();
+    const megane = rental.vehicle(rental.economy, { model: "Megane" });
+    const { id } = contract({ total: tl(1_000), manualReason: "Eski müşteri" });
+    rental.out(id);
+    rental.go("2026-12-23T18:00");
+    rental.call("rental.swap", {
+      contract: id,
+      vehicle: megane.id,
+      reason: "Arıza",
+      from: { km: 40_100, fuel: 8 },
+      to: { km: 10_000, fuel: 8 },
+    });
+    rental.go("2026-12-26T12:00");
+    rental.back(id, { km: 10_400 });
+    const rows = report(rental, "vehicle-profit", {}, { grouping: null });
+    expect(rows.map((row) => row["item"])).toEqual(["Kira", "Kira"]);
+    expect(rows.every((row) => (row["income"] as number) > 0)).toBe(true);
+    expect(
+      Math.abs(total(rows, "income") - Math.round(tl(1_000) / 1.2))
+    ).toBeLessThanOrEqual(1);
+    const profit = rental.call<{ income: number; net: number }>(
+      "vehicles.profit",
+      { vehicle: megane.id }
+    );
+    expect(profit.net).toBe(profit.income);
+    expect(
+      rental.call("vehicles.profit", {
+        vehicle: megane.id,
+        from: "2027-01-01",
+        to: "2027-01-31",
+      })
+    ).toEqual({ items: [], income: 0, expense: 0, net: 0 });
+    // 22 December 12:00 to 26 December 12:00 is four days, whoever carried the renter.
+    rental.go("2026-12-31T12:00");
+    const december = { period: { from: "2026-12-01", to: "2027-01-31" } };
+    const full = report(rental, "occupancy", december);
+    expect(total(full, "rented_days")).toBe(4);
+    expect(pick(full, "days")).toEqual([[31], [31]]);
+    expect(
+      pick(
+        report(rental, "occupancy", { ...december, by: "class" }),
+        "class_name",
+        "vehicles",
+        "rentals",
+        "rented_days",
+        "occupancy"
+      )
+    ).toEqual([["Ekonomi", 2, 2, 4, 645]]);
+    expect(
+      pick(
+        report(rental, "occupancy", {
+          period: { from: "2026-12-26", to: "2026-12-26" },
+          by: "class",
+        }),
+        "occupancy"
+      )
+    ).toEqual([[2_500]]);
+    expect(
+      pick(
+        report(rental, "occupancy", { period: { from: null, to: null } }),
+        "days"
+      )
+    ).toEqual([[10], [10]]);
+    expect(
+      pick(
+        report(rental, "occupancy", {
+          period: { from: "2027-01-05", to: null },
+        }),
+        "occupancy"
+      )
+    ).toEqual([[0], [0]]);
+    expect(
+      pick(
+        report(rental, "rental-income", { has_reason: true }),
+        "item",
+        "amount",
+        "price_reason"
+      )
+    ).toEqual([["Kira", tl(1_000), "Eski müşteri"]]);
+  });
+
+  it("tell the rent, the extras, the charges and the cancellations apart", () => {
+    const { rental, contract, firm } = ready();
+    const seat = rental.add("rates.extra", {
+      name: "Bebek koltuğu",
+      per: "day",
+      sale_price: price(100),
+    });
+    const { id, code } = contract({ extras: [{ extra: seat.id, qty: 1 }] });
+    rental.out(id);
+    rental.go("2026-12-26T12:00");
+    rental.back(id, { km: 42_200 });
+    const rows = report(
+      rental,
+      "rental-income",
+      {},
+      {
+        sort: { key: "amount", direction: "desc" },
+      }
+    );
+    const [{ total: owed }] = rental.read<{ total: number }>(
+      "SELECT total FROM trip_rental_contract"
+    ) as [{ total: number }];
+    expect(
+      pick(rows, "item", "code", "customer", "class_name", "channel")
+    ).toEqual(
+      ["Kira", "Ek kalem"].map((item) => [
+        item,
+        code,
+        firm["name"],
+        "Ekonomi",
+        "Doğrudan",
+      ])
+    );
+    expect(total(rows, "amount")).toBe(owed);
+    expect(rows[1]?.["amount"]).toBe(tl(400));
+  });
+
+  it("count a long rental by its months and a cancelled one by its cost", () => {
+    const { rental, contract } = ready();
+    const long = contract({
+      kind: "long_term",
+      endsAt: "2027-03-22T12:00",
+      total: tl(24_000),
+    });
+    rental.out(long.id);
+    const other = rental.vehicle(rental.economy, { model: "Megane" });
+    const gone = contract({ vehicle: other.id });
+    rental.call("billing.collect", {
+      source: rental.contractRef(gone.id),
+      amount: tl(1_000),
+      method: "card",
+    });
+    rental.call("rental.contract.cancel", {
+      contract: gone.id,
+      reason: "Vazgeçti",
+      cut: tl(400),
+    });
+    expect(
+      pick(report(rental, "rental-income"), "code", "item", "amount").toSorted()
+    ).toEqual([
+      [long.code, "Kira", tl(24_000)],
+      [gone.code, "İptal bedeli", tl(400)],
+    ]);
+    // A rental nobody took away is still its vehicle's.
+    expect(rental.call("vehicles.profit", { vehicle: other.id })).toMatchObject(
+      { income: Math.round(tl(400) / 1.2) }
+    );
+  });
+
+  it("follow a charge from the road to its payment", () => {
+    const { rental, contract } = ready();
+    const { id } = contract();
+    rental.out(id);
+    rental.go("2026-12-24T12:00");
+    const toll = rental.add("charges.chargeback", {
+      charge_kind: "toll",
+      vehicle: rental.clio.id,
+      occurred_at: "2026-12-23T09:00",
+      amount: tl(120),
+    });
+    rental.add("charges.chargeback", {
+      charge_kind: "traffic_fine",
+      vehicle: rental.clio.id,
+      occurred_at: "2026-12-01T09:00",
+      amount: tl(900),
+    });
+    expect(
+      pick(report(rental, "charges"), "charge_kind", "state_label", "open")
+    ).toEqual([
+      ["Geçiş ücreti", "Yansıtılacak", 0],
+      ["Trafik cezası", "Eşleşmeyen", 0],
+    ]);
+    rental.call("charges.charge", { charges: [toll.id], fee: tl(12) });
+    const owed = () =>
+      pick(
+        report(rental, "charges", { charge_kind: "Geçiş ücreti" }),
+        "state_label",
+        "total",
+        "collected",
+        "open"
+      );
+    expect(owed()).toEqual([["Tahsil bekliyor", tl(132), 0, tl(132)]]);
+    // The toll itself is passed on; the fee over it is what the company earns.
+    expect(
+      rental.call("vehicles.profit", { vehicle: rental.clio.id })
+    ).toMatchObject({
+      items: [{ item: "Kira" }, { item: "Yansıtma", income: tl(10) }],
+    });
+  });
+
+  it("say what is held, and which maintenance waits", () => {
+    const { rental, contract } = ready();
+    const { id } = contract();
+    rental.call("billing.deposit.take", {
+      source: rental.contractRef(id),
+      kind: "card_hold",
+      amount: tl(3_000),
+      holdRef: "PRV 1",
+      holdExpiresOn: "2026-12-23",
+    });
+    expect(
+      pick(report(rental, "deposits"), "state", "deposit_kind", "held")
+    ).toEqual([["Provizyon süresi doluyor", "Kart provizyonu", tl(3_000)]]);
+    rental.call("upkeep.plan.set", {
+      vehicle: rental.clio.id,
+      name: "Periyodik bakım",
+      everyMonths: 6,
+      everyKm: 10_000,
+    });
+    expect(
+      pick(
+        report(rental, "vehicle-documents", { document: "Bakım" }),
+        "plate",
+        "name",
+        "ends_on",
+        "next_km"
+      )
+    ).toEqual([
+      [rental.clio["plate"], "Periyodik bakım", "2027-06-22", 50_000],
+    ]);
+    expect(report(rental, "cash-day")).toEqual([]);
+  });
+});
+
+describe("the gallery reports", () => {
+  it("leave the gallery what the partner's share does not take", () => {
+    const g = openGallery();
+    const partner = g.customer("Ortak Kişi");
+    const buyer = g.customer("Alan Kişi", { id_no: "10000000146" });
+    g.add("wanted.wanted", {
+      customer: buyer.id,
+      make: "Fiat",
+      budget_max: tl(900_000),
+    });
+    const egea = g.bought({
+      ownership: "partnership",
+      shares: [{ partner: partner.id, share: 4_000, invested: tl(320_000) }],
+      min_price: tl(880_000),
+      list_price: tl(890_000),
+    });
+    expect(pick(report(g, "wanted"), "state", "matches", "is_sold")).toEqual([
+      ["Eşleşen var", 1, 0],
+    ]);
+    g.spend(egea, 10_000);
+    g.file(egea);
+    expect(
+      pick(report(g, "stock"), "capital", "is_aging", "stock_days")
+    ).toEqual([[tl(810_000), undefined, 1]]);
+    const deal = g.open(egea, buyer, 860_000, {
+      below_min_reason: "Peşin ödedi",
+    });
+    g.deliver(deal);
+    expect(
+      pick(
+        report(g, "sales", { is_below: true }),
+        "price",
+        "cost",
+        "profit",
+        "partners",
+        "ours",
+        "reason"
+      )
+    ).toEqual([
+      [
+        tl(860_000),
+        tl(810_000),
+        tl(50_000),
+        tl(20_000),
+        tl(30_000),
+        "Peşin ödedi",
+      ],
+    ]);
+    expect(
+      pick(report(g, "vehicle-profit"), "income", "expense", "net")
+    ).toEqual([[tl(860_000), tl(810_000), tl(50_000)]]);
+    expect(pick(report(g, "wanted"), "matches", "is_sold")).toEqual([[0, 1]]);
+    expect(report(g, "stock", { status: null, is_aging: true })).toEqual([]);
+  });
+});

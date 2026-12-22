@@ -16,7 +16,11 @@ import {
   tripError,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import { z } from "zod";
@@ -29,7 +33,6 @@ import { day, id, km as kmInput, reason } from "../input";
 import { draftInvoice } from "../invoicing";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
-import { tableRecord } from "../table-record";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { dayText } from "./billing";
@@ -87,7 +90,7 @@ const dealsModule = (
 
   const record: RecordService = omit(
     tableRecord(data, {
-      table: "deal",
+      table: TRIP_TABLE.deal,
       select: `t.code AS code, t.stock_vehicle_id AS vehicle, t.buyer_account_id AS buyer,
         ${accountName("t.buyer_account_id")} AS buyer_name, t.salesperson_id AS salesperson,
         t.price AS price, NULLIF(t.below_min_reason, '') AS below_min_reason,
@@ -134,6 +137,7 @@ const dealsModule = (
         stage: "t.stage",
         salesperson: "t.salesperson_id",
         buyer: "t.buyer_account_id",
+        vehicle: "t.stock_vehicle_id",
       },
       write: ({ value, previous }) => {
         if (previous !== null && !isOpen(previous))

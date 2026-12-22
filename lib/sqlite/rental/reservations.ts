@@ -13,7 +13,11 @@ import {
   TRIP_RECORD_TYPES,
   VEHICLE,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
@@ -21,10 +25,10 @@ import type { Contracts } from "../contracts";
 import { id, reason } from "../input";
 import { money } from "../money";
 import { bookedOf, isReservationRegulated } from "../rental-money";
-import { tableRecord } from "../table-record";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { refuseBusy, tryQuote } from "./plan";
+import { TRIP_TABLE } from "../schema";
 
 const OPEN = "('pending', 'confirmed')";
 const PLATE = `(SELECT ${plateSql("o.code")} FROM trip_vehicle v JOIN asset_object o ON o.id = v.object_id
@@ -36,7 +40,7 @@ const reservationRecord = (world: TripWorld): RecordService => {
   const { data, fleet } = world;
   const sequences = createSequences(data);
   return tableRecord(data, {
-    table: "reservation",
+    table: TRIP_TABLE.reservation,
     select: `t.code AS code, t.contact_name AS contact_name, NULLIF(t.phone_e164, '') AS phone,
       t.account_id AS customer, NULLIF(t.contact_id_no, '') AS contact_id_no,
       NULLIF(t.contact_email, '') AS contact_email,

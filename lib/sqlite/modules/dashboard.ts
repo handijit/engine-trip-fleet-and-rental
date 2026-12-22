@@ -12,16 +12,10 @@ import { REPORT_GROUPS, tripReports } from "../reports";
 import type { TripWorld } from "../world";
 
 /** `dashboard`: Bugün, and Raporlar, each report as a page, a printout and an Excel file. */
-const dashboardModule = ({
-  clock,
-  db,
-  hooks,
-  operations,
-  outputs,
-  program,
-}: TripWorld): OperationTable => {
+const dashboardModule = (world: TripWorld): OperationTable => {
+  const { clock, db, hooks, operations, outputs, program } = world;
   registerReportFunctions(db.raw);
-  const definitions = tripReports(program.term, clock.today);
+  const definitions = tripReports(world);
   const reports = createReportOperations({
     db: db.raw,
     definitions: () => definitions,

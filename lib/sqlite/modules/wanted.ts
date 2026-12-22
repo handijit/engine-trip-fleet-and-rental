@@ -10,7 +10,11 @@ import {
   TRIP_RECORD_TYPES,
   WANTED,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
@@ -19,7 +23,6 @@ import { id, reason } from "../input";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { WANTED_TASK } from "../services";
-import { tableRecord } from "../table-record";
 import { KM_SQL, plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { labelOf } from "./stock";
@@ -41,6 +44,14 @@ const MATCH = `trip_stock_vehicle s
     AND (t.body = '' OR p.body_type = t.body)`;
 const TASK = `EXISTS (SELECT 1 FROM reminder_task k WHERE k.target_type = '${TRIP_RECORD_TYPES.wanted}'
   AND k.target_id = t.id AND k.status = 'open' AND k.deleted_at IS NULL)`;
+
+/** Whether a wanted row still waits: neither closed nor past its last day. */
+const isOpenSql = (today: string): string =>
+  `(t.status = 'open' AND COALESCE(t.expires_on, '9') >= '${today}')`;
+/** How many of the stock's vehicles are what it looks for. */
+const MATCH_COUNT = `(SELECT COUNT(*) FROM ${MATCH})`;
+const wantedStateSql = (today: string): string =>
+  `CASE WHEN NOT ${isOpenSql(today)} THEN 'closed' WHEN ${MATCH_COUNT} > 0 THEN 'matched' ELSE 'open' END`;
 
 type MatchRow = {
   readonly id: string;
@@ -85,15 +96,13 @@ const wantedModule = (world: TripWorld): OperationTable => {
   const { bridge, clock, data, hooks, operations, program, services } = world;
   if (!program.isModuleOn("wanted")) return {};
   const store = createStore(data, TRIP_TABLE.wanted);
-  const isOpen = (): string =>
-    `(t.status = 'open' AND COALESCE(t.expires_on, '9') >= '${clock.today()}')`;
-  const count = `(SELECT COUNT(*) FROM ${MATCH})`;
-  const state = (): string =>
-    `CASE WHEN NOT ${isOpen()} THEN 'closed' WHEN ${count} > 0 THEN 'matched' ELSE 'open' END`;
-  const toTell = (): string => `(${isOpen()} AND ${TASK} AND ${count} > 0)`;
+  const isOpen = (): string => isOpenSql(clock.today());
+  const state = (): string => wantedStateSql(clock.today());
+  const toTell = (): string =>
+    `(${isOpen()} AND ${TASK} AND ${MATCH_COUNT} > 0)`;
 
   const record: RecordService = tableRecord(data, {
-    table: "wanted",
+    table: TRIP_TABLE.wanted,
     select:
       () => `t.account_id AS customer, ${accountName("t.account_id")} AS customer_name,
       NULLIF(t.make, '') AS make, NULLIF(t.model, '') AS model, t.year_min AS year_min,
@@ -101,7 +110,7 @@ const wantedModule = (world: TripWorld): OperationTable => {
       NULLIF(t.fuel, '') AS fuel, NULLIF(t.transmission, '') AS transmission,
       NULLIF(t.body, '') AS body, t.expires_on AS expires_on, NULLIF(t.note, '') AS note,
       t.status AS status, ${state()} AS state, ${toTell()} AS is_to_tell,
-      CASE WHEN ${isOpen()} THEN ${count} ELSE 0 END AS matches,
+      CASE WHEN ${isOpen()} THEN ${MATCH_COUNT} ELSE 0 END AS matches,
       CASE WHEN t.status = 'open' AND NOT ${isOpen()} THEN 'Süresi doldu'
         ELSE NULLIF(t.close_reason, '') END AS close_reason`,
     booleans: ["is_to_tell"],
@@ -282,4 +291,4 @@ const wantedModule = (world: TripWorld): OperationTable => {
   };
 };
 
-export { wantedModule };
+export { MATCH_COUNT, wantedModule, wantedStateSql };

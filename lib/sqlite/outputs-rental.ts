@@ -113,7 +113,7 @@ const registerRentalOutputs = (
     if (isRegulated && missing.length > 0)
       throw tripError(
         "INVALID",
-        `Belge basılamıyor; Ayarlar'da eksik: ${missing.join(", ")} (Kiralama Yön. md. 10/3-a).`
+        `Belge basılamıyor; Ayarlar › Firma'da eksik: ${missing.join(", ")} (Kiralama Yön. md. 10/3-a).`
       );
     return { ...company, name: owner, idNo: ownerNo };
   };
@@ -390,7 +390,7 @@ const registerRentalOutputs = (
       if (row["quoted_total"] === null)
         throw tripError(
           "INVALID",
-          "Rezervasyonun fiyatı yok; Ayarlar › Fiyatlar'a bu sınıfın fiyatını yazın."
+          "Rezervasyonun fiyatı yok; Fiyatlar'a bu sınıfın fiyatını yazın."
         );
       const isRegulated = isReservationRegulated(world, row);
       const vehicleClass = classOf(world, row["vehicle_class"] as string);

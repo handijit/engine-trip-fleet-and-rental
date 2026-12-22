@@ -108,6 +108,7 @@ const createDeals = (world: TripWorld): Deals => {
     reportOf,
     exemption,
     missing: (deal, notaryOn) => {
+      if (!world.hooks.papers.isAsked) return [];
       const vehicle = deal["vehicle"] as string;
       const lacking = missingFile(world, vehicle);
       if (exemption(deal, notaryOn) !== "" || lacking.includes(REPORT))

@@ -102,7 +102,7 @@ const handoverOperations = (
     // A handover of this minute is later than what was written in the same minute.
     const moment =
       at === world.wallNow()
-        ? new Date(world.data.now()).toISOString()
+        ? new Date(world.clock.now()).toISOString()
         : instantOf(at);
     const slip = contracts.handovers.insert({
       line_id: line.id,
@@ -231,10 +231,14 @@ const handoverOperations = (
         { reason: "depositMissing" }
       );
     const { missing } = rentalCompany(world);
-    if (isUnderRegulation(contract) && missing.length > 0)
+    if (
+      world.hooks.papers.isAsked &&
+      isUnderRegulation(contract) &&
+      missing.length > 0
+    )
       throw tripError(
         "BLOCKED",
-        `Sözleşme basılamaz; Ayarlar'da eksik: ${missing.join(", ")} (Kiralama Yön. md. 10/3-a).`,
+        `Sözleşme basılamaz; Ayarlar › Firma'da eksik: ${missing.join(", ")} (Kiralama Yön. md. 10/3-a).`,
         undefined,
         { reason: "companyMissing", missing: [...missing] }
       );

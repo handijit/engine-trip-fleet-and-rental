@@ -25,6 +25,16 @@ type TodayItem = {
   readonly tone: "danger" | "warning" | "info";
 };
 
+/** A maintenance waited for: by its day, by its km or by both. */
+type MaintenanceDue = {
+  readonly id: string;
+  readonly plate: string;
+  readonly title: string;
+  readonly name: string;
+  readonly dueOn: string | null;
+  readonly nextKm: number | null;
+};
+
 /** A figure of Bugün; a page names it and opens its list. */
 type TodayFigures = Readonly<Record<string, number>>;
 
@@ -36,6 +46,10 @@ type TripHooks = {
   readonly events: EventBus<TripEvent>;
   readonly todayFigures: ((today: string) => TodayFigures)[];
   readonly todayItems: ((today: string) => readonly TodayItem[])[];
+  /** Whether the company's facts and a vehicle's files are asked for; only the sample does without. */
+  readonly papers: { isAsked: boolean };
+  /** The maintenance due within some days, for Raporlar. */
+  readonly maintenance: ((withinDays: number) => readonly MaintenanceDue[])[];
   /** The records money is taken for, by their type (`TRIP_RECORD_TYPES`). */
   readonly moneySources: Map<string, MoneySource>;
   /** Why an account's debts may not be paid in cash; null: nothing against it. */
@@ -46,9 +60,11 @@ const createHooks = (events: EventBus): TripHooks => ({
   events: events as unknown as EventBus<TripEvent>,
   todayFigures: [],
   todayItems: [],
+  papers: { isAsked: true },
+  maintenance: [],
   moneySources: new Map(),
   cashGuards: [],
 });
 
-export type { TodayFigures, TodayItem, TripEvent, TripHooks };
+export type { MaintenanceDue, TodayFigures, TodayItem, TripEvent, TripHooks };
 export { createHooks };

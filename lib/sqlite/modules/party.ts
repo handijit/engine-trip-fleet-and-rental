@@ -26,6 +26,17 @@ const TEXT_FIELDS = [
 ] as const;
 const DATE_FIELDS = ["licence_issued_on", "licence_valid_until"] as const;
 
+/** Who a sale was opened for, and who sold the gallery a vehicle or had one valued. */
+const IS_BUYER = `EXISTS (SELECT 1 FROM trip_deal d WHERE d.buyer_account_id = a.id AND d.deleted_at IS NULL)`;
+const IS_SELLER = `(EXISTS (SELECT 1 FROM trip_stock_vehicle k WHERE k.seller_account_id = a.id AND k.deleted_at IS NULL)
+  OR EXISTS (SELECT 1 FROM trip_appraisal p WHERE p.account_id = a.id AND p.deleted_at IS NULL))`;
+const whether =
+  (clause: string) =>
+  (value: unknown): { sql: string; params: [] } => ({
+    sql: value === true ? clause : `NOT ${clause}`,
+    params: [],
+  });
+
 /** A customer's card as the engine's record keeps it; the record's id is the account's. */
 const customerRecord = ({
   clock,
@@ -58,10 +69,16 @@ const customerRecord = ({
       version: "s.version",
       select: [
         "s.risky AS risky",
+        `${IS_BUYER} AS is_buyer`,
+        `${IS_SELLER} AS is_seller`,
         ...TEXT_FIELDS.map((field) => `NULLIF(s.${field}, '') AS ${field}`),
         ...DATE_FIELDS.map((field) => `s.${field} AS ${field}`),
       ].join(", "),
-      read: (row) => ({ risky: row["risky"] === 1 }),
+      read: (row) => ({
+        risky: row["risky"] === 1,
+        is_buyer: row["is_buyer"] === 1,
+        is_seller: row["is_seller"] === 1,
+      }),
       save: ({ accountId }, { values }, previous) => {
         const patch: Record<string, unknown> = {};
         for (const field of ["risky", ...DATE_FIELDS])
@@ -84,10 +101,9 @@ const customerRecord = ({
         customers.restore(row.id, row.version);
       },
       filters: {
-        risky: (value) => ({
-          sql: `s.risky = ${value === true ? "1" : "0"}`,
-          params: [],
-        }),
+        risky: whether("(s.risky = 1)"),
+        buyer: whether(IS_BUYER),
+        seller: whether(IS_SELLER),
       },
     },
   });

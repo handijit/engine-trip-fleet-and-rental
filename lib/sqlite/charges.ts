@@ -5,9 +5,11 @@ import type { AccountId } from "@handijitcom/domain-party";
 import type { Kurus } from "@handijitcom/decimal";
 import {
   damageLimit,
+  EXPERT_REPORT,
   OUTSIDE_COVER,
   tripError,
   TRIP_RECORD_TYPES,
+  VALUE_LOSS_PAPER,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import { isUnderRegulation } from "./contracts";
@@ -47,10 +49,6 @@ type Charges = {
   /** Gives a claim up; its debt goes with it. */
   readonly waive: (id: string, why: string) => void;
 };
-
-/** What a damage report's file is kept as on a contract (Kiralama Yön. md. 16/5, 16/9). */
-const EXPERT_REPORT = "expert_report";
-const VALUE_LOSS_PAPER = "value_loss_agreement";
 
 /** The renters' charges: a toll, a fine, a difference of the return; each a debt of its own. */
 const createCharges = (
@@ -206,4 +204,4 @@ const createCharges = (
 };
 
 export type { ChargeRow, Charges };
-export { createCharges, EXPERT_REPORT, VALUE_LOSS_PAPER };
+export { createCharges };

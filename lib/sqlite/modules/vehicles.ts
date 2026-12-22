@@ -18,15 +18,19 @@ import {
   TRIP_RECORD_TYPES,
   VEHICLE,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableView,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { accountName, setPayable } from "../account";
-import { damageMark, id, reason } from "../input";
+import { damageMark, day, id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
-import { tableView } from "../table-record";
 import { CARD_JOINS, cardSelect, plateSql, vehicleUse } from "../vehicle-card";
+import { VEHICLE_MONEY } from "../vehicle-money";
 import type { TripWorld } from "../world";
 
 /** A date no document ends on: an empty one never comes first. */
@@ -49,7 +53,7 @@ const vehicleRecord = (world: TripWorld): RecordService => {
   const isDue = (): string =>
     `COALESCE(${NEXT_DOCUMENT} <= '${addDays(clock.today(), setting("vehicles.docWarnDays"))}', 0)`;
   const record = tableView(data, {
-    table: "vehicle",
+    table: TRIP_TABLE.vehicle,
     joins: CARD_JOINS,
     // A vehicle that is only for sale is the stock's.
     where:
@@ -138,7 +142,7 @@ const expenseRecord = (world: TripWorld): RecordService => {
   const { cards, clock, data, services } = world;
   const store = createStore(data, TRIP_TABLE.vehicle_expense);
   const record = tableView(data, {
-    table: "vehicle_expense",
+    table: TRIP_TABLE.vehicle_expense,
     joins: `${CARD_JOINS}
       JOIN trip_vehicle v ON v.object_id = t.object_id AND v.deleted_at IS NULL`,
     // What was taken back and the row that did it are the history's, not the list's.
@@ -350,20 +354,24 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
       off: count("maintenance", "damaged", "out_of_service"),
     };
   });
+  // The papers of the company's own fleet; a gallery's vehicle has its stock file.
+  const hasFleet = world.program.isModuleOn("rates");
   hooks.todayItems.push(() =>
-    documentsDue(setting("vehicles.docWarnDays")).map((due) => ({
-      group: "documents",
-      id: `${due.vehicle}:${due.kind}`,
-      record: due.vehicle,
-      title: `${due.plate} · ${DOCUMENT_NAMES[due.kind]}`,
-      text:
-        due.daysLeft < 0
-          ? `${-due.daysLeft} gün geçti`
-          : due.daysLeft === 0
-            ? "Bugün bitiyor"
-            : `${due.daysLeft} gün kaldı`,
-      tone: due.daysLeft < 0 ? "danger" : "warning",
-    }))
+    (hasFleet ? documentsDue : () => [])(setting("vehicles.docWarnDays")).map(
+      (due) => ({
+        group: "documents",
+        id: `${due.vehicle}:${due.kind}`,
+        record: due.vehicle,
+        title: `${due.plate} · ${DOCUMENT_NAMES[due.kind]}`,
+        text:
+          due.daysLeft < 0
+            ? `${-due.daysLeft} gün geçti`
+            : due.daysLeft === 0
+              ? "Bugün bitiyor"
+              : `${due.daysLeft} gün kaldı`,
+        tone: due.daysLeft < 0 ? "danger" : "warning",
+      })
+    )
   );
 
   return {
@@ -375,6 +383,31 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
         undo: "Masraf geri alındı",
         run: ({ expense }) => {
           reverseExpense(world, expense);
+        },
+      }),
+      /** What a vehicle brought, cost and left in some days, or in all of them. */
+      "vehicles.profit": operation({
+        input: z.object({
+          vehicle: id,
+          from: day.nullable().default(null),
+          to: day.nullable().default(null),
+        }),
+        run: ({ vehicle, from, to }) => {
+          const rows = data.db
+            .prepare(
+              `SELECT item, SUM(income) AS income, SUM(expense) AS expense FROM (${VEHICLE_MONEY})
+               WHERE object_id = ? AND day >= ? AND day <= ? GROUP BY item ORDER BY MIN(day), item`
+            )
+            .all(objectOf(vehicle), from ?? "", to ?? "9") as {
+            item: string;
+            income: number;
+            expense: number;
+          }[];
+          const sum = (key: "expense" | "income"): number =>
+            rows.reduce((total, row) => total + row[key], 0);
+          const income = sum("income");
+          const expense = sum("expense");
+          return { items: rows, income, expense, net: income - expense };
         },
       }),
       "vehicles.meter.record": operation({

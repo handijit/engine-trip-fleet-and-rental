@@ -212,7 +212,16 @@ describe("the reports", () => {
       trip
         .call<{ module: string }[]>("dashboard.report.list")
         .map((group) => group.module)
-    ).toEqual(["vehicles", "stock", "party"]);
+    ).toEqual([
+      "rental",
+      "deals",
+      "stock",
+      "vehicles",
+      "charges",
+      "wanted",
+      "billing",
+      "party",
+    ]);
     expect(
       report(trip, "vehicle-documents").map((row) => [
         row["plate"],

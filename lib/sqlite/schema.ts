@@ -1,150 +1,47 @@
-import { defineTable } from "@handijitcom/data";
-import type { ColumnSpec, TableDefinition } from "@handijitcom/data";
-import {
-  COMMON_COLUMNS_SQL,
-  liveUniqueIndexSql,
-  SEARCH_COLUMN_SQL,
-} from "@handijitcom/data/sqlite";
-import { settingTable } from "@handijitcom/engine-kit/sqlite";
+import { column, defineSchema } from "@handijitcom/engine-kit/sqlite";
+import type { SchemaColumn, SchemaTable } from "@handijitcom/engine-kit/sqlite";
 
 /** The engine's catalog short name and its tables' prefix (engine document section 1). */
 const ENGINE = Object.freeze({ name: "trip", prefix: "trip_" });
 
-const SETTING = settingTable(ENGINE.prefix);
-
-/**
- * One column written once: its SQL (`$` stands for its name) and its declaration for the store.
- * The table's SQL and its `defineTable` declaration are both made from it, so they never differ.
- */
-type Column = { readonly sql: string; readonly spec: ColumnSpec };
-
-const text: Column = {
-  sql: "TEXT NOT NULL DEFAULT ''",
-  spec: { type: "text" },
-};
-const required: Column = {
-  sql: "TEXT NOT NULL CHECK ($ <> '')",
-  spec: { type: "text" },
-};
-const optionalText: Column = {
-  sql: "TEXT",
-  spec: { type: "text", nullable: true },
-};
-const optionalInstant: Column = {
-  sql: "TEXT",
-  spec: { type: "instant", nullable: true },
-};
-const day: Column = {
-  sql: "TEXT NOT NULL CHECK (length($) = 10)",
-  spec: { type: "date" },
-};
-const optionalDay: Column = {
-  sql: "TEXT CHECK (length($) = 10)",
-  spec: { type: "date", nullable: true },
-};
-const wallTime: Column = {
-  sql: "TEXT NOT NULL CHECK (length($) = 16)",
-  spec: { type: "wall-time" },
-};
-const optionalWallTime: Column = {
-  sql: "TEXT CHECK (length($) = 16)",
-  spec: { type: "wall-time", nullable: true },
-};
-const object: Column = {
-  sql: "TEXT NOT NULL DEFAULT '{}'",
-  spec: { type: "json" },
-};
-const list: Column = {
-  sql: "TEXT NOT NULL DEFAULT '[]'",
-  spec: { type: "json" },
-};
-const optionalId: Column = {
-  sql: "TEXT",
-  spec: { type: "id", nullable: true },
-};
-const anyId: Column = { sql: "TEXT NOT NULL", spec: { type: "id" } };
-
-/** The folded key of a text column, unique among live rows (its index is in `unique`). */
-const key = (of: string): Column => ({
-  sql: "TEXT NOT NULL",
-  spec: { type: "text", businessKey: of },
-});
-const flag = (isOn = false): Column => ({
-  sql: `INTEGER NOT NULL DEFAULT ${isOn ? 1 : 0} CHECK ($ IN (0,1))`,
-  spec: { type: "boolean" },
-});
-const whole = (check = "$ >= 0", initial?: number): Column => ({
-  sql: `INTEGER NOT NULL${initial === undefined ? "" : ` DEFAULT ${initial}`} CHECK (${check})`,
-  spec: { type: "integer" },
-});
-const optionalWhole = (check = "$ >= 0"): Column => ({
-  sql: `INTEGER CHECK (${check})`,
-  spec: { type: "integer", nullable: true },
-});
-const scaled = (
-  scale: NonNullable<ColumnSpec["scale"]>,
-  check = "$ >= 0"
-): Column => ({
-  sql: `INTEGER NOT NULL DEFAULT 0 CHECK (${check})`,
-  spec: { type: "integer", scale },
-});
-const optionalScaled = (scale: NonNullable<ColumnSpec["scale"]>): Column => ({
-  sql: "INTEGER CHECK ($ >= 0)",
-  spec: { type: "integer", scale, nullable: true },
-});
-/** An amount that is something: a tip, a deposit. */
-const amount: Column = {
-  sql: "INTEGER NOT NULL CHECK ($ > 0)",
-  spec: { type: "integer", scale: "kurus" },
-};
-const quantity: Column = {
-  sql: "INTEGER NOT NULL CHECK ($ > 0)",
-  spec: { type: "integer", scale: "qty4" },
-};
-const ref = (table: string): Column => ({
-  sql: `TEXT NOT NULL REFERENCES ${table} (id)`,
-  spec: { type: "id", references: table },
-});
-const optionalRef = (table: string): Column => ({
-  sql: `TEXT REFERENCES ${table} (id)`,
-  spec: { type: "id", references: table, nullable: true },
-});
-const choice = (values: readonly string[]): Column => ({
-  sql: `TEXT NOT NULL CHECK ($ IN (${values.map((value) => `'${value}'`).join(",")}))`,
-  spec: { type: "text" },
-});
-
-type Table = {
-  readonly class?: "main" | "ledger";
-  readonly columns: Readonly<Record<string, Column>>;
-  readonly search?: readonly string[];
-  /** Unique among live rows. */
-  readonly unique?: readonly (readonly string[])[];
-  /** Unique among the rows a condition holds for. */
-  readonly uniqueWhere?: readonly {
-    readonly columns: readonly string[];
-    readonly where: string;
-  }[];
-  readonly index?: readonly (readonly string[])[];
-  readonly checks?: readonly string[];
-};
+const {
+  text,
+  required,
+  optionalText,
+  optionalInstant,
+  day,
+  optionalDay,
+  wallTime,
+  optionalWallTime,
+  object,
+  list,
+  optionalId,
+  anyId,
+  key,
+  flag,
+  whole,
+  optionalWhole,
+  scaled,
+  optionalScaled,
+  amount,
+  quantity,
+  ref,
+  optionalRef,
+  choice,
+  currency,
+} = column;
 
 /** An amount in kuruş that must be given; `check` over its name. */
-const money = (check = "$ >= 0"): Column => ({
+const money = (check = "$ >= 0"): SchemaColumn => ({
   sql: `INTEGER NOT NULL CHECK (${check})`,
   spec: { type: "integer", scale: "kurus" },
 });
-/** The money of a row, beside its amounts. */
-const currency: Column = {
-  sql: "TEXT NOT NULL DEFAULT 'TRY' CHECK (length($) BETWEEN 3 AND 8)",
-  spec: { type: "text" },
-};
 /** A choice that may be left empty (`''`). */
-const choiceOrEmpty = (values: readonly string[]): Column => ({
+const choiceOrEmpty = (values: readonly string[]): SchemaColumn => ({
   sql: `TEXT NOT NULL DEFAULT '' CHECK ($ IN ('',${values.map((value) => `'${value}'`).join(",")}))`,
   spec: { type: "text" },
 });
-const requiredObject: Column = {
+const requiredObject: SchemaColumn = {
   sql: "TEXT NOT NULL",
   spec: { type: "json" },
 };
@@ -547,13 +444,10 @@ const TABLES = {
       appraisal_id: optionalRef("trip_appraisal"),
     },
     search: ["location", "listing_no"],
-    uniqueWhere: [
-      {
-        columns: ["object_id"],
-        where: "status IN ('in_stock','reserved') AND deleted_at IS NULL",
-      },
+    raw: [
+      "CREATE UNIQUE INDEX $_open_idx ON $ (object_id) WHERE status IN ('in_stock','reserved') AND deleted_at IS NULL",
     ],
-    index: [["status", "acquired_on"], ["object_id"]],
+    index: [["status", "acquired_on"], ["object_id"], ["seller_account_id"]],
     checks: [
       "ownership <> 'consignment' OR (consignor_account_id IS NOT NULL AND consignor_price IS NOT NULL)",
       "ownership = 'consignment' OR purchase_price IS NOT NULL",
@@ -597,7 +491,7 @@ const TABLES = {
     },
     search: ["code", "plate_key", "vin", "make", "model"],
     unique: [["code_key"]],
-    index: [["plate_key"], ["status"]],
+    index: [["plate_key"], ["status"], ["account_id"]],
   },
   // wanted
   wanted: {
@@ -673,14 +567,10 @@ const TABLES = {
     },
     search: ["code"],
     unique: [["code_key"]],
-    uniqueWhere: [
-      {
-        columns: ["stock_vehicle_id"],
-        where:
-          "stage IN ('deposit','credit_pending','notary') AND deleted_at IS NULL",
-      },
+    raw: [
+      "CREATE UNIQUE INDEX $_open_idx ON $ (stock_vehicle_id) WHERE stage IN ('deposit','credit_pending','notary') AND deleted_at IS NULL",
     ],
-    index: [["stage"]],
+    index: [["stage"], ["buyer_account_id"]],
     checks: ["stage <> 'cancelled' OR cancel_reason <> ''"],
   },
   deal_distribution: {
@@ -700,79 +590,18 @@ const TABLES = {
     unique: [["reverses_id"]],
     index: [["deal_id"]],
   },
-} satisfies Readonly<Record<string, Table>>;
-
-/** A table of the engine by its name without the prefix. */
-type TripTableName = "setting" | keyof typeof TABLES;
-
-const ENTRIES = Object.entries(TABLES) as readonly [string, Table][];
-
-/** A table's `CREATE TABLE` with its indexes. */
-const sqlOf = (short: string, table: Table): string => {
-  const name = `${ENGINE.prefix}${short}`;
-  const lines = [
-    COMMON_COLUMNS_SQL,
-    ...Object.entries(table.columns).map(
-      ([column, { sql }]) => `${column} ${sql.replaceAll("$", column)}`
-    ),
-    ...(table.search === undefined ? [] : [SEARCH_COLUMN_SQL]),
-    ...(table.checks ?? []).map((check) => `CHECK (${check})`),
-  ];
-  // `_u1`, `_u2` for the unique ones, `_i1` for the rest: a name of its columns gets too long.
-  const index = (kind: "i" | "u", position: number): string =>
-    `${name}_${kind}${position + 1}_idx`;
-  return [
-    `CREATE TABLE ${name} (\n  ${lines.join(",\n  ")}\n)`,
-    ...(table.unique ?? []).map((columns, position) =>
-      liveUniqueIndexSql(index("u", position), name, [...columns])
-    ),
-    ...(table.uniqueWhere ?? []).map(
-      ({ columns, where }, position) =>
-        `CREATE UNIQUE INDEX ${index("u", (table.unique ?? []).length + position)} ON ${name} (${columns.join(", ")}) WHERE ${where}`
-    ),
-    ...(table.index ?? []).map(
-      (columns, position) =>
-        `CREATE INDEX ${index("i", position)} ON ${name} (${columns.join(", ")})`
-    ),
-  ]
-    .map((statement) => `${statement};`)
-    .join("\n");
-};
-
-const declared = (short: string, table: Table): TableDefinition =>
-  defineTable({
-    name: `${ENGINE.prefix}${short}`,
-    prefix: ENGINE.prefix,
-    class: table.class ?? "main",
-    columns: Object.fromEntries(
-      Object.entries(table.columns).map(([column, { spec }]) => [column, spec])
-    ),
-    ...(table.search === undefined ? {} : { search: table.search }),
-  });
+} satisfies Readonly<Record<string, SchemaTable>>;
 
 /**
  * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
  * published this step may change; once a program has shipped, every change is a new step.
  */
-const TRIP_SCHEMA_V1_SQL = [
-  SETTING.step,
-  ...ENTRIES.map(([short, table]) => sqlOf(short, table)),
-].join("\n\n");
+const {
+  sql: TRIP_SCHEMA_V1_SQL,
+  table: TRIP_TABLE,
+  tables: TRIP_TABLES,
+} = defineSchema(ENGINE.prefix, TABLES);
 
-/** The declarations of the tables by their short name, for the store. */
-const TRIP_TABLE = Object.freeze({
-  setting: SETTING.table,
-  ...Object.fromEntries(
-    ENTRIES.map(([short, table]) => [short, declared(short, table)])
-  ),
-}) as Readonly<Record<TripTableName, TableDefinition>>;
+const SETTING_TABLE = TRIP_TABLE.setting;
 
-/** The declarations of the tables, for the undo stack, the sample and the backup. */
-const TRIP_TABLES: readonly TableDefinition[] = Object.freeze(
-  Object.values(TRIP_TABLE)
-);
-
-const SETTING_TABLE = SETTING.table;
-
-export type { TripTableName };
 export { ENGINE, TRIP_SCHEMA_V1_SQL, TRIP_TABLE, TRIP_TABLES, SETTING_TABLE };

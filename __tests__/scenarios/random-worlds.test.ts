@@ -13,12 +13,16 @@ import { createTestWorld } from "@handijitcom/engine-trip-fleet-and-rental/testi
 import type { TestWorld } from "@handijitcom/engine-trip-fleet-and-rental/testing";
 import { describe, expect, it } from "vitest";
 
+import { DRIVER } from "../support/rental";
+
 type World = {
   readonly host: TestWorld;
   readonly engine: TripWorld;
   readonly clock: { now: number };
   readonly customers: string[];
   readonly classId: string;
+  /** Drives every rental: a person whose card says all a contract asks. */
+  readonly driver: string;
 };
 type Id = { readonly id: string };
 type Versioned = Id & { readonly version: number };
@@ -41,6 +45,20 @@ const setup = (): World => {
   });
   const save = (channel: string, values: object): string =>
     host.call<Id>(`${channel}:save`, values).id;
+  const { version } = host.call<Versioned>("core.company.get");
+  host.call("core.company.save", {
+    version,
+    name: "Kaya Oto",
+    legal_name: "Kaya Oto Ltd. Şti.",
+    tax_number: "1234567890",
+    tax_office: "Kadıköy",
+    address: "Moda Cad. 1 Kadıköy",
+    phone: "0216 123 45 67",
+  });
+  host.call("core.settings.save", {
+    key: "company.mersisNo",
+    value: "0123456789000015",
+  });
   const classId = save("rates.vehicle-class", { code: "EKO", name: "Ekonomi" });
   for (const n of [1, 2, 3])
     save("vehicles.vehicle", {
@@ -55,6 +73,11 @@ const setup = (): World => {
     engine: engine as TripWorld,
     clock,
     classId,
+    driver: save("party.account", {
+      name: "Ali Sürücü",
+      phone: "0532 999 00 11",
+      ...DRIVER,
+    }),
     customers: ["Ayşe", "Veli", "Can", "Ece"].map((name, index) =>
       save("party.account", {
         name,
@@ -115,55 +138,252 @@ const insert = (world: World, table: string, values: object): void => {
 const STEPS: Readonly<
   Record<string, (world: World, draws: readonly number[]) => unknown>
 > = {
-  /** A booking as the rental module will write it: only when the rules say it is free. */
+  /** A booking the rules' plan and the operation must answer alike. */
   book: (world, [start = 0, length = 0, which = 0, named = 0, who = 0]) => {
     const asked = range(world, start, length);
     const plan = world.engine.fleet.planOf(world.classId, asked);
     const free = freeVehicles(asked, plan);
     const vehicleId = named > 0.4 ? pick(vehicles(world), which).id : null;
-    const answer = checkAvailability({ ...asked, vehicleId }, plan);
-    if (!answer.isFree) return answer.reason;
-    done.add("booked");
-    if (vehicleId === null) {
-      insert(world, "trip_reservation", {
-        code: randomUUID(),
-        code_key: randomUUID(),
-        contact_name: "Veli",
-        class_id: world.classId,
-        pickup_at: asked.startsAt,
-        return_at: asked.endsAt,
-        channel: "phone",
-        status: "confirmed",
+    const { isFree } = checkAvailability({ ...asked, vehicleId }, plan);
+    if (vehicleId !== null && isFree && !free.includes(vehicleId))
+      return "the rules disagree";
+    const answer =
+      vehicleId === null
+        ? ask(world, "rental.reservation:save", {
+            contact_name: "Veli Can",
+            phone: "0532 777 11 22",
+            vehicle_class: world.classId,
+            pickup_at: asked.startsAt,
+            return_at: asked.endsAt,
+            channel: "phone",
+          })
+        : ask(world, "rental.contract.save", {
+            ...asked,
+            customer: pick(world.customers, who),
+            isConsumer: who > 0.5,
+            coverKind: "kasko",
+            coverDeductible: who > 0.5 ? 0 : 500_000,
+            vehicle: vehicleId,
+            kmLimitMode: "unlimited",
+            total: 1 + Math.floor(length * 1_000_000),
+            manualReason: "Anlaşma",
+            drivers: [{ customer: world.driver }],
+          });
+    if (isFree !== (answer === "ok"))
+      throw new Error(
+        `the plan says ${String(isFree)}, the save ${String(answer)}`
+      );
+    return answer;
+  },
+  /** A contract's next step: given, brought back, its differences closed, itself closed. */
+  step: (world, [which = 0, amount = 0, kind = 0, cancel = 0]) => {
+    const rows = all<Id & { status: string; settled_at: string | null }>(
+      world,
+      "SELECT id, status, settled_at FROM trip_rental_contract WHERE status NOT IN ('closed', 'cancelled') ORDER BY id"
+    );
+    if (rows.length === 0) return "none";
+    const { id, status, settled_at: settled } = pick(rows, which);
+    const [km = 0] = all<{ km: number }>(
+      world,
+      `SELECT MAX(h.km) AS km FROM trip_handover h JOIN trip_rental_line l ON l.id = h.line_id
+        WHERE l.contract_id = ?`,
+      id
+    ).map((row) => row.km);
+    if (status === "draft")
+      return cancel > 0.8
+        ? ask(world, "rental.contract.cancel", {
+            contract: id,
+            reason: "Vazgeçti",
+          })
+        : ask(world, "rental.handover.out", {
+            contract: id,
+            km: Math.floor(30_000 + amount * 30_000),
+            isKmSure: true,
+            fuel: 8,
+          });
+    if (status === "open")
+      return ask(world, "rental.handover.in", {
+        contract: id,
+        km: km + Math.floor(amount * 900) - 50,
+        isKmSure: true,
+        fuel: Math.floor(kind * 9),
       });
-      return "class";
+    return settled === null
+      ? ask(world, "rental.return.close", {
+          contract: id,
+          items:
+            kind > 0.4
+              ? [
+                  {
+                    kind: pick(["fuel", "cleaning", "extra_km"], amount),
+                    amount: 1 + Math.floor(kind * 90_000),
+                  },
+                ]
+              : [],
+        })
+      : ask(world, "rental.contract.close", { contract: id });
+  },
+  swap: (world, [which = 0, other = 0]) => {
+    const rows = all<Id>(
+      world,
+      "SELECT id FROM trip_rental_contract WHERE status = 'open' ORDER BY id"
+    );
+    return rows.length === 0
+      ? "none"
+      : ask(world, "rental.swap", {
+          contract: pick(rows, which).id,
+          vehicle: pick(vehicles(world), other).id,
+          reason: "Arıza",
+          from: { km: 61_000, fuel: 8, isKmSure: true },
+          to: { km: 61_000, fuel: 8, isKmSure: true },
+        });
+  },
+  /** Money taken for a rental or a sale, or a deposit held for it. */
+  collect: (world, [which = 0, amount = 0, how = 0, what = 0]) => {
+    const rows = all<Id & { type: string }>(
+      world,
+      `SELECT id, 'trip.rental_contract' AS type FROM trip_rental_contract
+       UNION ALL SELECT id, 'trip.deal' FROM trip_deal ORDER BY id`
+    );
+    if (rows.length === 0) return "none";
+    const { id, type } = pick(rows, which);
+    const asked = {
+      source: { type, id },
+      amount: 1 + Math.floor(amount * 900_000),
+    };
+    return what > 0.3
+      ? ask(world, "billing.collect", {
+          ...asked,
+          method: pick(["cash", "card", "wire_transfer"], how),
+        })
+      : ask(world, "billing.deposit.take", {
+          ...asked,
+          kind: pick(["cash", "transfer", "card_hold"], how),
+          holdRef: "P1",
+        });
+  },
+  uncollect: (world, [which = 0]) => {
+    const rows = all<Id>(
+      world,
+      "SELECT id FROM treasury_movement WHERE reversal_of IS NULL AND kind IN ('collection', 'down_payment') ORDER BY id"
+    );
+    return rows.length === 0
+      ? "none"
+      : ask(world, "billing.collect.reverse", {
+          movement: pick(rows, which).id,
+          reason: "Yanlış",
+        });
+  },
+  /** A deposit cut, given back, or its last step taken back. */
+  deposit: (world, [which = 0, amount = 0, what = 0]) => {
+    const rows = all<Id & { amount: number; kind: string }>(
+      world,
+      "SELECT id, amount, kind FROM trip_deposit ORDER BY id"
+    );
+    if (rows.length === 0) return "none";
+    const { id, amount: held, kind } = pick(rows, which);
+    if (what < 0.5)
+      return ask(world, "billing.deposit.capture", {
+        deposit: id,
+        amount: 1 + Math.floor(amount * held * 1.2),
+        reason: "Farklar",
+        isTold: true,
+      });
+    return what < 0.8
+      ? ask(
+          world,
+          kind === "card_hold"
+            ? "billing.deposit.release"
+            : "billing.deposit.refund",
+          { deposit: id }
+        )
+      : ask(world, "billing.deposit.reverse", {
+          deposit: id,
+          reason: "Yanlış",
+        });
+  },
+  /** The same toll file twice, then what it matched is charged or let go. */
+  tolls: (world, [which = 0, minute = 0, what = 0]) => {
+    const [plate] = all<{ code: string }>(
+      world,
+      "SELECT o.code AS code FROM trip_vehicle v JOIN asset_object o ON o.id = v.object_id WHERE v.id = ?",
+      pick(vehicles(world), which).id
+    ).map(({ code }) => code);
+    const now = world.engine.wallNow();
+    ask(world, "charges.import", {
+      file: "toll",
+      headers: ["Plaka", "Geçiş tarihi", "Giriş", "Çıkış", "Tutar"],
+      rows: [
+        [
+          plate,
+          `${now.slice(0, 11).replace("T", " ")}00:${String(10 + Math.floor(minute * 4))}:00`,
+          "Kurtköy",
+          "Gebze",
+          "48,50",
+        ],
+      ],
+    });
+    const rows = all<Id>(
+      world,
+      "SELECT id FROM trip_chargeback WHERE status = 'matched' ORDER BY id"
+    );
+    if (rows.length === 0) return "none";
+    return what < 0.8
+      ? ask(world, "charges.charge", {
+          charges: [pick(rows, minute).id],
+          fee: 1_000,
+        })
+      : ask(world, "charges.waive", {
+          charges: [pick(rows, minute).id],
+          reason: "Bizden",
+        });
+  },
+  sell: (world, [which = 0, amount = 0, who = 0]) => {
+    const rows = stock(world);
+    return rows.length === 0
+      ? "none"
+      : ask(world, "deals.deal:save", {
+          vehicle: pick(rows, which).id,
+          buyer: pick(world.customers, who),
+          price: 1 + Math.floor(amount * 60_000_000),
+        });
+  },
+  /** A sale delivered, taken back or cancelled. */
+  deliver: (world, [which = 0, what = 0]) => {
+    const rows = all<Id & { stock_vehicle_id: string; stage: string }>(
+      world,
+      "SELECT id, stock_vehicle_id, stage FROM trip_deal WHERE stage <> 'cancelled' ORDER BY id"
+    );
+    if (rows.length === 0) return "none";
+    const { id, stage, stock_vehicle_id: vehicle } = pick(rows, which);
+    if (stage === "delivered")
+      return ask(world, "deals.deliver.reverse", {
+        deal: id,
+        reason: "Yanlış",
+      });
+    if (what > 0.8)
+      return ask(world, "deals.cancel", { deal: id, reason: "Vazgeçti" });
+    const day = world.engine.clock.today();
+    for (const category of ["Ruhsat", "Fotoğraf", "Ekspertiz raporu"])
+      insert(world, "attachment_document", {
+        entity_type: "trip.stock_vehicle",
+        entity_id: vehicle,
+        category,
+        title: category,
+        file_name: "belge.pdf",
+        issued_on: day,
+      });
+    return ask(world, "deals.deliver", { deal: id, day, notaryOn: day });
+  },
+  undo: ({ engine }) => {
+    if (engine.undo.peek() === null) return "none";
+    try {
+      engine.undo.undo();
+      done.add("undo");
+      return "ok";
+    } catch (error) {
+      return (error as { code?: string }).code;
     }
-    if (!free.includes(vehicleId)) return "the rules disagree";
-    const contract = randomUUID();
-    const isConsumer = who > 0.5 ? 1 : 0;
-    insert(world, "trip_rental_contract", {
-      id: contract,
-      code: contract,
-      code_key: contract,
-      account_id: pick(world.customers, who),
-      kind: "short",
-      renter_is_consumer: isConsumer,
-      cover_kind: "kasko",
-      cover_deductible: isConsumer === 1 ? 0 : 500_000,
-      status: "open",
-      starts_at: asked.startsAt,
-      ends_at: asked.endsAt,
-      km_limit_mode: "unlimited",
-      price_json: "{}",
-      total: 0,
-    });
-    insert(world, "trip_rental_line", {
-      contract_id: contract,
-      vehicle_id: vehicleId,
-      starts_at: asked.startsAt,
-      ends_at: asked.endsAt,
-      status: "reserved",
-    });
-    return "plate";
   },
   send: (world, [which = 0, length = 0]) =>
     ask(world, "upkeep.send", {
@@ -229,6 +449,7 @@ const STEPS: Readonly<
         ? { consignor: pick(world.customers, who), consignor_price: 9_000_000 }
         : {
             purchase_price: 1 + Math.floor(share * 50_000_000),
+            purchase_document: "notary",
             seller: other > 0.3 ? pick(world.customers, other) : null,
           }),
       ...(ownership === "partnership"
@@ -317,6 +538,11 @@ const STEPS: Readonly<
   },
 };
 
+/** What each source is owed: its debts less those taken back; no payment is among them. */
+const LEFT = `SELECT source_type AS type, source_id AS source,
+    SUM(CASE side WHEN 'debit' THEN amount ELSE -amount END) AS amount
+  FROM party_movement WHERE (side = 'debit') = (reversal_of IS NULL) GROUP BY 1, 2`;
+
 const INVARIANTS: readonly Invariant<World>[] = [
   {
     // 1: a plate is booked once at a time, and the class is never sold twice.
@@ -326,6 +552,7 @@ const INVARIANTS: readonly Invariant<World>[] = [
         world,
         `SELECT a.id AS id FROM trip_rental_line a JOIN trip_rental_line b
            ON b.vehicle_id = a.vehicle_id AND b.id > a.id
+          AND a.status IN ('reserved', 'out') AND b.status IN ('reserved', 'out')
           AND b.starts_at < a.ends_at AND a.starts_at < b.ends_at`
       ).map(({ id }) => id);
       const whole = {
@@ -444,6 +671,89 @@ const INVARIANTS: readonly Invariant<World>[] = [
       }),
   },
   {
+    // 4: a deposit is never cut over what was held.
+    name: "a deposit is cut within itself",
+    check: (world) =>
+      all<Id>(
+        world,
+        `SELECT id FROM trip_deposit WHERE captured > amount
+           OR (status IN ('released', 'refunded') AND closed_at IS NULL)`
+      ).map(({ id }) => id),
+  },
+  {
+    // 5: a file's line is one charge, and a charge is of a rental its vehicle was out in.
+    name: "a toll is charged once, to who had the vehicle",
+    check: (world) =>
+      all<Id>(
+        world,
+        `SELECT MIN(id) AS id FROM trip_chargeback WHERE source_hash IS NOT NULL
+           GROUP BY source_hash HAVING COUNT(*) > 1
+         UNION ALL
+         SELECT c.id FROM trip_chargeback c JOIN trip_rental_line l ON l.id = c.line_id
+          WHERE c.vehicle_id <> l.vehicle_id`
+      ).map(({ id }) => id),
+  },
+  {
+    // 6: what a delivered sale leaves is given out to the kuruş.
+    name: "a sale is shared whole",
+    check: (world) =>
+      all<Id & { given: number; whole: number }>(
+        world,
+        `SELECT d.id AS id, d.price - CASE k.ownership WHEN 'consignment' THEN 0
+              ELSE k.purchase_price + COALESCE((SELECT SUM(e.amount) FROM trip_vehicle_expense e
+                WHERE e.object_id = k.object_id AND e.created_at >= k.created_at
+                  AND e.created_at <= d.delivered_at), 0) END AS whole,
+            COALESCE((SELECT SUM(s.amount) FROM trip_deal_distribution s WHERE s.deal_id = d.id), 0) AS given
+         FROM trip_deal d JOIN trip_stock_vehicle k ON k.id = d.stock_vehicle_id
+         WHERE d.stage = 'delivered'`
+      )
+        .filter(({ given, whole }) => given !== whole)
+        .map(({ id, given, whole }) => `${id}: ${String([given, whole])}`),
+  },
+  {
+    // 7: a vehicle is in one open sale at most.
+    name: "a vehicle is in one open sale",
+    check: (world) =>
+      all<Id>(
+        world,
+        `SELECT stock_vehicle_id AS id FROM trip_deal WHERE stage <> 'cancelled'
+           AND deleted_at IS NULL GROUP BY stock_vehicle_id HAVING COUNT(*) > 1`
+      ).map(({ id }) => id),
+  },
+  {
+    // 8: a rental, a charge and a sale are each owed once, and it is their amount.
+    name: "a rental and a sale are owed once",
+    check: (world) =>
+      all<Id & { asked: number; owed: number | null }>(
+        world,
+        `SELECT * FROM (
+           SELECT k.id AS id, CASE WHEN k.status IN ('open', 'returned', 'closed') THEN k.total ELSE 0 END AS asked,
+             (SELECT amount FROM (${LEFT}) WHERE type = 'trip.rental_contract' AND source = k.id) AS owed
+           FROM trip_rental_contract k
+           UNION ALL
+           SELECT c.id, CASE WHEN c.status IN ('charged', 'disputed') THEN c.amount + c.fee_amount ELSE 0 END,
+             (SELECT amount FROM (${LEFT}) WHERE type = 'trip.chargeback' AND source = c.id)
+           FROM trip_chargeback c
+           UNION ALL
+           SELECT d.id, CASE WHEN d.stage = 'delivered' THEN d.price ELSE 0 END,
+             (SELECT amount FROM (${LEFT}) WHERE type = 'trip.deal' AND source = d.id)
+           FROM trip_deal d) WHERE asked <> COALESCE(owed, 0)`
+      ).map(({ id, asked, owed }) => `${id}: ${String([asked, owed])}`),
+  },
+  {
+    // 9: the till's balance is its movements.
+    name: "the till adds up",
+    check: (world) =>
+      all<Id & { kept: number; summed: number }>(
+        world,
+        `SELECT b.account_id AS id, b.balance AS kept, COALESCE((SELECT SUM(m.amount)
+            FROM treasury_movement m WHERE m.account_id = b.account_id), 0) AS summed
+         FROM treasury_balance b`
+      )
+        .filter(({ kept, summed }) => kept !== summed)
+        .map(({ id, kept, summed }) => `${id}: ${String([kept, summed])}`),
+  },
+  {
     // 10: a consumer's contract has no deductible.
     name: "no consumer is asked for a deductible",
     check: (world) =>
@@ -473,9 +783,22 @@ describe("S13: random worlds keep section 3.4's promises", () => {
   it("keeps every invariant over 200 seeds", () => {
     expect(
       checkWorlds({
-        seeds: Array.from({ length: 200 }, (_, index) => index + 1),
-        length: 40,
-        ops: ["book", "book", "intake", "spend", ...Object.keys(STEPS)],
+        seeds: Array.from(
+          { length: Number(process.env["SEEDS"] ?? 200) },
+          (_, index) => index + 1
+        ),
+        length: 60,
+        ops: [
+          "book",
+          "book",
+          "step",
+          "step",
+          "intake",
+          "sell",
+          "deliver",
+          "spend",
+          ...Object.keys(STEPS),
+        ],
         run,
       })
     ).toEqual([]);

@@ -26,7 +26,11 @@ import type {
   Season,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { EngineError } from "@handijitcom/engine-kit";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  tableRecord,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import { compareTr, foldTurkish } from "@handijitcom/tr";
@@ -34,8 +38,8 @@ import { z } from "zod";
 
 import { day, id, nothing } from "../input";
 import { quoteRental } from "../quote";
-import { tableRecord } from "../table-record";
 import type { TripWorld } from "../world";
+import { TRIP_TABLE } from "../schema";
 
 const PER_CLASS = `(SELECT COUNT(*) FROM trip_vehicle v
   WHERE v.class_id = t.id AND v.deleted_at IS NULL AND v.status <> 'sold')`;
@@ -43,7 +47,7 @@ const PER_CLASS = `(SELECT COUNT(*) FROM trip_vehicle v
 const classRecord = (world: TripWorld): RecordService => {
   const { data } = world;
   return tableRecord(data, {
-    table: "vehicle_class",
+    table: TRIP_TABLE.vehicle_class,
     select: `t.code AS code, t.name AS name, t.min_driver_age AS min_driver_age,
       t.min_licence_years AS min_licence_years, NULLIF(t.transmission, '') AS transmission,
       NULLIF(t.deposit_amount, 0) AS deposit_amount, t.daily_km_limit AS daily_km_limit,
@@ -235,7 +239,7 @@ const priceRecord = (world: TripWorld): RecordService => {
     if (season === undefined)
       throw tripError(
         "INVALID",
-        `“${name}” adında bir sezon yok; önce Ayarlar'da sezonu yazın.`,
+        `“${name}” adında bir sezon yok; önce Fiyatlar › Kurallar'da sezonu yazın.`,
         "season"
       );
     return season.code;

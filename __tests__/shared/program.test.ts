@@ -66,8 +66,14 @@ describe("the engine's lists", () => {
   });
 
   it("has a default for every message text, with only the marks the text fills", () => {
-    for (const { setting, marks } of MESSAGE_TEXTS) {
-      const known = new Set([...marks, "müşteri", "firma", "telefon"]);
+    for (const { module, setting, marks } of MESSAGE_TEXTS) {
+      expect(MODULE_LIST).toContain(module);
+      const known = new Set([
+        ...marks,
+        ...(module === "wanted" ? ["müşteri"] : ["kiracı"]),
+        "firma",
+        "telefon",
+      ]);
       const used = [
         ...String(
           (SETTING_DEFAULTS as Readonly<Record<string, unknown>>)[setting]
