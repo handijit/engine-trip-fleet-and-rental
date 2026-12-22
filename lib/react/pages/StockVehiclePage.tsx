@@ -262,6 +262,8 @@ const StockVehiclePage = ({
                   summary={summary}
                   onChanged={changed}
                   onCopy={copyListing}
+                  onSpend={ask("expense")}
+                  onGiveBack={ask("return")}
                 />
               ),
           },
@@ -407,14 +409,32 @@ const SummaryTab = ({
   summary,
   onChanged,
   onCopy,
+  onSpend,
+  onGiveBack,
 }: {
   readonly row: StockVehicle;
   readonly summary: Summary;
   readonly onChanged: () => void;
   readonly onCopy: () => void;
+  readonly onSpend: () => void;
+  readonly onGiveBack: () => void;
 }): ReactElement => {
   const open = useOpen();
   const isConsigned = row.ownership === "consignment";
+  const isHere = row.status === "in_stock" || row.status === "reserved";
+  /** What is done to a vehicle on the lot, in the card it is about. */
+  const action = (label: string, onClick: () => void) => ({
+    actions: (
+      <WriteButton
+        type="button"
+        variant={UIVariant.SECONDARY}
+        size={UISize.XSMALL}
+        onClick={onClick}
+      >
+        {label}
+      </WriteButton>
+    ),
+  });
   const bought = summary.cost - summary.expenses;
   const left = (label: string, amount: number | null) =>
     amount === null
@@ -436,7 +456,11 @@ const SummaryTab = ({
           onAdded={onChanged}
         />
       )}
-      <ContentCard title="Maliyet ve kâr" testId="stock-figures">
+      <ContentCard
+        title="Maliyet ve kâr"
+        testId="stock-figures"
+        {...(isHere ? action("Masraf ekle", onSpend) : {})}
+      >
         <TotalsList
           items={[
             {
@@ -465,7 +489,7 @@ const SummaryTab = ({
           ]}
         />
       </ContentCard>
-      {(row.status === "in_stock" || row.status === "reserved") && (
+      {isHere && (
         <ContentCard
           title="İlan"
           actions={
@@ -526,7 +550,12 @@ const SummaryTab = ({
           />
         </TableCard>
       )}
-      <ContentCard title="Alış ve araç">
+      <ContentCard
+        title="Alış ve araç"
+        {...(isHere && isConsigned
+          ? action("Sahibine geri ver", onGiveBack)
+          : {})}
+      >
         <FormGrid>
           <Fact label="Sahiplik">
             {labelIn(STOCK_OWNERSHIPS, row.ownership)}
