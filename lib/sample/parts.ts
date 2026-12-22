@@ -68,8 +68,16 @@ const issueInvoices = (
   }
 };
 
-/** The evenings the till was counted, back from yesterday: what was in it was found in it. */
-const closeTills = ({ call, plan }: SampleTools, days: number): void => {
+/**
+ * The evenings the till was counted, back from yesterday: what was in it was found in it. A till
+ * the company opened itself is left as it is.
+ */
+const closeTills = (
+  { call, plan }: SampleTools,
+  { isTillNew }: Context,
+  days: number
+): void => {
+  if (!isTillNew()) return;
   for (let ago = days; ago > 0; ago -= 1)
     plan(-ago, "19:30", () => {
       const { tills } = call<{

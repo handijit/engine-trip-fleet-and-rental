@@ -216,6 +216,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
       intake(index);
     });
 
+  const sales = new Map<number, SampleRow>();
   const sell = (index: number, deal: Values = {}): SampleRow => {
     const vehicle = stock[index] as SampleRow;
     const sale = add("deals.deal", {
@@ -230,6 +231,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
       amount: lira(20_000),
       method: index % 2 === 0 ? "card" : "wire_transfer",
     });
+    sales.set(index, sale);
     return sale;
   };
   // Sold and delivered, some to be collected still.
@@ -347,7 +349,20 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
       note: "Cumartesi görmeye gelecek.",
     });
   });
-  closeTills(tools, COUNTED_DAYS);
+  closeTills(tools, context, COUNTED_DAYS);
+  // Today's money: some of what the last delivered one still owes, and more of two down payments.
+  plan(0, "08:30", () => {
+    for (const [index, amount, method] of [
+      [DELIVERED - 1, 15_000, "cash"],
+      [14, 25_000, "card"],
+      [21, 60_000, "wire_transfer"],
+    ] as const)
+      call("billing.collect", {
+        source: { type: "trip.deal", id: (sales.get(index) as SampleRow).id },
+        amount: lira(amount),
+        method,
+      });
+  });
   run();
 };
 

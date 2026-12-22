@@ -16,6 +16,8 @@ type TripSampleExtra = {
   /** The company's data file; main keeps the attachments in the folder beside it. */
   readonly dataFile: string;
   readonly attach: (one: SampleDocument) => void;
+  /** Nobody has opened the till yet: its past evenings are the sample's to write. */
+  readonly isTillNew: () => boolean;
 };
 type TripSampleScript = SampleScript<TripSampleExtra>;
 

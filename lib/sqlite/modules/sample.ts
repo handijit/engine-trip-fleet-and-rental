@@ -33,6 +33,9 @@ const sampleModule = (
         services.attachments.putFile(file);
         services.attachments.createDocument(document);
       },
+      isTillNew: () =>
+        data.db.prepare("SELECT 1 FROM treasury_session LIMIT 1").get() ===
+        undefined,
       withoutPapers: (work) => {
         hooks.papers.isAsked = false;
         try {
@@ -43,7 +46,9 @@ const sampleModule = (
       },
     },
   });
-  const load = sample[SAMPLE_CHANNELS.load] as OperationTable[string];
+  const [load, clear] = [SAMPLE_CHANNELS.load, SAMPLE_CHANNELS.clear].map(
+    (channel) => sample[channel]
+  ) as [OperationTable[string], OperationTable[string]];
   return {
     ...sample,
     [SAMPLE_CHANNELS.load]: (input) => {
@@ -54,6 +59,16 @@ const sampleModule = (
         "DELETE FROM data_sample WHERE table_name IN ('treasury_account', 'treasury_balance')"
       );
       return answer;
+    },
+    [SAMPLE_CHANNELS.clear]: (input) => {
+      // The sample's till day with the company's own money in it is the company's day.
+      data.db.exec(
+        `DELETE FROM data_sample WHERE table_name = 'treasury_session' AND row_id IN (
+           SELECT m.session_id FROM treasury_movement m
+            WHERE m.session_id IS NOT NULL AND m.id NOT IN (
+              SELECT row_id FROM data_sample WHERE table_name = 'treasury_movement'))`
+      );
+      return clear(input);
     },
   };
 };

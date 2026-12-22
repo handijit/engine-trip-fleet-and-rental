@@ -102,6 +102,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
   const vehicles: SampleRow[] = [];
   const people: SampleRow[] = [];
   let firm: SampleRow;
+  let owing: SampleRow;
 
   plan(-100, "09:00", () => {
     const line = (code: keyof typeof DAY_PRICES, season: string | null) => ({
@@ -175,6 +176,17 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       address: "Sanayi Caddesi No: 14",
       district: "Ümraniye",
       city: "İstanbul",
+    });
+    owing = add("party.account", {
+      name: "Akın Elektrik Ltd. Şti.",
+      kind: "company",
+      phone: "0216 555 34 60",
+      tax_number: "2345678909",
+      tax_office: "Kadıköy",
+      address: "Usta Sokak No: 8",
+      district: "Kadıköy",
+      city: "İstanbul",
+      opening_balance: lira(4_800),
     });
     for (const index of [0, 15, 17, 19])
       call("upkeep.plan.set", {
@@ -392,7 +404,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       until: at(2, "18:00"),
     });
   });
-  closeTills(tools, COUNTED_DAYS);
+  closeTills(tools, context, COUNTED_DAYS);
   // The month's tolls as the HGS file has them; the last vehicle's was the company's own way.
   plan(0, "08:00", () => {
     const dots = (offset: number): string =>
@@ -426,6 +438,20 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     call("charges.charge", {
       charges: rows.map(({ id }) => id),
     });
+  });
+  // Today's money: a consumer pays by card or through the bank; the cash is a company's old debt.
+  plan(0, "08:30", () => {
+    for (const [customer, method] of [
+      [people[1], "card"],
+      [people[4], "wire_transfer"],
+      [owing, "cash"],
+    ] as const) {
+      const { id } = customer as SampleRow;
+      const { balance } = call<{ balance: number }>("party.account.state", {
+        customer: id,
+      });
+      call("billing.collect", { customer: id, amount: balance, method });
+    }
   });
   run();
 };

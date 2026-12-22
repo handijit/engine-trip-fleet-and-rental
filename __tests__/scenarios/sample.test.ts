@@ -24,6 +24,21 @@ const without = (...left: readonly string[]) =>
   });
 const count = (trip: Trip, record: string, filters = {}): number =>
   trip.list(record, { filters }).total;
+/** What the till's screen and the day's report say of today: something of each way of paying. */
+const takesToday = (trip: Trip, cash: number): void => {
+  const { tills } = trip.call<{
+    tills: { summary: { expected: number }; comparisons: unknown[] }[];
+  }>("treasury.session.read");
+  // Every evening before was counted: only today's money is in it.
+  expect(tills).toMatchObject([
+    { summary: { expected: cash }, comparisons: [{}] },
+  ]);
+  const methods = trip
+    .list("billing.payment", { limit: 500 })
+    .rows.filter((row) => row["date"] === "2026-12-22")
+    .map((row) => row["method"]);
+  expect(methods.toSorted()).toEqual(["card", "cash", "wire_transfer"]);
+};
 /** Every record the sample wrote is gone with it. */
 const clears = (trip: Trip, records: readonly string[]): void => {
   trip.call("sample.clear");
@@ -66,12 +81,7 @@ describe(
         .rows.map((row) => row["number"] !== null);
       expect(states.filter(Boolean).length).toBeGreaterThan(20);
       expect(states.filter((isCut) => !isCut)).toHaveLength(3);
-      // Every evening's till was counted: nothing is left over for today.
-      expect(
-        trip.call<{ tills: { comparisons: unknown[] }[] }>(
-          "treasury.session.read"
-        ).tills[0]?.comparisons
-      ).toEqual([]);
+      takesToday(trip, 480_000);
       // Money taken after the sample stays when the sample goes, on the till it was taken in.
       const own = trip.customer("Kendi Müşterim", { opening_balance: 50_000 });
       trip.call("billing.collect", {
@@ -97,6 +107,31 @@ describe(
       expect(
         trip.engine().services.treasury.accountFor({ method: "cash" })
       ).toMatchObject({ balance: 50_000 });
+    });
+
+    it("loads beside a till the company opened, and again after it went", () => {
+      const trip = openTrip({
+        program: without("stock", "wanted", "deals"),
+        sector: { sample: RENTAL_SAMPLE },
+      });
+      // Loaded and cleared with nothing of its own: as if it had never been.
+      for (let round = 0; round < 2; round += 1) {
+        trip.call("sample.load");
+        takesToday(trip, 480_000);
+        clears(trip, ["rental.contract", "party.account", "billing.payment"]);
+      }
+      const own = trip.customer("Kendi Müşterim", { opening_balance: 50_000 });
+      trip.call("billing.collect", {
+        customer: own.id,
+        amount: 50_000,
+        method: "cash",
+      });
+      trip.call("sample.load");
+      expect(count(trip, "rental.contract")).toBe(40);
+      clears(trip, ["rental.contract"]);
+      expect(trip.call("treasury.session.read")).toMatchObject({
+        tills: [{ summary: { expected: 50_000 } }],
+      });
     });
 
     it("give every renter what an e-invoice's file asks for", () => {
@@ -153,6 +188,7 @@ describe(
       // Three papers a vehicle, one of the three whose file is not complete.
       expect(files).toHaveLength(33 * 3 - 3 * 2);
       expect(count(trip, "deals.deal", { stage: ["delivered"] })).toBe(8);
+      takesToday(trip, 1_500_000);
       clears(trip, [
         "stock.vehicle",
         "stock.appraisal",
