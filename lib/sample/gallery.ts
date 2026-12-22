@@ -187,7 +187,10 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
         attachSample(context, {
           entity: { type: TRIP_RECORD_TYPES.stockVehicle, id: card.id },
           category,
-          subject: `${String(card["plate"])} ${category === "Fotoğraf" ? "Foto" : category}`,
+          subject: [
+            String(card["plate"]),
+            category === "Fotoğraf" ? "Foto" : category,
+          ],
           // The report of the one at the notary is of these days.
           issuedOn: day(
             index === 21 && category === "Ekspertiz raporu" ? -2 : -days

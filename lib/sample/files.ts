@@ -49,8 +49,9 @@ const carPicture = (paint: Rgb, subject: string): Buffer => {
   ]);
 };
 /** A paper's stand-in: one page that says it is a sample, and whose. */
-const samplePage = (subject: string): Buffer => {
-  const text = `BT /F1 44 Tf 72 450 Td (\\326rnek belge) Tj 0 -60 Td (${subject}) Tj ET`;
+const samplePage = (subject: readonly string[]): Buffer => {
+  const lines = ["\\326rnek belge", ...subject].map((line) => `(${line}) Tj`);
+  const text = `BT /F1 44 Tf 72 470 Td ${lines.join(" 0 -60 Td ")} ET`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -70,8 +71,8 @@ const samplePage = (subject: string): Buffer => {
 };
 
 type SampleFile = {
-  /** What the page is about, in plain letters: a plate and the paper's name. */
-  readonly subject: string;
+  /** What the page is about, in plain letters, a line each: a plate and the paper's name. */
+  readonly subject: readonly string[];
   readonly entity: EntityRef;
   readonly category: string;
   readonly issuedOn: string;
@@ -86,7 +87,9 @@ const attachSample = (
 ): void => {
   const extension = paint === undefined ? "pdf" : "png";
   const bytes =
-    paint === undefined ? samplePage(subject) : carPicture(paint, subject);
+    paint === undefined
+      ? samplePage(subject)
+      : carPicture(paint, subject.join(" "));
   const hash = createHash("sha256").update(bytes).digest("hex");
   const folder = join(dirname(dataFile), "attachments");
   const storedName = `${hash}.${extension}`;
