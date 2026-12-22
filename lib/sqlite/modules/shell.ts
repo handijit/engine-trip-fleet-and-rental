@@ -20,6 +20,7 @@ import {
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { formatPhoneInput } from "@handijitcom/tr";
 
+import { newestContracts } from "../search";
 import type { TripWorld } from "../world";
 import { labelOf } from "./stock";
 
@@ -75,10 +76,21 @@ const shellModule = (world: TripWorld): OperationTable => {
           title: row["name"] as string,
           subtitle: formatPhoneInput(row["phone"]),
         })),
-        source(CONTRACT, "code", (row) => ({
-          title: `${row["code"] as string} · ${row["party_name"] as string}`,
-          subtitle: `${row["plate"] as string} · ${labelOf(CONTRACT_STATES, row["state"])}`,
-        })),
+        {
+          module: CONTRACT.module,
+          find: (text, limit) =>
+            newestContracts(data.db, text, limit).map((contract) => {
+              const row = world
+                .record(CONTRACT.id)
+                .get(contract) as RecordServiceRow;
+              return {
+                kind: CONTRACT.id,
+                id: contract,
+                title: `${row["code"] as string} · ${row["party_name"] as string}`,
+                subtitle: `${row["plate"] as string} · ${labelOf(CONTRACT_STATES, row["state"])}`,
+              };
+            }),
+        },
         source(RESERVATION, "code", (row) => ({
           title: `${row["code"] as string} · ${row["contact_name"] as string}`,
           subtitle: labelOf(RESERVATION_STATUSES, row["status"]),

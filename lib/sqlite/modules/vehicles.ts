@@ -30,7 +30,7 @@ import { accountName, setPayable } from "../account";
 import { damageMark, day, id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
 import { CARD_JOINS, cardSelect, plateSql, vehicleUse } from "../vehicle-card";
-import { VEHICLE_MONEY } from "../vehicle-money";
+import { ONE_VEHICLE_BINDS, ONE_VEHICLE_MONEY } from "../vehicle-money";
 import type { TripWorld } from "../world";
 
 /** A date no document ends on: an empty one never comes first. */
@@ -395,10 +395,15 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
         run: ({ vehicle, from, to }) => {
           const rows = data.db
             .prepare(
-              `SELECT item, SUM(income) AS income, SUM(expense) AS expense FROM (${VEHICLE_MONEY})
+              `SELECT item, SUM(income) AS income, SUM(expense) AS expense FROM (${ONE_VEHICLE_MONEY})
                WHERE object_id = ? AND day >= ? AND day <= ? GROUP BY item ORDER BY MIN(day), item`
             )
-            .all(objectOf(vehicle), from ?? "", to ?? "9") as {
+            .all(
+              ...Array.from({ length: ONE_VEHICLE_BINDS }, () => vehicle),
+              objectOf(vehicle),
+              from ?? "",
+              to ?? "9"
+            ) as {
             item: string;
             income: number;
             expense: number;

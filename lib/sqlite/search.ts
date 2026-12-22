@@ -1,8 +1,15 @@
 import { searchText } from "@handijitcom/data";
+import type { SqlConnection } from "@handijitcom/data/sqlite";
 import type {
   RecordServiceQuery,
   RecordService,
 } from "@handijitcom/engine-kit";
+
+/** The words of a search, folded as the search columns are. */
+const wordsOf = (text: string): string[] =>
+  searchText(text)
+    .split(" ")
+    .filter((word) => word !== "");
 
 type Clause = { readonly sql: string; readonly params: string[] };
 
@@ -27,6 +34,36 @@ const byContract = (column: string): string => `${column} IN (
   UNION ALL SELECT sl.contract_id FROM trip_vehicle sv CROSS JOIN trip_rental_line sl
     ON sl.vehicle_id = sv.id WHERE sl.deleted_at IS NULL AND ${has("sv.search")})`;
 
+/** A contract with the word in its code, its renter or a vehicle it had, told on the contract. */
+const CONTRACT_HAS = `(${has("t.search")} OR ${byAccount("t.account_id")} OR t.id IN (
+  SELECT sl.contract_id FROM trip_vehicle sv CROSS JOIN trip_rental_line sl ON sl.vehicle_id = sv.id
+  WHERE sl.deleted_at IS NULL AND ${has("sv.search")}))`;
+
+/**
+ * The newest contracts with every word: read from the newest on until there are enough, where
+ * `byContract` gathers all that have them (a renter's name may stand on tens of thousands).
+ */
+const newestContracts = (
+  db: SqlConnection,
+  text: string,
+  limit: number
+): readonly string[] => {
+  const words = wordsOf(text);
+  return (
+    db
+      .prepare(
+        `SELECT t.id AS id FROM trip_rental_contract t WHERE ${["t.deleted_at IS NULL", ...words.map(() => CONTRACT_HAS)].join(" AND ")}
+         ORDER BY t.starts_at DESC LIMIT ?`
+      )
+      .all(
+        ...words.flatMap((word) =>
+          Array.from({ length: 3 }, () => `% ${word}%`)
+        ),
+        limit
+      ) as { id: string }[]
+  ).map(({ id }) => id);
+};
+
 /**
  * The search of a long list whose words stand in other tables: every word in one of the `parts`,
  * each an SQL test of one word, which its every `?` is bound to. The texts are not joined row by row, which a hundred thousand rows
@@ -40,9 +77,7 @@ const searchIn = (
 } => ({
   filter: {
     [TEXT]: (value: unknown) => {
-      const words = searchText((value as readonly string[]).join(" "))
-        .split(" ")
-        .filter((word) => word !== "");
+      const words = wordsOf((value as readonly string[]).join(" "));
       return {
         sql: words.map(() => `(${parts.join(" OR ")})`).join(" AND "),
         params: words.flatMap((word) =>
@@ -64,4 +99,4 @@ const searchIn = (
       }),
 });
 
-export { byAccount, byContract, has, searchIn };
+export { byAccount, byContract, has, newestContracts, searchIn };

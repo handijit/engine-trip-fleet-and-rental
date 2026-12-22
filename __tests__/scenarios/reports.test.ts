@@ -69,6 +69,13 @@ describe("the rental reports", () => {
       { vehicle: megane.id }
     );
     expect(profit.net).toBe(profit.income);
+    // Each vehicle's page says its own part of the same rent, and only that.
+    const { income } = rental.call<{ income: number }>("vehicles.profit", {
+      vehicle: rental.clio.id,
+    });
+    expect([income, profit.income].toSorted()).toEqual(
+      rows.map((row) => row["income"] as number).toSorted()
+    );
     expect(
       rental.call("vehicles.profit", {
         vehicle: megane.id,

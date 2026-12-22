@@ -199,6 +199,7 @@ it.runIf(process.env["VOLUME"] === "1")(
       ],
       ["search, a name", 150, read("shell.search", { text: "çınar demir" })],
       ["search, a phone", 150, read("shell.search", { text: "05330001234" })],
+      ["search, a city's plates", 150, read("shell.search", { text: "34" })],
       ["search, a model", 150, read("shell.search", { text: "passat" })],
       [
         "calendar, 31 days of every class",
@@ -252,6 +253,13 @@ it.runIf(process.env["VOLUME"] === "1")(
         2_000,
         report("vehicle-profit", {
           period: { from: "2026-12-01", to: "2026-12-31" },
+        }),
+      ],
+      [
+        "profit, a year",
+        2_000,
+        report("vehicle-profit", {
+          period: { from: "2026-01-01", to: "2026-12-31" },
         }),
       ],
       [

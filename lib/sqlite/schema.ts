@@ -237,6 +237,8 @@ const TABLES = {
     // The top bar's search looks through every code, out of the index and not the rows.
     raw: [
       "CREATE INDEX $_search_idx ON $ (search, id) WHERE deleted_at IS NULL",
+      // The same search from the newest on, which stops at the few it shows.
+      "CREATE INDEX $_recent_idx ON $ (starts_at, account_id, search, id) WHERE deleted_at IS NULL",
     ],
     checks: [
       "ends_at > starts_at",
@@ -262,6 +264,8 @@ const TABLES = {
     index: [["vehicle_id", "starts_at"], ["contract_id"]],
     raw: [
       "CREATE INDEX $_vehicle_idx ON $ (vehicle_id, contract_id) WHERE deleted_at IS NULL",
+      // The few contracts whose vehicle was swapped: the reports share only their rent out.
+      "CREATE INDEX $_swapped_idx ON $ (contract_id) WHERE swapped_from_id IS NOT NULL",
     ],
     checks: ["ends_at > starts_at"],
   },
