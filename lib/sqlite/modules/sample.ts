@@ -3,9 +3,29 @@ import { SAMPLE_CHANNELS } from "@handijitcom/engine-kit";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 
 import { TRIP_MIGRATION_CHAIN } from "../chain";
-import { keepWhatIsUsed } from "../sample-kept";
 import type { TripSampleScript } from "../sample-script";
 import type { TripWorld } from "../world";
+
+const ACCRUAL = "billingschedule_accrual";
+const DOCUMENT = "commercialdocument_document";
+const ACCRUED = `SELECT id FROM ${ACCRUAL} WHERE schedule_id IN
+  (SELECT row_id FROM data_sample WHERE table_name = 'billingschedule_schedule')`;
+const DEBTS = `SELECT party_movement_id FROM ${ACCRUAL} WHERE id IN (${ACCRUED})`;
+const DRAFTS = `SELECT DISTINCT d.id FROM ${DOCUMENT} d JOIN commercialdocument_line l ON l.document_id = d.id
+  WHERE d.status = 'draft' AND l.origin_type = 'billingschedule.accrual' AND l.origin_id IN (${ACCRUED})`;
+/**
+ * What the daily job wrote on the sample's long rentals after it was loaded: the month, its debt
+ * and its invoice while that is a draft. Nobody of the company did it, so it is the sample's too.
+ */
+const WRITTEN_BY_THE_DAY: Readonly<Record<string, string>> = {
+  [ACCRUAL]: ACCRUED,
+  party_movement: `SELECT id FROM party_movement WHERE id IN (${DEBTS})`,
+  party_item_due: `SELECT id FROM party_item_due WHERE movement_id IN (${DEBTS})`,
+  [DOCUMENT]: DRAFTS,
+  commercialdocument_line: `SELECT id FROM commercialdocument_line
+    WHERE origin_type = 'billingschedule.accrual' AND document_id IN (${DRAFTS})`,
+  commercialdocument_tax: `SELECT id FROM commercialdocument_tax WHERE document_id IN (${DRAFTS})`,
+};
 
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
 const sampleModule = (
@@ -13,14 +33,33 @@ const sampleModule = (
   script: TripSampleScript
 ): OperationTable => {
   const { clock, data, hooks, operations, ops, services, undo } = world;
-  const registry = moduleTables(TRIP_MIGRATION_CHAIN);
   const sample = sampleOps(operations, {
     data,
     script,
     ops,
-    registry,
+    registry: moduleTables(TRIP_MIGRATION_CHAIN),
     clock,
     undo,
+    alsoCleared: () =>
+      Object.fromEntries(
+        Object.entries(WRITTEN_BY_THE_DAY).map(([table, sql]) => [
+          table,
+          (data.db.prepare(sql).all() as { id: string }[]).map(({ id }) => id),
+        ])
+      ),
+    // What a record's page cannot be opened without.
+    keep: {
+      parts: [
+        ["trip_customer", "account_id"],
+        ["trip_vehicle", "object_id"],
+        ["trip_stock_share", "stock_vehicle_id"],
+        ["trip_rental_line", "contract_id"],
+        ["trip_rental_driver", "contract_id"],
+        ["trip_rental_extra", "contract_id"],
+        ["trip_rental_notice", "contract_id"],
+        ["trip_handover", "line_id"],
+      ],
+    },
     // What is left on the accounts is what the company moved itself.
     afterClear: () => {
       services.treasury.rebuildBalances();
@@ -49,9 +88,7 @@ const sampleModule = (
       },
     },
   });
-  const [load, clear] = [SAMPLE_CHANNELS.load, SAMPLE_CHANNELS.clear].map(
-    (channel) => sample[channel]
-  ) as [OperationTable[string], OperationTable[string]];
+  const load = sample[SAMPLE_CHANNELS.load] as OperationTable[string];
   return {
     ...sample,
     [SAMPLE_CHANNELS.load]: (input) => {
@@ -63,11 +100,6 @@ const sampleModule = (
       );
       return answer;
     },
-    [SAMPLE_CHANNELS.clear]: (input) =>
-      data.transaction(() => {
-        keepWhatIsUsed(data, registry);
-        return clear(input);
-      }),
   };
 };
 

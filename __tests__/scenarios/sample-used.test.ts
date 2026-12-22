@@ -217,4 +217,66 @@ describe("the sample goes", { timeout: 60_000 }, () => {
       if (!KEPT_ALWAYS.has(channel))
         expect([channel, trip.list(channel).total]).toEqual([channel, 0]);
   });
+
+  it("and the file is what it was before, a year of nights later", () => {
+    const trip = openTrip({ sector: { sample: SAMPLE } });
+    const { db } = trip.engine().data;
+    /** Every row of every table but the journal, which forgets nothing, and the tills' balances. */
+    const file = (): Readonly<Record<string, unknown>> =>
+      Object.fromEntries(
+        (
+          db
+            .prepare(
+              `SELECT name FROM sqlite_schema WHERE type = 'table'
+                 AND name NOT IN ('data_journal', 'treasury_balance') AND name NOT LIKE '%fts%'`
+            )
+            .all() as { name: string }[]
+        ).map(({ name }) => [
+          name,
+          db
+            .prepare(`SELECT * FROM "${name}"`)
+            .all()
+            .map((row) => ({ ...row, updated_at: null })),
+        ])
+      );
+    // The till, the bank and the POS stay the company's once they are opened.
+    trip.call("treasury.session.read");
+    for (const method of ["card", "wire_transfer"] as const)
+      trip.engine().services.treasury.accountFor({ method });
+    const before = file();
+    trip.call("sample.load");
+    for (let month = 0; month < 12; month += 1) {
+      trip.clock.now += 30 * 86_400_000;
+      trip.call("rental.longTerm.accrue");
+    }
+    trip.call("sample.clear");
+    expect(file()).toEqual(before);
+    expect(
+      db.prepare("SELECT 1 FROM treasury_balance WHERE balance <> 0").all()
+    ).toEqual([]);
+  });
+
+  it("and a copy of any of its records is written or refused in a sentence", () => {
+    const trip = open();
+    let copied = 0;
+    for (const { channel, fields } of ALL_RECORDS as readonly {
+      channel: string;
+      fields: Readonly<Record<string, { readOnly?: boolean }>>;
+    }[])
+      for (const row of trip.list(channel, { limit: 30 }).rows) {
+        const values = Object.fromEntries(
+          Object.entries(fields)
+            .filter(([, { readOnly }]) => readOnly !== true)
+            .map(([name]) => [name, row[name]])
+        );
+        const said = trip.engine().ops[`${channel}:save`]?.({
+          ...values,
+          id: null,
+          version: null,
+        }) as { ok: boolean; message?: string };
+        expect(said.ok || (said.message as string).length > 10).toBe(true);
+        copied += 1;
+      }
+    expect(copied).toBeGreaterThan(40);
+  });
 });
