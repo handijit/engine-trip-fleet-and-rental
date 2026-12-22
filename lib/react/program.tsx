@@ -18,7 +18,7 @@ import {
   omit,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { TripProgramDefinition } from "@handijitcom/engine-trip-fleet-and-rental";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import { helpOf } from "./help";
@@ -133,11 +133,18 @@ const RunCommand = ({
   return null;
 };
 
-/** A list opened to add to is drawn anew: its form stands open. */
-const keyOf = (
-  imports: number,
-  route: { readonly isAdding?: boolean }
-): string => `${String(imports)}:${String(route.isAdding ?? false)}`;
+/** The screens that hold what was not saved yet: an import taken back does not empty them. */
+const HALF_FILLED: ReadonlySet<Route["view"]> = new Set([
+  "import",
+  "settings",
+  "rental-new",
+  "handover",
+  "return",
+  "stock-new",
+  "appraisal",
+  "charges-import",
+  "day-end",
+]);
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const TripProgram: FC<TripProgramProps> = ({
@@ -213,7 +220,7 @@ const TripProgram: FC<TripProgramProps> = ({
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
-        return <TodayPage key={imports} />;
+        return <TodayPage />;
       case "calendar":
         return (
           <CalendarPage
@@ -222,7 +229,7 @@ const TripProgram: FC<TripProgramProps> = ({
           />
         );
       case "rentals":
-        return <RentalsPage key={imports} {...omit(route, "view")} />;
+        return <RentalsPage {...omit(route, "view")} />;
       case "rental-new":
         return <RentalNewPage {...omit(route, "view")} />;
       case "rental":
@@ -234,7 +241,7 @@ const TripProgram: FC<TripProgramProps> = ({
       case "return":
         return <ReturnPage key={route.id} id={route.id} />;
       case "vehicles":
-        return <VehiclesPage key={imports} {...omit(route, "view")} />;
+        return <VehiclesPage {...omit(route, "view")} />;
       case "vehicle":
         return <VehiclePage key={route.id} {...omit(route, "view")} />;
       case "charges":
@@ -242,7 +249,7 @@ const TripProgram: FC<TripProgramProps> = ({
       case "charges-import":
         return <ChargesImportPage />;
       case "stock":
-        return <StockPage key={imports} {...omit(route, "view")} />;
+        return <StockPage {...omit(route, "view")} />;
       case "stock-new":
         return <StockNewPage {...omit(route, "view")} />;
       case "stock-vehicle":
@@ -255,17 +262,26 @@ const TripProgram: FC<TripProgramProps> = ({
         );
       case "deals":
         return (
-          <DealsPage key={keyOf(imports, route)} {...omit(route, "view")} />
+          <DealsPage
+            key={String(route.isAdding ?? false)}
+            {...omit(route, "view")}
+          />
         );
       case "deal":
         return <DealPage key={route.id} {...omit(route, "view")} />;
       case "wanted":
         return (
-          <WantedPage key={keyOf(imports, route)} {...omit(route, "view")} />
+          <WantedPage
+            key={String(route.isAdding ?? false)}
+            {...omit(route, "view")}
+          />
         );
       case "customers":
         return (
-          <CustomersPage key={keyOf(imports, route)} {...omit(route, "view")} />
+          <CustomersPage
+            key={String(route.isAdding ?? false)}
+            {...omit(route, "view")}
+          />
         );
       case "customer":
         return <CustomerPage key={route.id} {...omit(route, "view")} />;
@@ -281,7 +297,10 @@ const TripProgram: FC<TripProgramProps> = ({
         return <PricesPage {...omit(route, "view")} />;
       case "staff":
         return (
-          <StaffPage key={keyOf(imports, route)} {...omit(route, "view")} />
+          <StaffPage
+            key={String(route.isAdding ?? false)}
+            {...omit(route, "view")}
+          />
         );
       case "reports":
         return <ReportsScreen />;
@@ -300,6 +319,11 @@ const TripProgram: FC<TripProgramProps> = ({
         return <SettingsScreen bridge={bridge} {...omit(route, "view")} />;
     }
   };
+  const drawn = (route: Route): ReactNode => (
+    <Fragment key={HALF_FILLED.has(route.view) ? "kept" : imports}>
+      {screenOf(route)}
+    </Fragment>
+  );
   return (
     <ProgramFrame<Route>
       name={program.name}
@@ -357,10 +381,10 @@ const TripProgram: FC<TripProgramProps> = ({
             {hasRental ? (
               // A long rental's month that came is on the account before a screen counts it.
               <DayStart channel="rental.longTerm.accrue">
-                {screenOf(route)}
+                {drawn(route)}
               </DayStart>
             ) : (
-              screenOf(route)
+              drawn(route)
             )}
           </AttachmentsContext>
         </EngineProvider>

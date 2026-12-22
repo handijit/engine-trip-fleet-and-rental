@@ -1,5 +1,6 @@
 import { suggestMapping, wireRows } from "@handijitcom/data";
-import { recordImportFields } from "@handijitcom/engine-kit";
+import { recordImportFields, TRANSFER_CHANNELS } from "@handijitcom/engine-kit";
+import { defineTripProgram } from "@handijitcom/engine-trip-fleet-and-rental";
 import { describe, expect, it } from "vitest";
 
 import { ALL_RECORDS, isImported } from "../../lib/shared/records";
@@ -35,6 +36,34 @@ it("has a file of every kind the import offers", () => {
       .map(({ channel }) => channel)
       .sort()
   );
+});
+
+it("offers a program without rentals no fleet, which it would show nowhere", () => {
+  const trip = openTrip({
+    program: defineTripProgram({
+      id: "gallery",
+      name: "Galeri",
+      glyph: "program-frame",
+      modules: [
+        "core",
+        "party",
+        "attachments",
+        "billing",
+        "vehicles",
+        "upkeep",
+        "stock",
+        "transfer",
+      ],
+    }),
+  });
+  const kinds = trip
+    .call<{ kind: string }[]>(TRANSFER_CHANNELS.kinds)
+    .map(({ kind }) => kind);
+  expect(kinds.sort()).toEqual([
+    "party.account",
+    "stock.vehicle",
+    "vehicles.expense",
+  ]);
 });
 
 describe.each(IMPORT_FILES)("a file of $label", (file) => {

@@ -2,6 +2,7 @@ import {
   ALL_RECORDS,
   isExported,
   isImported,
+  VEHICLE,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { transferOps } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -14,13 +15,19 @@ const transferModule = ({
   operations,
   ops,
   program,
-}: TripWorld): OperationTable =>
-  transferOps(operations, {
-    exports: ALL_RECORDS.filter(isExported),
-    imports: ALL_RECORDS.filter(isImported),
+}: TripWorld): OperationTable => {
+  // A program without rentals has no list of a fleet: its vehicles are those in stock, and a fleet
+  // brought in would be seen nowhere.
+  const records = ALL_RECORDS.filter(
+    ({ id }) => id !== VEHICLE.id || program.isModuleOn("rental")
+  );
+  return transferOps(operations, {
+    exports: records.filter(isExported),
+    imports: records.filter(isImported),
     ops,
     journal: context.journal,
     term: program.term,
   });
+};
 
 export { transferModule };

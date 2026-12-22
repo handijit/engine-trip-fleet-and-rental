@@ -66,10 +66,13 @@ test("a file of every kind is brought in and taken back, from CSV and Excel", as
         await menu(page, file.menu);
         if (file.tab !== undefined) await tab(page, file.tab);
         // An expense is seen in its vehicle's card, not in a list of its own.
-        if (file.channel !== "vehicles.expense")
-          await expect(page.getByText(file.seen).first()).toBeVisible();
+        const seen = page.getByText(file.seen).first();
+        const isListed = file.channel !== "vehicles.expense";
+        if (isListed) await expect(seen).toBeVisible();
         await button(page, "Geri al").first().click();
         await expect.poll(async () => (await kept()).length).toBe(before);
+        // The open list has let it go as well.
+        if (isListed) await expect(seen).toHaveCount(0);
       });
   await app.close();
 });

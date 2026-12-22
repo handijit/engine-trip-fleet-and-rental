@@ -78,9 +78,9 @@ const IMPORT_FILES: readonly ImportFile[] = [
     channel: "rates.price",
     menu: "Fiyatlar",
     headers: ["Araç sınıfı", "1–3 gün", "4–6 gün", "Hafta sonu"],
-    row: ["Ekonomi", amount(1450), amount(1300.5), amount(100)],
-    seen: "1.450,00 TL",
-    kept: { days_1: 145_000, days_4: 130_050, weekend: 10_000 },
+    row: ["Ekonomi", amount(1470), amount(1300.5), amount(100)],
+    seen: "1.470,00 TL",
+    kept: { days_1: 147_000, days_4: 130_050, weekend: 10_000 },
   },
   {
     label: "Rezervasyonlar",
