@@ -2,6 +2,7 @@ import {
   formatDay,
   formatMoney,
   ProgramRefusalError,
+  totalText,
 } from "@handijitcom/app-kit";
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
 import type { PaymentMethod, PhotoItem } from "@handijitcom/app-kit/react";
@@ -447,9 +448,9 @@ const Fact = ({
 /** "12 araç", or how many of them are drawn when the list is longer; "10.000+" where a count stopped. */
 const countText = (page: Page<unknown> | null, noun: string): string => {
   if (page === null) return "";
-  const { isTotalCapped = false, rows, total } = page;
-  const all = `${total.toLocaleString("tr")}${isTotalCapped ? "+" : ""} ${noun}`;
-  return isTotalCapped || total > rows.length
+  const { rows, total } = page;
+  const all = `${totalText(page)} ${noun}`;
+  return total > rows.length
     ? `${all}; ilk ${String(rows.length)} gösteriliyor, aramayla daraltın`
     : all;
 };
