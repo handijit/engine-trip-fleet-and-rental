@@ -1,6 +1,10 @@
 import { CollectDialog, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
-import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useFormSave,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import type { SourceRef } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   ChipGroup,
@@ -14,7 +18,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, METHOD_OF, MoneyField } from "../kit";
+import { CustomerField, METHOD_OF, MoneyField, NO_CASH } from "../kit";
 import type { Named } from "../kit";
 
 const METHODS: readonly { value: PaymentMethod; label: string }[] = [
@@ -74,6 +78,9 @@ const MethodField = ({
   </Field>
 );
 
+/** What an account says before money is taken from it (`party.account.state`). */
+type Owing = { readonly balance: number; readonly isCashTaken: boolean };
+
 /** Tahsil et: for a record its own debt closes first, for a customer the oldest. */
 const CollectFor = ({
   customer = null,
@@ -98,13 +105,24 @@ const CollectFor = ({
 }): ReactElement => {
   const { call } = useEngine();
   const say = usePaper();
+  // Cash is not offered where it would be refused; the dialog waits for the answer.
+  const account = useLoad(
+    async () =>
+      customer === null || methods !== undefined
+        ? null
+        : await call<Owing>("party.account.state", { customer }),
+    [customer]
+  );
+  if (account.isLoading) return <></>;
+  const ways =
+    methods ?? (account.data?.isCashTaken === false ? NO_CASH : null);
   return (
     <CollectDialog
       isOpen
       onClose={onClose}
       suggested={suggested}
       title={`${verb} · ${name}`}
-      {...(methods === undefined ? {} : { methods })}
+      {...(ways === null ? {} : { methods: ways })}
       onCollect={async ({ amount, method }) => {
         const paper = await call<Paper>("billing.collect", {
           customer,
@@ -136,6 +154,7 @@ const CollectAny = ({
   const [customer, setCustomer] = useState<Named | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
   const [method, setMethod] = useState<PaymentMethod>("cash");
+  const [isCashTaken, setCashTaken] = useState(true);
   const save = useFormSave(["customer", "amount", "method"]);
   return (
     <WriteFormDialog
@@ -170,10 +189,15 @@ const CollectAny = ({
             onChange={(chosen) => {
               setCustomer(chosen);
               if (chosen !== null)
-                void call<{ balance: number }>("party.account.state", {
+                void call<Owing>("party.account.state", {
                   customer: chosen.id,
                 }).then(
-                  ({ balance }) => setAmount(balance > 0 ? balance : null),
+                  ({ balance, isCashTaken: isTaken }) => {
+                    setAmount(balance > 0 ? balance : null);
+                    setCashTaken(isTaken);
+                    if (!isTaken)
+                      setMethod((way) => (way === "cash" ? "card" : way));
+                  },
                   () => undefined
                 );
             }}
@@ -190,6 +214,7 @@ const CollectAny = ({
         </FormGridItem>
         <FormGridItem span={12}>
           <MethodField
+            {...(isCashTaken ? {} : { methods: NO_CASH })}
             value={method}
             onChange={setMethod}
             error={save.fieldError("method")}

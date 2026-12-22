@@ -831,7 +831,7 @@ const contractOperations = (
           contracts.update(contractId, {
             status: "cancelled",
             cancel_reason: why,
-            closed_at: data.now(),
+            closed_at: clock.now(),
           });
         },
       }),
@@ -864,7 +864,7 @@ const contractOperations = (
             );
           contracts.update(contractId, {
             status: "closed",
-            closed_at: data.now(),
+            closed_at: clock.now(),
           });
         },
       }),

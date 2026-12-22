@@ -75,7 +75,7 @@ const registerAppraisalOutput = (world: TripWorld): void => {
         company,
         ...heading("appraisal-form"),
         code: row["code"],
-        on: (row["created_at"] as string).slice(0, 10),
+        on: row["appraised_on"],
         buyer: personOf(world, row["customer"] as string),
         vehicle: {
           plate: row["plate"],

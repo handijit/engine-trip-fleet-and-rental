@@ -178,6 +178,7 @@ const createDeposits = ({
       kind,
       amount: taken.amount,
       status: "held",
+      taken_on: clock.today(),
       treasury_deposit_id: money?.deposit.id ?? null,
       hold_ref: kind === "card_hold" ? taken.holdRef : "",
       hold_expires_on: kind === "card_hold" ? taken.holdExpiresOn : null,
@@ -258,7 +259,7 @@ const createDeposits = ({
     change(row, {
       captured,
       status: isWhole ? "captured" : "partly_captured",
-      closed_at: isWhole ? data.now() : null,
+      closed_at: isWhole ? clock.now() : null,
     });
     return { movement };
   };
@@ -283,7 +284,7 @@ const createDeposits = ({
     }
     change(row, {
       status: row.treasury_deposit_id === null ? "released" : "refunded",
-      closed_at: data.now(),
+      closed_at: clock.now(),
     });
     return { movement };
   };

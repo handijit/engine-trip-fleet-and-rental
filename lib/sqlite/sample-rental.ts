@@ -1,4 +1,10 @@
-import { lira, nationalId, sampleTools } from "./sample-parts";
+import {
+  closeTills,
+  issueInvoices,
+  lira,
+  nationalId,
+  sampleTools,
+} from "./sample-parts";
 import type { SampleRow, TripSampleScript, Values } from "./sample-parts";
 
 const FLEET = [
@@ -25,10 +31,24 @@ const PEOPLE = [
   "Onur Arslan",
   "Seda Kurt",
   "Tolga Özkan",
+  "Hatice Polat",
+  "Kerem Doğan",
+  "Gizem Yalçın",
+  "Murat Aksu",
+  "Sevgi Acar",
+  "Hakan Erdem",
+  "Pelin Uslu",
+  "Cenk Bozkurt",
 ] as const;
+/** The renters out now and next; those of the past go round the rest too. */
+const OUT = 8;
+/** The days whose till was counted in the evening, back from yesterday. */
+const COUNTED_DAYS = 90;
 const DEPOSITS = { EKO: 2_000, ORT: 3_000, SUV: 4_000, TIC: 3_000 } as const;
 const DAY_PRICES = { EKO: 1_450, ORT: 1_950, SUV: 3_200, TIC: 2_400 } as const;
 const PAST = 28;
+/** The rentals that came back since this day have their invoices to be cut. */
+const DRAFTS_SINCE = -16;
 /** The vehicles past rentals go round; the last ones are the long rental's and the workshop's. */
 const TURN = 14;
 const START_KM = 20_000;
@@ -39,7 +59,8 @@ const START_TIME = "10:00";
  * contracts, past, out, long and to come, with a month's tolls read from a file.
  */
 const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
-  const { add, day, plan, run } = sampleTools(call, context);
+  const tools = sampleTools(call, context);
+  const { add, day, plan, run } = tools;
   const at = (offset: number, time = START_TIME): string =>
     `${day(offset)}T${time}`;
 
@@ -183,6 +204,25 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     );
     call("rental.notice.markManual", { notices: notices.map(({ id }) => id) });
   };
+  /** The renter has their copy of the handover's paper. */
+  const signOut = (contract: string): void => {
+    const { lines } = call<{ lines: { out: { id: string } }[] }>(
+      "rental.contract.detail",
+      { contract }
+    );
+    for (const { out } of lines)
+      context.withoutPapers(() => {
+        call("rental.handover.sign", { handover: out.id, givenAs: "paper" });
+      });
+  };
+  /** Cuts the invoice whose draft the rental left. */
+  const issueOf = (contract: string): void => {
+    const { invoices } = call<{ invoices: SampleRow[] }>(
+      "rental.contract.detail",
+      { contract }
+    );
+    issueInvoices(tools, invoices);
+  };
   /** One rental: its contract at the start, its return at the end when that day has come. */
   const rent = (
     index: number,
@@ -191,6 +231,8 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     more: {
       readonly values?: () => Values;
       readonly isBack?: boolean;
+      /** Who rents it, by their place among the customers. */
+      readonly who?: number;
       /** Its deposit is taken, its vehicle is given later today. */
       readonly isWaiting?: boolean;
     } = {}
@@ -199,8 +241,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     let deposit = "";
     const isFuture = from > 0;
     const vehicle = (): SampleRow => vehicles[index] as SampleRow;
-    const person = (): SampleRow =>
-      people[(index + from + 200) % people.length] as SampleRow;
+    const person = (): SampleRow => people[more.who ?? index] as SampleRow;
     plan(isFuture || more.isWaiting === true ? -2 : from, START_TIME, () => {
       contract = call<{ id: string }>("rental.contract.save", {
         customer: person().id,
@@ -234,9 +275,11 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
           km: kmOf(vehicle()),
           fuel: 8,
         });
+        // Two of those out now still wait for their papers and their notice.
+        if (index === 6 || index === 7) return;
+        giveNotice(contract);
+        if (more.isBack !== true) signOut(contract);
       });
-      // Two of those out now still wait for it.
-      if (index !== 6 && index !== 7) giveNotice(contract);
     });
     if (more.isBack !== true) return;
     plan(to, START_TIME, () => {
@@ -256,20 +299,22 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       });
       call("billing.deposit.release", { deposit });
       call("rental.contract.close", { contract });
+      if (to < DRAFTS_SINCE) issueOf(contract);
     });
   };
   for (let past = 0; past < PAST; past += 1) {
     const vehicle = past % TURN;
-    const from = -90 + Math.floor(past / TURN) * 42 + vehicle;
+    const from = -62 + Math.floor(past / TURN) * 28 + vehicle;
     rent(vehicle, from, from + 2 + (past % 6), {
       isBack: true,
+      who: (past * 5 + 3) % PEOPLE.length,
       ...(past % 4 === 0
         ? { values: () => ({ extras: [{ extra: seat, qty: 1 }] }) }
         : {}),
     });
   }
   // Out now: the first is late, the second comes back today.
-  for (let out = 0; out < 8; out += 1) rent(out, -4 - (out % 3), out - 1);
+  for (let out = 0; out < OUT; out += 1) rent(out, -4 - (out % 3), out - 1);
   rent(16, -47, 133, {
     values: () => ({
       customer: firm.id,
@@ -278,6 +323,24 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       total: lira(42_000),
     }),
   });
+  // The company's first month is paid; the second is on its account since it began.
+  plan(-40, "11:00", () => {
+    call("billing.collect", {
+      customer: firm.id,
+      amount: lira(42_000),
+      method: "wire_transfer",
+    });
+    issueInvoices(
+      tools,
+      call<{ rows: SampleRow[] }>("billing.invoice:list", {
+        search: String(firm["name"]),
+        limit: 1,
+      }).rows
+    );
+  });
+  plan(-17, "06:00", () => {
+    call("rental.longTerm.accrue");
+  });
   for (let next = 0; next < 3; next += 1)
     rent(8 + next, next === 0 ? 0 : 2 + next, 6 + next, {
       isWaiting: next === 0,
@@ -285,7 +348,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     });
   ["phone", "office", "web", "agency", "phone"].forEach((channel, index) => {
     plan(-1, `1${String(index)}:30`, () => {
-      const person = people[index + 3] as SampleRow;
+      const person = people[index + OUT + 3] as SampleRow;
       add("rental.reservation", {
         contact_name: person["name"],
         phone: person["phone"],
@@ -327,6 +390,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       until: at(2, "18:00"),
     });
   });
+  closeTills(tools, COUNTED_DAYS);
   // The month's tolls as the HGS file has them; the last vehicle's was the company's own way.
   plan(0, "08:00", () => {
     const dots = (offset: number): string =>

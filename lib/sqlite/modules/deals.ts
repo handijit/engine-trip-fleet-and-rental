@@ -209,6 +209,7 @@ const dealsModule = (
           credit_bank: value("credit_bank") ?? "",
           credit_amount: value("credit_amount"),
           credit_status: value("credit_status") ?? "",
+          ...(previous === null ? { opened_on: clock.today() } : {}),
           notary_on: value("notary_on"),
           note: value("note") ?? "",
         };
@@ -369,7 +370,7 @@ const dealsModule = (
       stage: "delivered",
       notary_on: notaryOn,
       delivered_on: date,
-      delivered_at: data.now(),
+      delivered_at: clock.now(),
       km_at_delivery: km ?? vehicle["km"],
       handed_items: handed,
     });

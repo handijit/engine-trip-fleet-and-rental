@@ -80,6 +80,7 @@ const sales = (): ReportDefinition => ({
 const wanted = (sql: {
   readonly state: () => string;
   readonly matches: string;
+  readonly sold: string;
 }): ReportDefinition => ({
   id: "wanted",
   group: "wanted",
@@ -91,12 +92,11 @@ const wanted = (sql: {
     sql: `SELECT y.*, ${words("y.state_code", WANTED_STATES)} AS state,
         CASE WHEN y.state_code = 'closed' THEN 0 ELSE y.found END AS matches,
         1 AS wanted
-      FROM (SELECT t.id AS id, date(t.created_at, '+3 hours') AS asked_on,
+      FROM (SELECT t.id AS id, t.asked_on AS asked_on,
           ${accountName("t.account_id")} AS customer, TRIM(t.make || ' ' || t.model) AS sought,
           t.budget_max AS budget, t.expires_on AS expires_on, ${sql.state()} AS state_code,
           ${sql.matches} AS found, t.close_reason AS close_reason,
-          EXISTS (SELECT 1 FROM trip_deal d WHERE d.buyer_account_id = t.account_id
-            AND d.stage <> 'cancelled' AND d.deleted_at IS NULL AND d.created_at >= t.created_at) AS is_sold
+          ${sql.sold} AS is_sold
         FROM trip_wanted t WHERE t.deleted_at IS NULL) y`,
   }),
   rowKey: "id",

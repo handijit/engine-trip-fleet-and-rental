@@ -27,6 +27,10 @@ const firstDay = (today: string): string =>
   `COALESCE((SELECT substr(MIN(l.starts_at), 1, 10) FROM trip_rental_line l
     WHERE l.deleted_at IS NULL AND l.status IN ('out', 'returned', 'swapped')), '${today}')`;
 
+/** Minutes as whole days: the days shown and the share worked out of them are the same number. */
+const daysSql = (minutes: string): string =>
+  `CAST(ROUND(${minutes} / 1440.0) AS INTEGER)`;
+
 /**
  * How full the fleet was: the time the vehicles were with a renter over the time asked about, up
  * to the end of today. A period without a start opens on the first rental.
@@ -44,22 +48,21 @@ const occupancy = (today: () => string): ReportDefinition => ({
     const last = period.to === null || period.to > now ? now : period.to;
     const isByClass = values["by"] === "class";
     const until = `${addDays(last, 1)}T00:00`;
-    const rented = `(SELECT COALESCE(SUM(${minutesSql(
+    const rented = daysSql(`(SELECT COALESCE(SUM(${minutesSql(
       "MAX(l.starts_at, span.from_at)",
       `MIN(COALESCE(l.returned_at, '${until}'), '${until}')`
     )}), 0) FROM trip_rental_line l WHERE l.vehicle_id = t.id AND l.deleted_at IS NULL
-      AND l.status IN ('out', 'returned', 'swapped'))`;
+      AND l.status IN ('out', 'returned', 'swapped'))`);
     return {
       sql: `SELECT id, plate, plate_sort, title, class_name, rentals, vehicles,
-          CAST(ROUND(minutes / 1440.0) AS INTEGER) AS rented_days,
-          CAST(ROUND(whole / 1440.0) AS INTEGER) AS days,
-          CASE WHEN whole = 0 THEN 0 ELSE CAST(ROUND(minutes * 10000.0 / whole) AS INTEGER) END AS occupancy
+          rented AS rented_days, whole AS days,
+          CASE WHEN whole = 0 THEN 0 ELSE CAST(ROUND(rented * 10000.0 / whole) AS INTEGER) END AS occupancy
         FROM (SELECT ${isByClass ? "class_id" : "id"} AS id,
             ${isByClass ? "'' AS plate, class_name AS plate_sort, '' AS title" : "plate, plate_sort, title"},
-            class_name, SUM(rentals) AS rentals, COUNT(*) AS vehicles, SUM(minutes) AS minutes, SUM(whole) AS whole
+            class_name, SUM(rentals) AS rentals, COUNT(*) AS vehicles, SUM(rented) AS rented, SUM(whole) AS whole
           FROM (SELECT t.id AS id, t.class_id AS class_id, ${plateSql("o.code")} AS plate,
-              o.code_key AS plate_sort, ${TITLE} AS title, c.name AS class_name, ${rented} AS minutes,
-              ${minutesSql("span.from_at", `'${until}'`)} AS whole,
+              o.code_key AS plate_sort, ${TITLE} AS title, c.name AS class_name, ${rented} AS rented,
+              ${daysSql(minutesSql("span.from_at", `'${until}'`))} AS whole,
               (SELECT COUNT(*) FROM trip_rental_line l WHERE l.vehicle_id = t.id AND l.deleted_at IS NULL
                 AND l.status IN ('out', 'returned', 'swapped') AND l.starts_at < '${until}'
                 AND COALESCE(l.returned_at, '${until}') > span.from_at) AS rentals
@@ -277,7 +280,7 @@ const deposits = (
     "Tutulan, kesilen ve geri verilen teminatlar; provizyonların bitiş günü.",
   keywords: "depozito teminat provizyon",
   source: () => ({
-    sql: `SELECT t.id AS id, date(t.created_at, '+3 hours') AS taken_on, ${accountName("t.account_id")} AS customer,
+    sql: `SELECT t.id AS id, t.taken_on AS taken_on, ${accountName("t.account_id")} AS customer,
         COALESCE((SELECT k.code FROM trip_rental_contract k WHERE k.id = t.source_id),
           (SELECT b.code FROM trip_reservation b WHERE b.id = t.source_id)) AS code,
         ${words("t.kind", DEPOSIT_KIND_OPTIONS)} AS deposit_kind, ${words(`(${stateOf(today())})`, DEPOSIT_STATES)} AS state,

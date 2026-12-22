@@ -24,13 +24,17 @@ const preset = library({
   ],
 });
 
+// A scenario opens a whole company's file and takes seconds on a machine that builds other
+// packages beside it: a looser default. What has to be fast is measured by the volume test.
 const projects = preset.test?.projects?.map((project) =>
-  typeof project === "object" &&
-  "test" in project &&
-  project.test?.name === "jsdom"
-    ? // Rendering whole screens takes a few seconds on a shared CI runner: a looser default.
-      mergeConfig(project, {
-        test: { setupFiles: [DOM_SETUP], testTimeout: 30_000 },
+  typeof project === "object" && "test" in project
+    ? mergeConfig(project, {
+        test: {
+          testTimeout: 30_000,
+          ...(project.test?.name === "jsdom"
+            ? { setupFiles: [DOM_SETUP] }
+            : {}),
+        },
       })
     : project
 );
@@ -39,6 +43,8 @@ export default mergeConfig(
   { ...preset, test: { ...preset.test, projects } },
   {
     test: {
+      // A developer's machine is shared by many runs; CI has its own.
+      ...(process.env.CI ? {} : { maxWorkers: 3 }),
       // The house packages that import Electron go through Vite, so the alias above reaches them.
       server: {
         deps: { inline: [/@handijitcom\/(electron|license|app-kit)/] },

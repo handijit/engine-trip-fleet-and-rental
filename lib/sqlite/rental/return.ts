@@ -54,7 +54,7 @@ const returnOperations = (
   contracts: Contracts,
   charges: Charges
 ): OperationTable => {
-  const { data, deposits, fleet, operations, services, setting } = world;
+  const { clock, deposits, fleet, operations, services, setting } = world;
   const { compare } = createComparison(world, contracts);
 
   /** The rental's price until a later end: the list's difference is added to what was agreed. */
@@ -241,7 +241,7 @@ const returnOperations = (
             ).at.slice(0, 10)
           );
         }
-        contracts.update(contractId, { settled_at: data.now() });
+        contracts.update(contractId, { settled_at: clock.now() });
         const ref = { type: TRIP_RECORD_TYPES.contract, id: contractId };
         const invoice = draftInvoice(world, ref);
         return {

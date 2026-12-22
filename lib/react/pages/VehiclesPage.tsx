@@ -46,7 +46,7 @@ const FILTERS: Readonly<
   Record<VehicleList, Readonly<Record<string, unknown>>>
 > = {
   available: { state: ["available"] },
-  rented: { state: ["rented", "reserved"] },
+  rented: { state: ["rented"] },
   off: { state: ["maintenance", "damaged", "out_of_service"] },
   documents: { "document-due": true },
   all: {},
@@ -63,11 +63,11 @@ const EMPTY: Readonly<
 > = {
   available: {
     title: "Müsait araç yok.",
-    description: "Kirada ve bakımda olanlar öteki sekmelerdedir.",
+    description: "Kirada, rezerve ve bakımda olanlar Tümü sekmesindedir.",
   },
   rented: {
     title: "Kirada araç yok.",
-    description: "Kiracıya verilen ve bugün için ayrılan araçlar burada durur.",
+    description: "Kiracıya teslim edilen araçlar burada durur.",
   },
   off: {
     title: "Bakımda araç yok.",

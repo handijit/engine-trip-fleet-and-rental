@@ -1,3 +1,6 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import {
   defineTripProgram,
   MODULE_LIST,
@@ -47,6 +50,40 @@ describe(
       expect(count(trip, "rental.reservation")).toBe(5);
       expect(count(trip, "charges.chargeback")).toBe(13);
       expect(count(trip, "charges.chargeback", { state: ["matched"] })).toBe(9);
+      // A renter has one vehicle at a time.
+      const out = trip
+        .list("rental.contract", { limit: 100 })
+        .rows.filter(({ state }) => state !== "closed");
+      expect(new Set(out.map((row) => row["customer"])).size).toBe(12);
+      // A deposit is of its rental's day, not of the day the sample was loaded.
+      const days = trip
+        .list("billing.deposit", { limit: 100 })
+        .rows.map((row) => row["taken_on"]);
+      expect(days).toHaveLength(38);
+      expect(days).not.toContain("2026-12-22");
+      const states = trip
+        .list("billing.invoice", { limit: 100 })
+        .rows.map((row) => row["number"] !== null);
+      expect(states.filter(Boolean).length).toBeGreaterThan(20);
+      expect(states.filter((isCut) => !isCut)).toHaveLength(3);
+      // Every evening's till was counted: nothing is left over for today.
+      expect(
+        trip.call<{ tills: { comparisons: unknown[] }[] }>(
+          "treasury.session.read"
+        ).tills[0]?.comparisons
+      ).toEqual([]);
+      // Money taken after the sample stays when the sample goes, on the till it was taken in.
+      const own = trip.customer("Kendi Müşterim", { opening_balance: 50_000 });
+      trip.call("billing.collect", {
+        customer: own.id,
+        amount: 50_000,
+        method: "cash",
+      });
+      // The company's second month is late, its first is paid.
+      const [firm] = trip.list("party.account", { search: "demir loj" }).rows;
+      expect(
+        trip.call("party.account.state", { customer: firm?.id })
+      ).toMatchObject({ balance: 4_200_000, overdue: 4_200_000 });
       expect(
         new Set(trip.today().items.map(({ group }) => group)).size
       ).toBeGreaterThan(3);
@@ -55,8 +92,11 @@ describe(
         "rental.contract",
         "rental.reservation",
         "charges.chargeback",
-        "party.account",
       ]);
+      expect(trip.list("party.account").rows).toMatchObject([{ id: own.id }]);
+      expect(
+        trip.engine().services.treasury.accountFor({ method: "cash" })
+      ).toMatchObject({ balance: 50_000 });
     });
 
     it("give every renter what an e-invoice's file asks for", () => {
@@ -76,11 +116,12 @@ describe(
         district: "Kadıköy",
         city: "İstanbul",
       });
-      const drafts = trip.list("billing.invoice", { limit: 100 }).rows;
-      const renters = new Map(drafts.map((row) => [row["customer"], row]));
+      const invoices = trip.list("billing.invoice", { limit: 100 }).rows;
+      const renters = new Map(invoices.map((row) => [row["customer"], row]));
       expect(renters.size).toBeGreaterThan(3);
-      for (const { id, version: seen } of renters.values()) {
-        trip.call("billing.invoice.issue", { invoice: id, version: seen });
+      for (const { id, number, version: seen } of renters.values()) {
+        if (number === null)
+          trip.call("billing.invoice.issue", { invoice: id, version: seen });
         expect(
           trip.call("billing.invoice.eInvoice.check", { invoice: id })
         ).toMatchObject({ issues: [] });
@@ -99,6 +140,18 @@ describe(
       expect(count(trip, "stock.appraisal")).toBe(10);
       expect(count(trip, "wanted.wanted")).toBe(8);
       expect(count(trip, "deals.deal")).toBe(12);
+      const missing = trip
+        .list("stock.vehicle", { limit: 100 })
+        .rows.filter((row) => row["is_file_missing"]);
+      expect(missing).toHaveLength(3);
+      expect(
+        trip
+          .list("deals.deal", { limit: 100 })
+          .rows.filter((row) => row["tradein"] !== null)
+      ).toHaveLength(1);
+      const files = readdirSync(join(trip.directory, "data", "attachments"));
+      // Three papers a vehicle, one of the three whose file is not complete.
+      expect(files).toHaveLength(33 * 3 - 3 * 2);
       expect(count(trip, "deals.deal", { stage: ["delivered"] })).toBe(8);
       clears(trip, [
         "stock.vehicle",

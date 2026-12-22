@@ -103,7 +103,11 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
         return reference === null
           ? null
           : {
-              label: term(has("deals") ? "deal" : "contract"),
+              label: term(
+                origins[0]?.type === TRIP_RECORD_TYPES.deal
+                  ? "deal"
+                  : "contract"
+              ),
               value: reference,
               ...(route === null
                 ? {}

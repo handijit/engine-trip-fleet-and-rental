@@ -113,9 +113,11 @@ describe("the rental reports", () => {
           period: { from: "2026-12-26", to: "2026-12-26" },
           by: "class",
         }),
+        "rented_days",
         "occupancy"
       )
-    ).toEqual([[2_500]]);
+      // Half a day is shown as one, and is one of the two vehicles' days.
+    ).toEqual([[1, 5_000]]);
     expect(
       pick(
         report(rental, "occupancy", { period: { from: null, to: null } }),
@@ -250,6 +252,26 @@ describe("the rental reports", () => {
     });
   });
 
+  it("work the occupancy out of the days they show", () => {
+    const { rental, contract } = ready();
+    const { id } = contract({ endsAt: "2026-12-25T12:00" });
+    rental.out(id);
+    // Two days and nine hours of ten: two days are shown, and the share is theirs.
+    rental.go("2026-12-24T21:00");
+    rental.back(id, { km: 40_300 });
+    rental.go("2026-12-31T12:00");
+    expect(
+      pick(
+        report(rental, "occupancy", {
+          period: { from: "2026-12-22", to: "2026-12-31" },
+        }),
+        "rented_days",
+        "days",
+        "occupancy"
+      )
+    ).toEqual([[2, 10, 2_000]]);
+  });
+
   it("say what is held, and which maintenance waits", () => {
     const { rental, contract } = ready();
     const { id } = contract();
@@ -285,6 +307,32 @@ describe("the rental reports", () => {
 });
 
 describe("the gallery reports", () => {
+  it("count a search as sold only by a later sale of what it looks for", () => {
+    const g = openGallery();
+    const buyer = g.customer("Alan Kişi");
+    const buy = (more: Values = {}) =>
+      g.open(g.bought({ min_price: null, ...more }), buyer, 860_000);
+    const look = (model: string) =>
+      g.add("wanted.wanted", { customer: buyer.id, make: "Fiat", model });
+    const sold = () =>
+      Object.fromEntries(
+        report(g, "wanted").map((row) => [row["sought"], row["is_sold"]])
+      );
+    // Bought before they asked.
+    buy();
+    g.days(1);
+    look("Egea");
+    look("Doblo");
+    expect(Object.values(sold())).toEqual([0, 0]);
+    // Of another kind, then given up, then the one looked for.
+    buy({ model: "Panda" });
+    const given = buy();
+    g.call("deals.cancel", { deal: given.id, reason: "Vazgeçti" });
+    expect(Object.values(sold())).toEqual([0, 0]);
+    buy();
+    expect(sold()).toEqual({ "Fiat Egea": 1, "Fiat Doblo": 0 });
+  });
+
   it("leave the gallery what the partner's share does not take", () => {
     const g = openGallery();
     const partner = g.customer("Ortak Kişi");

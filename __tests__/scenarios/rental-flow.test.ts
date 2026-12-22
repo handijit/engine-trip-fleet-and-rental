@@ -372,6 +372,10 @@ describe("a long rental (S06)", () => {
     rental.trip.restart();
     rental.call("rental.longTerm.accrue");
     expect(rental.balance(firm)).toBe(tl(60_000));
+    // Each month is due the day it starts: two of the three are late.
+    expect(
+      rental.call("party.account.state", { customer: firm.id })
+    ).toMatchObject({ overdue: tl(40_000), isCashTaken: true });
     const { months, invoices, money } = rental.detail(id);
     expect(months).toHaveLength(3);
     expect(invoices).toHaveLength(3);

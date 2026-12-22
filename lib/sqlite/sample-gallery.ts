@@ -1,4 +1,13 @@
-import { lira, nationalId, sampleTools } from "./sample-parts";
+import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
+
+import type { Rgb } from "./sample-files";
+import {
+  closeTills,
+  issueInvoices,
+  lira,
+  nationalId,
+  sampleTools,
+} from "./sample-parts";
 import type { SampleRow, TripSampleScript, Values } from "./sample-parts";
 
 const CARS = [
@@ -30,16 +39,32 @@ const SELLERS = [
   "Yavuz Kara",
   "Sibel Uçar",
 ] as const;
+const STAFF = [
+  ["Cem Uysal", "Satış danışmanı", "0532 415 62 18", "2023-03-01"],
+  ["Berna Kılıç", "Satış ve evrak sorumlusu", "0533 268 40 75", "2024-09-16"],
+] as const;
+const PAINTS: readonly (readonly [string, Rgb])[] = [
+  ["Gri", [128, 134, 143]],
+  ["Beyaz", [250, 250, 250]],
+  ["Siyah", [48, 51, 58]],
+  ["Mavi", [44, 92, 168]],
+];
+/** Those whose papers are still being collected. */
+const PAPERS_MISSING = [15, 26, 31];
 /** The vehicles on the lot at the end; as many more are sold before it. */
 const STOCK = 25;
 const DELIVERED = 8;
+/** The evenings the till was counted, back from yesterday. */
+const COUNTED_DAYS = 90;
+/** The appraisal whose vehicle its owner gives for the one they buy. */
+const TRADEIN = 6;
 const SEARCHES = [
   ["Fiat", "Egea", 800_000],
   ["Toyota", "Corolla", 1_150_000],
   ["Renault", "Clio", 650_000],
   ["Honda", "Civic", 1_250_000],
-  ["Peugeot", "408", 1_700_000],
   ["BMW", "3.20", 1_900_000],
+  ["Peugeot", "408", 1_700_000],
   ["Opel", "Astra", 700_000],
   ["Skoda", "Octavia", 1_300_000],
 ] as const;
@@ -49,11 +74,14 @@ const SEARCHES = [
  * and three consigned, 10 appraisals, 8 wanted vehicles and 12 sales, most of them delivered.
  */
 const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
-  const { add, day, plan, run } = sampleTools(call, context);
+  const tools = sampleTools(call, context);
+  const { add, day, plan, run } = tools;
   const people: SampleRow[] = [];
   const sellers: SampleRow[] = [];
   const staff: SampleRow[] = [];
   const stock: SampleRow[] = [];
+  const appraisals: SampleRow[] = [];
+  const searches: SampleRow[] = [];
   let partner: SampleRow;
   let owner: SampleRow;
   const at = <T>(rows: readonly T[], index: number): T =>
@@ -91,8 +119,10 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
       kind: "owner",
       phone: "0536 812 90 01",
     });
-    for (const name of ["Cem Uysal", "Berna Kılıç"])
-      staff.push(add("staff.employee", { name }));
+    for (const [name, title, phone, hiredOn] of STAFF)
+      staff.push(
+        add("staff.employee", { name, title, phone, hired_on: hiredOn })
+      );
   });
 
   /** A vehicle taken in that many days ago; its place in the list says how it is owned. */
@@ -126,14 +156,15 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
               }
             : {}),
         };
-    stock[index] = add("stock.vehicle", {
+    const [color, paint] = at(PAINTS, index);
+    const card = add("stock.vehicle", {
       plate: `06 GLR ${String(401 + index)}`,
       make,
       model,
       body,
       model_year: 2019 + (index % 6),
       km: 38_000 + index * 3_100,
-      color: at(["Gri", "Beyaz", "Siyah", "Mavi"], index),
+      color,
       fuel: index % 2 === 0 ? "diesel" : "petrol",
       transmission: index % 3 === 0 ? "manual" : "automatic",
       acquired_on: day(-days),
@@ -144,6 +175,19 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
       damage_record: index % 4 === 0 ? "2.450 TL" : "Yok",
       ...owned,
     });
+    stock[index] = card;
+    for (const category of ["Ruhsat", "Ekspertiz raporu", "Fotoğraf"])
+      if (!PAPERS_MISSING.includes(index) || category === "Ruhsat")
+        context.attach({
+          entity: { type: TRIP_RECORD_TYPES.stockVehicle, id: card.id },
+          category,
+          subject: `${String(card["plate"])} ${category === "Fotoğraf" ? "Foto" : category}`,
+          // The report of the one at the notary is of these days.
+          issuedOn: day(
+            index === 21 && category === "Ekspertiz raporu" ? -2 : -days
+          ),
+          ...(category === "Fotoğraf" ? { paint } : {}),
+        });
     if (!isConsigned)
       call("billing.pay", {
         customer: at(sellers, index).id,
@@ -175,7 +219,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
     call("billing.collect", {
       source: { type: "trip.deal", id: sale.id },
       amount: lira(20_000),
-      method: "wire_transfer",
+      method: index % 2 === 0 ? "card" : "wire_transfer",
     });
     return sale;
   };
@@ -202,10 +246,19 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
           amount: money.open,
           method: "wire_transfer",
         });
+      if (sold >= DELIVERED - 2) return;
+      const { invoices } = call<{ invoices: SampleRow[] }>("deals.detail", {
+        deal: sale.id,
+      });
+      issueInvoices(tools, invoices);
     });
   }
   plan(-3, "15:00", () => {
-    sell(14);
+    const offer = appraisals[TRADEIN] as SampleRow;
+    sell(14, {
+      tradein: offer.id,
+      tradein_value: offer["offered_price"],
+    });
   });
   plan(-2, "15:00", () => {
     const sale = sell(18, {
@@ -219,6 +272,10 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
   plan(-2, "16:00", () => {
     const sale = sell(21, { notary_on: day(1) });
     call("deals.stage", { deal: sale.id, stage: "notary" });
+    call("wanted.close", {
+      wanted: (searches[5] as SampleRow).id,
+      reason: "Aradığı aracı bizden aldı",
+    });
   });
   plan(-6, "12:00", () => {
     const sale = sell(16);
@@ -229,6 +286,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
     plan(-18 + index * 2, "13:00", () => {
       const [make, model, body, price] = at(CARS, index + 3);
       const appraisal = add("stock.appraisal", {
+        purpose: index === TRADEIN ? "tradein" : "purchase",
         customer: at(people, index + 2).id,
         plate: `34 TKS ${String(501 + index)}`,
         make,
@@ -246,6 +304,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
           },
         ]),
       });
+      appraisals[index] = appraisal;
       if (index === 2)
         call("stock.appraisal.reject", {
           appraisal: appraisal.id,
@@ -262,6 +321,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
         year_min: 2018,
         expires_on: day(30 + index),
       });
+      searches[index] = wanted;
       if (index === 3)
         call("wanted.close", {
           wanted: wanted.id,
@@ -278,6 +338,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
       note: "Cumartesi görmeye gelecek.",
     });
   });
+  closeTills(tools, COUNTED_DAYS);
   run();
 };
 

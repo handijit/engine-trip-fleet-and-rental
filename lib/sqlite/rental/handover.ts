@@ -418,6 +418,8 @@ const handoverOperations = (
         const { contract_id: contract } = contracts.lines.require(
           row["line_id"] as string
         );
+        // The sample has no company's facts to print yet; its papers are kept when first opened.
+        if (!world.hooks.papers.isAsked) return;
         outputs.render({
           output: "rental-contract",
           record: contract as string,
@@ -497,7 +499,14 @@ const accrueRent = (world: TripWorld, schedule?: string): number => {
     upTo: clock.today(),
     ...(schedule === undefined ? {} : { scheduleIds: [schedule as never] }),
   });
-  for (const { id: accrual, accountId } of created) {
+  for (const {
+    id: accrual,
+    accountId,
+    dueDate,
+    partyMovementId: movementId,
+  } of created) {
+    // A month is due the day it starts; a debt without a day of its own is never late.
+    services.party.ledger.setDue({ movementId, dueOn: dueDate });
     services.party.ledger.settle(accountId);
     draftInvoice(world, { type: "billingschedule.accrual", id: accrual });
   }

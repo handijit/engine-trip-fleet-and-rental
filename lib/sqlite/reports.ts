@@ -15,7 +15,7 @@ import type {
 import type { MaintenanceDue } from "./hooks";
 import { depositStateSql } from "./modules/billing";
 import { COST, daysSql, EXPENSES } from "./modules/stock";
-import { MATCH_COUNT, wantedStateSql } from "./modules/wanted";
+import { MATCH_COUNT, WANTED_SOLD, wantedStateSql } from "./modules/wanted";
 import { CARD, choices, TITLE, words } from "./report-parts";
 import { sales, wanted } from "./reports-gallery";
 import { charges, deposits, occupancy, rentalIncome } from "./reports-rental";
@@ -324,7 +324,11 @@ const tripReports = ({
   documents(today, (days) => hooks.maintenance.flatMap((due) => due(days))),
   expenses(),
   charges(today),
-  wanted({ state: () => wantedStateSql(today()), matches: MATCH_COUNT }),
+  wanted({
+    state: () => wantedStateSql(today()),
+    matches: MATCH_COUNT,
+    sold: WANTED_SOLD,
+  }),
   cashDayReport({
     id: "cash-day",
     group: "billing",

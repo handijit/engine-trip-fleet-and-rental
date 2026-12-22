@@ -115,7 +115,7 @@ const depositRecord = (world: TripWorld): RecordService => {
     select:
       () => `t.account_id AS customer, ${accountName("t.account_id")} AS party_name,
       t.source_type AS source_type, t.source_id AS source_id,
-      date(t.created_at, '+3 hours') AS taken_on, t.kind AS deposit_kind, t.amount AS amount,
+      t.taken_on AS taken_on, t.kind AS deposit_kind, t.amount AS amount,
       t.captured AS captured,
       CASE WHEN t.status IN ('held','partly_captured') THEN t.amount - t.captured ELSE 0 END AS "left",
       NULLIF(t.hold_ref, '') AS hold_ref, t.hold_expires_on AS hold_expires_on,
@@ -127,8 +127,8 @@ const depositRecord = (world: TripWorld): RecordService => {
     }),
     search:
       "(SELECT a.search FROM party_contact a JOIN party_account b ON b.contact_id = a.id WHERE b.id = t.account_id)",
-    name: "t.created_at",
-    sorts: { taken_on: "t.created_at" },
+    name: "t.taken_on",
+    sorts: { taken_on: "t.taken_on" },
     filters: {
       state: (value) => ({
         sql: `(${state()}) IN (${(value as string[]).map(() => "?").join(",")})`,

@@ -108,7 +108,7 @@ const appraisalRecord = (world: TripWorld): RecordService => {
       NULLIF(${plateSql("t.plate_key")}, '') AS plate, NULLIF(t.vin, '') AS vin, t.make AS make,
       t.model AS model, t.model_year AS model_year, t.km AS km, NULLIF(t.body, '') AS body,
       NULLIF(t.findings_json, '[]') AS findings, t.findings_json AS findings_json, t.asked_price AS asked_price,
-      t.offered_price AS offered_price, t.valid_until AS valid_until, NULLIF(t.note, '') AS note,
+      t.offered_price AS offered_price, t.valid_until AS valid_until, t.appraised_on AS appraised_on, NULLIF(t.note, '') AS note,
       TRIM(t.make || ' ' || t.model || ' ' || COALESCE(t.model_year, '')) AS title,
       t.status AS status, ${state()} AS state, ${DEAL} AS deal,
       (SELECT s.id FROM trip_stock_vehicle s WHERE s.appraisal_id = t.id AND s.deleted_at IS NULL)
@@ -160,6 +160,7 @@ const appraisalRecord = (world: TripWorld): RecordService => {
         asked_price: value("asked_price"),
         offered_price: value("offered_price"),
         valid_until: value("valid_until"),
+        ...(previous === null ? { appraised_on: clock.today() } : {}),
         status: "open",
         note: value("note") ?? "",
       };
@@ -223,7 +224,7 @@ const appraisalOperations = (
             .prepare(
               `SELECT t.id AS id, t.code AS code, ${accountName("t.account_id")} AS customer,
                  t.offered_price AS offered, t.km AS km, t.status AS status,
-                 date(t.created_at, '+3 hours') AS day
+                 t.appraised_on AS day
                FROM trip_appraisal t WHERE t.plate_key = ? AND t.id <> ? AND t.deleted_at IS NULL
                ORDER BY t.created_at DESC LIMIT 20`
             )

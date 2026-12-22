@@ -111,7 +111,7 @@ const customerRecord = ({
 
 /** `party`: the customers, their account, the risky ones, one customer made of two. */
 const partyModule = (world: TripWorld): OperationTable => {
-  const { bridge, clock, data, operations, services } = world;
+  const { bridge, clock, data, hooks, operations, services } = world;
   const { party } = services;
   const customers = createStore(data, TRIP_TABLE.customer);
   const customerOps = bridge(CUSTOMER, customerRecord(world));
@@ -239,6 +239,10 @@ const partyModule = (world: TripWorld): OperationTable => {
             overdueDays,
             oldestOpenDate,
             debts,
+            /** No debt of the account forbids it: a consumer's rent is not paid in cash. */
+            isCashTaken: hooks.cashGuards.every(
+              (guard) => guard(customer) === null
+            ),
           };
         },
       }),

@@ -27,21 +27,30 @@ import { KM_SQL, plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { labelOf } from "./stock";
 
+/** What a vehicle has to be for a wanted row `t`, whatever it costs. */
+const FITS = `(t.make_key = '' OR instr(p.search, t.make_key) > 0)
+    AND (t.model_key = '' OR instr(p.search, t.model_key) > 0)
+    AND (t.year_min IS NULL OR p.model_year >= t.year_min)
+    AND (t.year_max IS NULL OR p.model_year <= t.year_max)
+    AND (t.km_max IS NULL OR ${KM_SQL} <= t.km_max)
+    AND (t.fuel = '' OR v.fuel = t.fuel)
+    AND (t.transmission = '' OR v.transmission = t.transmission)
+    AND (t.body = '' OR p.body_type = t.body)`;
+/** Whether the customer of a wanted row `t` bought what they looked for, once they asked for it. */
+const WANTED_SOLD = `EXISTS (SELECT 1 FROM trip_deal d
+  JOIN trip_stock_vehicle s ON s.id = d.stock_vehicle_id
+  JOIN asset_object o ON o.id = s.object_id
+  JOIN vehicle_profile p ON p.object_id = s.object_id AND p.deleted_at IS NULL
+  JOIN trip_vehicle v ON v.object_id = s.object_id AND v.deleted_at IS NULL
+  WHERE d.buyer_account_id = t.account_id AND d.stage <> 'cancelled' AND d.deleted_at IS NULL
+    AND d.opened_on >= t.asked_on AND ${FITS})`;
 /** The stock's vehicles for sale beside a wanted row `t`, those that are what it looks for. */
 const MATCH = `trip_stock_vehicle s
   JOIN asset_object o ON o.id = s.object_id
   JOIN vehicle_profile p ON p.object_id = s.object_id AND p.deleted_at IS NULL
   JOIN trip_vehicle v ON v.object_id = s.object_id AND v.deleted_at IS NULL
   WHERE s.status = 'in_stock' AND s.deleted_at IS NULL
-    AND (t.make_key = '' OR instr(p.search, t.make_key) > 0)
-    AND (t.model_key = '' OR instr(p.search, t.model_key) > 0)
-    AND (t.year_min IS NULL OR p.model_year >= t.year_min)
-    AND (t.year_max IS NULL OR p.model_year <= t.year_max)
-    AND (t.km_max IS NULL OR ${KM_SQL} <= t.km_max)
-    AND (t.budget_max IS NULL OR s.list_price <= t.budget_max)
-    AND (t.fuel = '' OR v.fuel = t.fuel)
-    AND (t.transmission = '' OR v.transmission = t.transmission)
-    AND (t.body = '' OR p.body_type = t.body)`;
+    AND ${FITS} AND (t.budget_max IS NULL OR s.list_price <= t.budget_max)`;
 const TASK = `EXISTS (SELECT 1 FROM reminder_task k WHERE k.target_type = '${TRIP_RECORD_TYPES.wanted}'
   AND k.target_id = t.id AND k.status = 'open' AND k.deleted_at IS NULL)`;
 
@@ -158,6 +167,7 @@ const wantedModule = (world: TripWorld): OperationTable => {
           ])
         ),
         status: "open",
+        ...(previous === null ? { asked_on: clock.today() } : {}),
       };
     },
     canRemove: (row) => {
@@ -291,4 +301,4 @@ const wantedModule = (world: TripWorld): OperationTable => {
   };
 };
 
-export { MATCH_COUNT, wantedModule, wantedStateSql };
+export { MATCH_COUNT, WANTED_SOLD, wantedModule, wantedStateSql };

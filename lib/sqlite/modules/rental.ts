@@ -56,7 +56,7 @@ const rentalModule = (
   contracts: Contracts,
   charges: Charges
 ): OperationTable => {
-  const { data, hooks, operations, services, wallNow } = world;
+  const { clock, data, hooks, operations, services, wallNow } = world;
   registerRentalMoney(world, contracts);
 
   const linesWhere = (where: string, ...params: string[]): Line[] =>
@@ -284,7 +284,7 @@ const rentalModule = (
             if (row["status"] === "pending")
               contracts.notices.update(each, row["version"] as number, {
                 status: "manual_done",
-                done_at: data.now(),
+                done_at: clock.now(),
                 reference,
               });
           }

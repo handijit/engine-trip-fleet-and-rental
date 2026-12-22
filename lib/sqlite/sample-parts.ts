@@ -1,6 +1,8 @@
 import { addDays } from "@handijitcom/date";
 import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
 
+import type { SampleFile } from "./sample-files";
+
 /** What the engine's sample scripts are told besides. */
 type TripSampleExtra = {
   /**
@@ -8,6 +10,8 @@ type TripSampleExtra = {
    * is printed with: the sample is loaded before they are written, and never makes them up.
    */
   readonly withoutPapers: (work: () => void) => void;
+  /** Puts a file beside a record: a page, or the picture of a car. */
+  readonly attach: (file: SampleFile) => void;
 };
 type TripSampleScript = SampleScript<TripSampleExtra>;
 type Call = Parameters<TripSampleScript>[0];
@@ -63,5 +67,42 @@ const sampleTools = (call: Call, { on, today }: Context): SampleTools => {
   };
 };
 
+/** Cuts the invoices whose drafts a rental or a sale left. */
+const issueInvoices = (
+  { call }: SampleTools,
+  invoices: readonly { readonly id: string }[]
+): void => {
+  for (const { id } of invoices) {
+    const { document } = call<{ document: SampleRow }>(
+      "billing.invoice.detail",
+      { invoice: id }
+    );
+    call("billing.invoice.issue", { invoice: id, version: document.version });
+  }
+};
+
+/** The evenings the till was counted, back from yesterday: what was in it was found in it. */
+const closeTills = ({ call, plan }: SampleTools, days: number): void => {
+  for (let ago = days; ago > 0; ago -= 1)
+    plan(-ago, "19:30", () => {
+      const { tills } = call<{
+        tills: {
+          summary: { session: SampleRow; expected: number };
+          comparisons: { label: string; expected: number }[];
+        }[];
+      }>("treasury.session.read");
+      call("treasury.session.close", {
+        counts: tills.map(({ comparisons, summary }) => ({
+          sessionId: summary.session.id,
+          counted: summary.expected,
+          comparisons: comparisons.map((card) => ({
+            ...card,
+            reported: card.expected,
+          })),
+        })),
+      });
+    });
+};
+
 export type { SampleRow, TripSampleExtra, TripSampleScript, Values };
-export { lira, nationalId, sampleTools };
+export { closeTills, issueInvoices, lira, nationalId, sampleTools };
