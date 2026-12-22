@@ -234,6 +234,10 @@ const TABLES = {
     search: ["code"],
     unique: [["code_key"]],
     index: [["status"], ["account_id"]],
+    // The top bar's search looks through every code, out of the index and not the rows.
+    raw: [
+      "CREATE INDEX $_search_idx ON $ (search, id) WHERE deleted_at IS NULL",
+    ],
     checks: [
       "ends_at > starts_at",
       // A consumer is never asked for the casco policy's deductible (Kiralama Yön. md. 16/10).
@@ -256,6 +260,9 @@ const TABLES = {
       swap_reason: text,
     },
     index: [["vehicle_id", "starts_at"], ["contract_id"]],
+    raw: [
+      "CREATE INDEX $_vehicle_idx ON $ (vehicle_id, contract_id) WHERE deleted_at IS NULL",
+    ],
     checks: ["ends_at > starts_at"],
   },
   rental_driver: {

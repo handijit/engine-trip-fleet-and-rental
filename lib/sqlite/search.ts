@@ -15,14 +15,21 @@ const has = (column: string): string => `(' ' || ${column}) LIKE ?`;
 const byAccount = (column: string): string => `${column} IN (
   SELECT sa.id FROM party_account sa JOIN party_contact sc ON sc.id = sa.contact_id
   WHERE ${has("sc.search")})`;
-/** The contracts a vehicle with the word was in. */
-const byVehicle = (column: string): string => `${column} IN (
-  SELECT sl.contract_id FROM trip_vehicle sv JOIN trip_rental_line sl ON sl.vehicle_id = sv.id
-  WHERE sl.deleted_at IS NULL AND ${has("sv.search")})`;
+/**
+ * The contracts with the word in their code, their renter or a vehicle they had: gathered as ids, so
+ * that no contract is read which does not have it. `CROSS JOIN` keeps the order written: from the few
+ * renters and vehicles to their contracts, never from every contract.
+ */
+const byContract = (column: string): string => `${column} IN (
+  SELECT sk.id FROM trip_rental_contract sk WHERE sk.deleted_at IS NULL AND ${has("sk.search")}
+  UNION ALL SELECT sk.id FROM party_account sa CROSS JOIN party_contact sc ON sc.id = sa.contact_id
+    CROSS JOIN trip_rental_contract sk ON sk.account_id = sa.id WHERE ${has("sc.search")}
+  UNION ALL SELECT sl.contract_id FROM trip_vehicle sv CROSS JOIN trip_rental_line sl
+    ON sl.vehicle_id = sv.id WHERE sl.deleted_at IS NULL AND ${has("sv.search")})`;
 
 /**
  * The search of a long list whose words stand in other tables: every word in one of the `parts`,
- * each an SQL test of one word. The texts are not joined row by row, which a hundred thousand rows
+ * each an SQL test of one word, which its every `?` is bound to. The texts are not joined row by row, which a hundred thousand rows
  * feel at every key.
  */
 const searchIn = (
@@ -38,7 +45,12 @@ const searchIn = (
         .filter((word) => word !== "");
       return {
         sql: words.map(() => `(${parts.join(" OR ")})`).join(" AND "),
-        params: words.flatMap((word) => parts.map(() => `% ${word}%`)),
+        params: words.flatMap((word) =>
+          Array.from(
+            { length: parts.join("").split("?").length - 1 },
+            () => `% ${word}%`
+          )
+        ),
       };
     },
   },
@@ -52,4 +64,4 @@ const searchIn = (
       }),
 });
 
-export { byAccount, byVehicle, has, searchIn };
+export { byAccount, byContract, has, searchIn };

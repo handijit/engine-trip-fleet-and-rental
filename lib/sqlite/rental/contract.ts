@@ -38,7 +38,7 @@ import { rentalCompany } from "../company";
 import { day, id, reason, wallTime } from "../input";
 import { money } from "../money";
 import { quoteExtras, quoteRental } from "../quote";
-import { byAccount, byVehicle, has, searchIn } from "../search";
+import { byContract, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import {
@@ -72,28 +72,31 @@ const stateSql = (now: string): string => `CASE
   WHEN t.status = 'returned' AND t.settled_at IS NOT NULL THEN 'settled' ELSE t.status END`;
 
 const contractRecord = (world: TripWorld): RecordService => {
-  const text = searchIn([
-    has("t.search"),
-    byAccount("t.account_id"),
-    byVehicle("t.id"),
-  ]);
+  const text = searchIn([byContract("t.id")]);
   const { clock, data, wallNow } = world;
   const state = (): string => stateSql(wallNow());
   const returnsToday = (): string =>
     `(t.status = 'open' AND t.ends_at >= '${clock.today()}T00:00' AND t.ends_at < '${addDays(clock.today(), 1)}T00:00')`;
-  const view = tableView(data, {
-    table: TRIP_TABLE.rental_contract,
-    joins: `LEFT JOIN trip_vehicle v ON v.id = ${LAST_VEHICLE}
+  // The renter, the last vehicle and the open debt are read beside the page's own rows: as columns
+  // they would be looked up for every row found, before the sort.
+  const beside = data.db.prepare(
+    `SELECT c.name AS party_name, v.id AS vehicle, ${plateSql("o.code")} AS plate,
+      TRIM(p.make || ' ' || p.model) AS vehicle_name, ${OPEN_AMOUNT} AS open_amount
+    FROM trip_rental_contract t
+      LEFT JOIN trip_vehicle v ON v.id = ${LAST_VEHICLE}
       LEFT JOIN asset_object o ON o.id = v.object_id
       LEFT JOIN vehicle_profile p ON p.object_id = v.object_id AND p.deleted_at IS NULL
       LEFT JOIN party_account a ON a.id = t.account_id
-      LEFT JOIN party_contact c ON c.id = a.contact_id`,
+      LEFT JOIN party_contact c ON c.id = a.contact_id
+    WHERE t.id = ?`
+  );
+  const view = tableView(data, {
+    table: TRIP_TABLE.rental_contract,
+    read: ({ id: contract }) => beside.get(contract) as Row,
     select:
-      () => `t.code AS code, t.account_id AS customer, c.name AS party_name,
-      v.id AS vehicle, ${plateSql("o.code")} AS plate, TRIM(p.make || ' ' || p.model) AS vehicle_name,
-      t.kind AS contract_kind, t.starts_at AS starts_at, t.ends_at AS ends_at, ${state()} AS state,
-      t.status AS status, t.total AS total, ${OPEN_AMOUNT} AS open_amount,
-      ${returnsToday()} AS returns_today`,
+      () => `t.code AS code, t.account_id AS customer, t.kind AS contract_kind,
+      t.starts_at AS starts_at, t.ends_at AS ends_at, ${state()} AS state, t.status AS status,
+      t.total AS total, ${returnsToday()} AS returns_today`,
     booleans: ["returns_today"],
     name: "t.starts_at",
     sorts: { code: "t.code", ends_at: "t.ends_at" },
