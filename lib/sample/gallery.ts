@@ -71,6 +71,10 @@ const SEARCHES = [
   ["Skoda", "Octavia", 1_300_000],
 ] as const;
 
+/** How many days ago a vehicle was taken in: the first ones long ago, the rest within weeks. */
+const heldFor = (index: number): number =>
+  index < DELIVERED ? 130 - index * 4 : 74 - (index - DELIVERED) * 3;
+
 /**
  * The gallery's sample (engine document section 10): 25 vehicles in stock, three of them shared
  * and three consigned, 10 appraisals, 8 wanted vehicles and 12 sales, most of them delivered.
@@ -130,7 +134,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
   /** A vehicle taken in that many days ago; its place in the list says how it is owned. */
   const intake = (index: number): void => {
     const [make, model, body, price] = at(CARS, index);
-    const days = 130 - index * 4;
+    const days = heldFor(index);
     const isShared = [10, 17, 24].includes(index);
     const isConsigned = [12, 20, 28].includes(index);
     const owned: Values = isConsigned
@@ -205,7 +209,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
     });
   };
   for (let index = 0; index < STOCK + DELIVERED; index += 1)
-    plan(index * 4 - 130, "11:00", () => {
+    plan(-heldFor(index), "11:00", () => {
       intake(index);
     });
 

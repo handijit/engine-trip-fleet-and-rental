@@ -50,7 +50,7 @@ const carPicture = (paint: Rgb, subject: string): Buffer => {
 };
 /** A paper's stand-in: one page that says it is a sample, and whose. */
 const samplePage = (subject: string): Buffer => {
-  const text = `BT /F1 28 Tf 72 740 Td (\\326rnek belge) Tj 0 -40 Td (${subject}) Tj ET`;
+  const text = `BT /F1 44 Tf 72 450 Td (\\326rnek belge) Tj 0 -60 Td (${subject}) Tj ET`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
