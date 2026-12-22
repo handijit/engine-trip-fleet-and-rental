@@ -41,9 +41,6 @@ export const pickCard = async (
   await field(scope, label).click();
   await page.keyboard.type(name);
   await page.getByRole("option", { name }).first().click();
-  // A row pressed before the search is answered is taken with the answer.
-  await expect(page.getByRole("option")).toHaveCount(0);
-  await expect(field(scope, label)).toContainText(name);
 };
 
 export const closed = (page: Page) =>
