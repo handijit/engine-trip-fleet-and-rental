@@ -66,6 +66,30 @@ it("offers a program without rentals no fleet, which it would show nowhere", () 
   ]);
 });
 
+it("takes an expense of a vehicle in stock, by its plate", () => {
+  const trip = openTrip();
+  trip.stock({ plate: "34 ABC 123" });
+  const file = IMPORT_FILES.find(
+    ({ channel }) => channel === "vehicles.expense"
+  ) as ImportFile;
+  const request = requestOf(file, typedRow(file));
+  expect(trip.answer("vehicles.expense:import-preview", request)).toMatchObject(
+    { errorCount: 0, createCount: 1 }
+  );
+  trip.answer("vehicles.expense:import-commit", request);
+  expect(trip.list("vehicles.expense").rows).toContainEqual(
+    expect.objectContaining(file.kept)
+  );
+  // Nor is a vehicle nobody has found.
+  const other = requestOf(
+    file,
+    typedRow(file).map((cell) => (cell === "34 ABC 123" ? "34 YOK 1" : cell))
+  );
+  expect(trip.answer("vehicles.expense:import-preview", other)).toMatchObject({
+    errorCount: 1,
+  });
+});
+
 describe.each(IMPORT_FILES)("a file of $label", (file) => {
   const bring = (row: readonly (string | number | Date)[]): void => {
     const trip = openTrip();

@@ -9,7 +9,7 @@ import type {
   DamageMarkInput,
   ExpiryKind,
 } from "@handijitcom/domain-vehicle";
-import type { RecordService } from "@handijitcom/engine-kit";
+import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   CUSTOMER,
   EXPENSE,
@@ -31,7 +31,7 @@ import { damageMark, day, id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
 import { CARD_JOINS, cardSelect, plateSql, vehicleUse } from "../vehicle-card";
 import { ONE_VEHICLE_BINDS, ONE_VEHICLE_MONEY } from "../vehicle-money";
-import type { TripWorld } from "../world";
+import type { Named, TripWorld } from "../world";
 
 /** A date no document ends on: an empty one never comes first. */
 const NEVER = "'9999-12-31'";
@@ -46,6 +46,26 @@ const stateSql = (today: string): string => `CASE
     WHERE l.vehicle_id = t.id AND l.status = 'reserved' AND l.deleted_at IS NULL
       AND l.starts_at < '${addDays(today, 1)}') THEN 'reserved'
   ELSE t.status END`;
+
+/** Every vehicle an expense may be of: the fleet's and those in stock, by their plates. */
+const everyVehicle = (
+  { cards, data }: TripWorld,
+  { list }: RecordService
+): Named => ({
+  list,
+  get: (vehicle) =>
+    (data.db
+      .prepare(
+        `SELECT t.id AS id, t.version AS version, ${plateSql("o.code")} AS plate
+         FROM trip_vehicle t JOIN asset_object o ON o.id = t.object_id
+         WHERE t.id = ? AND t.deleted_at IS NULL`
+      )
+      .get(vehicle) as RecordServiceRow | undefined) ?? null,
+  find: (_field, plate) => {
+    const found = cards.byPlate(plate);
+    return found === null ? [] : [found.vehicleId];
+  },
+});
 
 const vehicleRecord = (world: TripWorld): RecordService => {
   const { cards, clock, data, program, setting } = world;
@@ -374,9 +394,12 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
     )
   );
 
+  const fleet = vehicleRecord(world);
   return {
-    ...bridge(VEHICLE, vehicleRecord(world)),
-    ...bridge(EXPENSE, expenseRecord(world)),
+    ...bridge(VEHICLE, fleet),
+    ...bridge(EXPENSE, expenseRecord(world), {
+      [VEHICLE.id]: everyVehicle(world, fleet),
+    }),
     ...operationTable(operations, "vehicles", {
       "vehicles.expense.reverse": operation({
         input: z.object({ expense: id }),

@@ -139,7 +139,9 @@ const CustomersPage = ({
         title:
           id === "risky"
             ? `Riskli ${lower("customer")} yok.`
-            : `Henüz ${lower("customer")} yok.`,
+            : id === "all"
+              ? `Henüz ${lower("customer")} yok.`
+              : `Bu sekmede ${lower("customer")} yok.`,
         description: text,
         ...(id === "risky" ? {} : { action: add }),
       },

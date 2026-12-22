@@ -48,6 +48,9 @@ type WorldOptions = {
   readonly stylesheet: string;
 };
 
+/** What a reference asks of the record it names. */
+type Named = Pick<RecordService, "get" | "list" | "find">;
+
 /** One open file's services (`createWorld`). */
 type TripWorld = EngineWorld & {
   readonly program: TripProgramDefinition;
@@ -72,11 +75,12 @@ type TripWorld = EngineWorld & {
   readonly fleet: Fleet;
   /**
    * A record's channels over the service that keeps it, known from then on to the records that
-   * refer to it.
+   * refer to it. `refs`: records it may name that their own list leaves out.
    */
   readonly bridge: <F extends FieldMap>(
     definition: RecordDefinition<F>,
-    service: RecordService
+    service: RecordService,
+    refs?: Readonly<Record<string, Named>>
   ) => OperationTable;
   /** The service of a record a module bridged. */
   readonly record: (id: string) => RecordService;
@@ -139,7 +143,7 @@ const createWorld = (
     cards: createVehicleCards(data, services),
     deposits: createDeposits({ clock, data, hooks, services }),
     fleet: createFleet(data, { wallNow, setting }),
-    bridge: (definition, service) => {
+    bridge: (definition, service, refs = {}) => {
       records.set(definition.id, service);
       return serviceRecordOps(definition, service, {
         track: undo.track,
@@ -147,12 +151,12 @@ const createWorld = (
         text: program.text,
         transaction,
         batches: engine.serviceImports,
-        refs: (record) => records.get(record),
+        refs: (record) => refs[record] ?? records.get(record),
       });
     },
     record: (id) => records.get(id) as RecordService,
   };
 };
 
-export type { TripWorld, WorldOptions };
+export type { Named, TripWorld, WorldOptions };
 export { createWorld };
