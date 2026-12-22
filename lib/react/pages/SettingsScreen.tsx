@@ -35,6 +35,11 @@ type SettingsScreenProps = {
 
 const HAS_IMPORT = ALL_RECORDS.some(isImported);
 
+/** The sample's rows carry names as a real firm's do: only their count is said. */
+const SAMPLE_TEXTS = {
+  some: (rows: number) => `${String(rows)} örnek kayıt var.`,
+};
+
 /** Ayarlar (TASARIM section 3): app-kit's sections, the engine's own above Yedekleme. */
 const SettingsScreen: FC<SettingsScreenProps> = ({
   bridge,
@@ -115,7 +120,11 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
             </>
           ),
         },
-        { id: "sample", label: "Örnek veri", content: <SampleSettings /> },
+        {
+          id: "sample",
+          label: "Örnek veri",
+          content: <SampleSettings texts={SAMPLE_TEXTS} />,
+        },
         {
           id: "backup",
           label: "Yedekleme",
