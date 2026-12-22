@@ -335,16 +335,27 @@ const billingModule = (world: TripWorld): OperationTable => {
     row.sourceType === TRIP_RECORD_TYPES.vehicleExpense;
 
   // --- The day end -----------------------------------------------------------------------------
+  /**
+   * What the POS took since the till was last counted: a day left open overnight is counted with
+   * its evening, one opened again without what was counted already.
+   */
+  const cardSince = (till: string): number =>
+    (
+      data.db
+        .prepare(
+          `WITH counted AS (SELECT COALESCE(MAX(closed_at), '') AS at,
+              COALESCE(MAX(closing_date), '') AS day
+             FROM treasury_session WHERE account_id = ? AND deleted_at IS NULL)
+           SELECT COALESCE(SUM(m.amount), 0) AS total
+           FROM counted c JOIN treasury_account a ON a.kind = 'pos'
+           JOIN treasury_movement m ON m.account_id = a.id
+             AND m.date >= c.day AND m.created_at > c.at`
+        )
+        .get(till) as { total: number }
+    ).total;
   const readSession = () => {
-    const today = clock.today();
     const till = treasury.accountFor({ method: "cash" });
-    const pos = new Set(
-      treasury.listAccounts({ kind: "pos" }).map((each) => each.id)
-    );
-    const card = treasury
-      .daySummary({ date: today })
-      .rows.filter((row) => pos.has(row.accountId))
-      .reduce((sum, row) => sum + row.in - row.out, 0);
+    const card = cardSince(till.id);
     // Asking for the till opened its day.
     const { id: sessionId } = treasury.currentSession(till.id) as CashSession;
     return {

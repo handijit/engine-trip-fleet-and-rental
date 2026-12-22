@@ -533,6 +533,28 @@ const STEPS: Readonly<
       world.customers.splice(world.customers.indexOf(merged), 1);
     return answer;
   },
+  /** The till is counted, on any day, whatever it holds: a count is never refused. */
+  count: (world, [off = 0]) => {
+    const { tills } = world.host.call<{
+      tills: {
+        summary: { session: Id; expected: number };
+        comparisons: { label: string; expected: number }[];
+      }[];
+    }>("treasury.session.read");
+    const answer = ask(world, "treasury.session.close", {
+      counts: tills.map(({ comparisons, summary }) => ({
+        sessionId: summary.session.id,
+        counted: Math.max(0, summary.expected + Math.floor(off * 3) * 500),
+        note: "Sayıldı",
+        comparisons: comparisons.map((line) => ({
+          ...line,
+          reported: line.expected,
+        })),
+      })),
+    });
+    if (answer !== "ok") throw new Error(`the count says ${String(answer)}`);
+    return answer;
+  },
   day: (world) => {
     world.clock.now += DAY_MS;
   },
@@ -762,6 +784,23 @@ const INVARIANTS: readonly Invariant<World>[] = [
         .map(({ id, kept, summed }) => `${id}: ${String([kept, summed])}`),
   },
   {
+    // 9: every card is in one count, the one after it, and in no other.
+    name: "the counts have every card once",
+    check: (world) => {
+      const [row] = all<{ counted: number; taken: number }>(
+        world,
+        `SELECT COALESCE((SELECT SUM(json_extract(c.value, '$.expected'))
+             FROM treasury_session s, json_each(s.comparisons) c), 0) AS counted,
+           COALESCE((SELECT SUM(m.amount) FROM treasury_movement m
+             JOIN treasury_account a ON a.id = m.account_id AND a.kind = 'pos'
+             WHERE m.created_at <= (SELECT MAX(closed_at) FROM treasury_session)), 0) AS taken`
+      ) as [{ counted: number; taken: number }];
+      return row.counted === row.taken
+        ? []
+        : [String([row.counted, row.taken])];
+    },
+  },
+  {
     // 10: a consumer's contract has no deductible.
     name: "no consumer is asked for a deductible",
     check: (world) =>
@@ -838,6 +877,7 @@ describe("S13: random worlds keep section 3.4's promises", () => {
       "stock.returnToOwner",
       "stock.vehicle:remove",
       "stock.vehicle:save",
+      "treasury.session.close",
       "undo",
       "upkeep.back",
       "upkeep.send",
