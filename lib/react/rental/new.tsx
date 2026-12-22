@@ -204,18 +204,18 @@ const WizardForm = ({
         : Promise.resolve(null),
     [startsAt, endsAt, priceClass, isConsumer, JSON.stringify(chosen)]
   );
-  const card = useLoad(
-    () =>
-      vehicle === null
-        ? Promise.resolve(null)
-        : call<{ casco_on: string | null }>("vehicles.vehicle:get", vehicle),
-    [vehicle]
-  );
   const quote = preview.data?.quote ?? null;
   const days = preview.data?.days ?? 0;
   const free = vehicles.data ?? [];
   // The first free vehicle is taken for one of the class asked for by its class alone.
   const given = vehicle ?? free[0]?.id ?? null;
+  const card = useLoad(
+    () =>
+      given === null
+        ? Promise.resolve(null)
+        : call<{ casco_on: string | null }>("vehicles.vehicle:get", given),
+    [given]
+  );
   const kmLimit =
     draft.kmLimit ??
     (preview.data === null

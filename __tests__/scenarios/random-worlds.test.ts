@@ -328,7 +328,7 @@ const STEPS: Readonly<
       "SELECT id FROM trip_chargeback WHERE status = 'matched' ORDER BY id"
     );
     if (rows.length === 0) return "none";
-    return what < 0.8
+    return what < 0.5
       ? ask(world, "charges.charge", {
           charges: [pick(rows, minute).id],
           fee: 1_000,

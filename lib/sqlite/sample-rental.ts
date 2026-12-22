@@ -274,7 +274,9 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
         contact_name: person["name"],
         phone: person["phone"],
         customer: person.id,
-        vehicle_class: classOf(index % 2 === 0 ? "EKO" : "ORT"),
+        vehicle_class: classOf(
+          index === 1 ? "SUV" : index % 2 === 0 ? "EKO" : "ORT"
+        ),
         pickup_at: at(8 + index, "11:00"),
         return_at: at(11 + index, "11:00"),
         channel,
