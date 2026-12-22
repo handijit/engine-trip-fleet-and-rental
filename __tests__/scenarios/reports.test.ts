@@ -64,6 +64,14 @@ describe("the rental reports", () => {
     expect(
       Math.abs(total(rows, "income") - Math.round(tl(1_000) / 1.2))
     ).toBeLessThanOrEqual(1);
+    // By month: the entries of one vehicle, month and kind stand as one row.
+    expect(
+      pick(
+        report(rental, "vehicle-profit", {}, { grouping: "month" }),
+        "month",
+        "income"
+      )
+    ).toEqual([["12.2026", total(rows, "income")]]);
     const profit = rental.call<{ income: number; net: number }>(
       "vehicles.profit",
       { vehicle: megane.id }

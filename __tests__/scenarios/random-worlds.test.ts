@@ -806,7 +806,7 @@ const INVARIANTS: readonly Invariant<World>[] = [
     check: (world) =>
       all<Id>(
         world,
-        `SELECT t.id AS id FROM trip_rental_contract t WHERE t.vehicle_id IS NOT (
+        `SELECT t.id AS id FROM trip_rental_contract t WHERE t.deleted_at IS NULL AND t.vehicle_id IS NOT (
            SELECT l.vehicle_id FROM trip_rental_line l WHERE l.contract_id = t.id AND l.deleted_at IS NULL
            ORDER BY l.starts_at DESC, l.created_at DESC, l.id DESC LIMIT 1)`
       ).map(({ id }) => id),

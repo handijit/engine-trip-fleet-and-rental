@@ -5,7 +5,12 @@ import {
   STOCK_OWNERSHIPS,
   STOCK_STATUSES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
+import type { SqlConnection } from "@handijitcom/data/sqlite";
+import type {
+  FilterValues,
+  ReportDefinition,
+  ReportGroup,
+} from "@handijitcom/report";
 
 import type { MaintenanceDue } from "./hooks";
 import { depositStateSql } from "./modules/billing";
@@ -99,50 +104,86 @@ const documents = (
   sort: { key: "ends_on", direction: "asc" },
 });
 
-/** What each vehicle brought, cost and left. */
-const profitability = (): ReportDefinition => ({
-  id: "vehicle-profit",
-  group: "vehicles",
-  title: "Araç kârlılığı",
-  description:
-    "Araç başına gelir, masraf ve net, KDV hariç. Kirada geçiş ve cezanın yalnız hizmet bedeli gelirdir; satışta araç bedeli ve alış fiyatı sayılır.",
-  keywords: "kâr gelir masraf net araç",
-  source: `SELECT m.id AS id, m.day AS day, m.item AS item, m.income AS income, m.expense AS expense,
-      m.income - m.expense AS net, ${plateSql("o.code")} AS plate, o.code_key AS plate_sort, ${TITLE} AS title
-    FROM (${VEHICLE_MONEY}) m JOIN asset_object o ON o.id = m.object_id
-    JOIN vehicle_profile p ON p.object_id = m.object_id AND p.deleted_at IS NULL`,
-  rowKey: "id",
-  columns: [
-    { key: "day", label: "Tarih", kind: "date", sort: true },
-    { key: "plate", label: "Plaka", kind: "code", sort: "plate_sort" },
-    { key: "title", label: "Araç", kind: "text" },
-    { key: "item", label: "Kalem", kind: "text" },
-    { key: "income", label: "Gelir", kind: "money", total: "sum", sort: true },
-    {
-      key: "expense",
-      label: "Masraf",
-      kind: "money",
-      total: "sum",
-      sort: true,
-    },
-    { key: "net", label: "Net", kind: "money", total: "sum", sort: true },
-  ],
-  filters: [
-    {
-      key: "period",
-      label: "Tarih",
-      type: "dateRange",
-      column: "day",
-      default: "year",
-    },
-  ],
-  groupings: [
-    { key: "vehicle", label: "Araca göre", columns: ["plate", "title"] },
-    { key: "item", label: "Kaleme göre", columns: ["item"] },
-  ],
-  defaultGrouping: "vehicle",
-  sort: { key: "net", direction: "desc" },
-});
+type Period = { readonly from: string | null; readonly to: string | null };
+
+/**
+ * What each vehicle brought, cost and left, month by month. The entries are hundreds of thousands
+ * and the report reads its source more than once (rows, groups, totals): they are added up in one
+ * reading per request, whose values the plan hands to every one of its reads.
+ */
+const profitability = (db: SqlConnection): ReportDefinition => {
+  const read = new WeakMap<FilterValues, string>();
+  const monthsOf = (values: FilterValues): string => {
+    const known = read.get(values);
+    if (known !== undefined) return known;
+    const { from, to } = (values["period"] ?? {
+      from: null,
+      to: null,
+    }) as Period;
+    const rows = JSON.stringify(
+      db
+        .prepare(
+          `SELECT object_id AS object, substr(day, 1, 7) AS month, item, SUM(income) AS income, SUM(expense) AS expense
+           FROM (${VEHICLE_MONEY}) WHERE day >= ? AND day <= ? GROUP BY object_id, substr(day, 1, 7), item`
+        )
+        .all(from ?? "", to ?? "9")
+    );
+    read.set(values, rows);
+    return rows;
+  };
+  return {
+    id: "vehicle-profit",
+    group: "vehicles",
+    title: "Araç kârlılığı",
+    description:
+      "Araç başına gelir, masraf ve net, KDV hariç. Kirada geçiş ve cezanın yalnız hizmet bedeli gelirdir; satışta araç bedeli ve alış fiyatı sayılır.",
+    keywords: "kâr gelir masraf net araç ay",
+    source: (values) => ({
+      sql: `SELECT x.object || ':' || x.month || ':' || x.item AS id, x.month AS month_sort,
+          substr(x.month, 6, 2) || '.' || substr(x.month, 1, 4) AS month, x.item AS item, x.income AS income,
+          x.expense AS expense, x.income - x.expense AS net, ${plateSql("o.code")} AS plate,
+          o.code_key AS plate_sort, ${TITLE} AS title
+        FROM (SELECT json_extract(value, '$.object') AS object, json_extract(value, '$.month') AS month,
+            json_extract(value, '$.item') AS item, json_extract(value, '$.income') AS income,
+            json_extract(value, '$.expense') AS expense FROM json_each(?)) x
+        JOIN asset_object o ON o.id = x.object
+        JOIN vehicle_profile p ON p.object_id = x.object AND p.deleted_at IS NULL`,
+      params: [monthsOf(values)],
+    }),
+    rowKey: "id",
+    columns: [
+      { key: "month", label: "Ay", kind: "text", sort: "month_sort" },
+      { key: "plate", label: "Plaka", kind: "code", sort: "plate_sort" },
+      { key: "title", label: "Araç", kind: "text" },
+      { key: "item", label: "Kalem", kind: "text" },
+      {
+        key: "income",
+        label: "Gelir",
+        kind: "money",
+        total: "sum",
+        sort: true,
+      },
+      {
+        key: "expense",
+        label: "Masraf",
+        kind: "money",
+        total: "sum",
+        sort: true,
+      },
+      { key: "net", label: "Net", kind: "money", total: "sum", sort: true },
+    ],
+    filters: [
+      { key: "period", label: "Tarih", type: "dateRange", default: "year" },
+    ],
+    groupings: [
+      { key: "vehicle", label: "Araca göre", columns: ["plate", "title"] },
+      { key: "month", label: "Aya göre", columns: ["month"] },
+      { key: "item", label: "Kaleme göre", columns: ["item"] },
+    ],
+    defaultGrouping: "vehicle",
+    sort: { key: "net", direction: "desc" },
+  };
+};
 
 /** What the vehicles cost, expense by expense; one taken back is not among them. */
 const expenses = (): ReportDefinition => ({
@@ -265,18 +306,19 @@ const stock = (
 /** The engine's reports (Raporlar): the screen, printout and Excel of each come from it. */
 const tripReports = ({
   clock: { today },
+  data,
   hooks,
   program: { isModuleOn, term },
   setting,
 }: Pick<
   TripWorld,
-  "clock" | "hooks" | "program" | "setting"
+  "clock" | "data" | "hooks" | "program" | "setting"
 >): readonly ReportDefinition[] => [
   occupancy(today),
   rentalIncome(),
   sales(),
   stock(today, () => setting("stock.agingDays")),
-  profitability(),
+  profitability(data.db),
   documents(today, (days) => hooks.maintenance.flatMap((due) => due(days))),
   expenses(),
   charges(today),
