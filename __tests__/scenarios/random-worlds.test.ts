@@ -552,6 +552,7 @@ const INVARIANTS: readonly Invariant<World>[] = [
         world,
         `SELECT a.id AS id FROM trip_rental_line a JOIN trip_rental_line b
            ON b.vehicle_id = a.vehicle_id AND b.id > a.id
+          AND a.deleted_at IS NULL AND b.deleted_at IS NULL
           AND a.status IN ('reserved', 'out') AND b.status IN ('reserved', 'out')
           AND b.starts_at < a.ends_at AND a.starts_at < b.ends_at`
       ).map(({ id }) => id);

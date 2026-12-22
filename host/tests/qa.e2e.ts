@@ -55,18 +55,104 @@ const dialog = (name: string, ...steps: readonly string[]) => ({
 });
 /** A dialog under the record's "Diğer işlemler". */
 const more = (name: string) => dialog(name, "Diğer işlemler", name);
-const openPrices = async (qaPage: QaPage): Promise<void> => {
-  await settings(asPage(qaPage), "Fiyatlar");
-  await click(asPage(qaPage), "Fiyat listesini aç");
-};
+/** A screen under a list's "Diğer işlemler". */
+const under =
+  (item: string, name: string) =>
+  async (qaPage: QaPage): Promise<void> => {
+    const page = asPage(qaPage);
+    await menu(page, item);
+    await click(page, "Diğer işlemler");
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  };
 
+const REPORTS = [
+  "Doluluk",
+  "Kiralama geliri",
+  "Satış ve kâr",
+  "Stok",
+  "Araç kârlılığı",
+  "Evrak ve bakım",
+  "Araç masrafları",
+  "Ceza ve geçiş",
+  "Arayış",
+  "Gün sonu kasa özeti",
+  "Teminat durumu",
+  "Borçlular ve yaşlandırma",
+];
+const RENTED = /KS-000035/;
 const CLIO = /34 KRL 101/;
-const PASSAT = /06 GLR 401/;
+const STOCKED = /06 GLR 406/;
 
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
 const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   [
     { name: "Bugün", open: { menu: "Bugün" } },
+    {
+      name: "Takvim",
+      open: { menu: "Takvim" },
+      dialogs: [dialog("Müsaitlik sor")],
+    },
+    {
+      name: "Kiralamalar",
+      open: { menu: "Kiralamalar" },
+      tabs: [
+        "Rezervasyon",
+        "Teslim bekleyen",
+        "Kirada",
+        "Dönüşü geçen",
+        "Kapanacak",
+        "Tümü",
+        "Kurallar",
+      ],
+      dialogs: [more("Rezervasyon yap"), more("Müsaitlik sor")],
+    },
+    {
+      name: "Rezervasyon",
+      open: opening("Kiralamalar", /RZ-000001/, /^Rezervasyon/),
+      dialogs: [dialog("Kesinleştir")],
+    },
+    {
+      name: "Kiralama",
+      open: opening("Kiralamalar", RENTED),
+      tabs: [
+        "Özet",
+        "Sürücüler",
+        "Teslim ve iade",
+        "Hesap",
+        "Bildirim",
+        "Belgeler",
+        "Geçmiş",
+      ],
+      dialogs: [
+        more("Tahsil et"),
+        more("Uzat"),
+        more("Araç değiştir"),
+        more("Teminat al"),
+      ],
+    },
+    {
+      name: "Teslim bekleyen kiralama",
+      open: opening("Kiralamalar", /KS-000038/),
+      dialogs: [more("Kiralamayı iptal et")],
+    },
+    ...(hasDialogs
+      ? [
+          {
+            name: "Yeni kiralama",
+            open: async (page: QaPage) => {
+              await menu(asPage(page), "Kiralamalar");
+              await click(asPage(page), "Yeni kiralama");
+            },
+          },
+          {
+            name: "İade",
+            open: async (page: QaPage) => {
+              await opening("Kiralamalar", RENTED)(page);
+              await click(asPage(page), "İade al");
+            },
+          },
+        ]
+      : []),
     {
       name: "Araçlar",
       open: { menu: "Araçlar" },
@@ -76,20 +162,29 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         "Bakımda ve hasarlı",
         "Evrakı yaklaşan",
         "Tümü",
+        "Araç sınıfları",
+        "Kontrol listesi",
+        "Kurallar",
       ],
       dialogs: [dialog("Yeni araç")],
+    },
+    {
+      name: "Araçlar: Araç sınıfları",
+      open: async (qaPage: QaPage) => {
+        await menu(asPage(qaPage), "Araçlar");
+        await tab(asPage(qaPage), /^Araç sınıfları/);
+      },
+      dialogs: [dialog("Araç sınıfı ekle")],
     },
     {
       name: "Araç",
       open: opening("Araçlar", CLIO),
       tabs: ["Özet", "Masraflar", "Hasar", "Bakım", "Belgeler"],
       dialogs: [
-        dialog("Bakıma al"),
         dialog("Tarihleri değiştir"),
         more("Düzenle"),
         more("Masraf ekle"),
         more("Km yaz"),
-        more("Sil"),
       ],
     },
     {
@@ -97,9 +192,28 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       open: opening("Araçlar", CLIO, /^Tümü/, /^Bakım/),
       dialogs: [dialog("Plan ekle"), dialog("Bakımı kaydet")],
     },
-    { name: "Bakımdaki araç", open: opening("Araçlar", /34 KRL 103/) },
+    { name: "Bakımdaki araç", open: opening("Araçlar", /34 KRL 119/) },
+    {
+      name: "Ceza ve geçişler",
+      open: { menu: "Ceza ve geçişler" },
+      tabs: [
+        "Eşleşmeyen",
+        "Kiracıya yansıtılacak",
+        "Tahsil bekleyen",
+        "İtirazlı",
+        "Tümü",
+      ],
+      dialogs: [more("Tek kayıt ekle")],
+    },
     ...(hasDialogs
       ? [
+          {
+            name: "Dosya yükle",
+            open: async (page: QaPage) => {
+              await menu(asPage(page), "Ceza ve geçişler");
+              await click(asPage(page), "Dosya yükle");
+            },
+          },
           {
             name: "Hasar krokisi",
             open: async (page: QaPage) => {
@@ -115,16 +229,31 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
               await click(asPage(page), "Araç al");
             },
           },
+          {
+            name: "Araç değerlendir",
+            open: async (page: QaPage) => {
+              await menu(asPage(page), "Alım ve takas");
+              await click(asPage(page), "Araç değerlendir");
+            },
+          },
         ]
       : []),
     {
       name: "Stok araçlar",
       open: { menu: "Stok araçlar" },
-      tabs: ["Satışta", "Kaporalı", "Konsinye", "Ortaklı", "Satılan", "Tümü"],
+      tabs: [
+        "Satışta",
+        "Kaporalı",
+        "Konsinye",
+        "Ortaklı",
+        "Satılan",
+        "Tümü",
+        "Kurallar",
+      ],
     },
     {
       name: "Stok araç",
-      open: opening("Stok araçlar", PASSAT),
+      open: opening("Stok araçlar", STOCKED),
       tabs: [
         "Özet ve kâr",
         "Masraflar",
@@ -134,49 +263,142 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         "İlan",
       ],
       dialogs: [
-        dialog("Masraf ekle"),
+        dialog("Satış aç"),
+        more("Masraf ekle"),
         more("Araç bilgilerini düzenle"),
         more("Alış ve sahipliği düzenle"),
         more("Fiyatı değiştir"),
         more("İlgi kaydı ekle"),
       ],
     },
-    { name: "Ortaklı araç", open: opening("Stok araçlar", /06 GLR 402/) },
+    { name: "Ortaklı araç", open: opening("Stok araçlar", /06 GLR 425/) },
     {
       name: "Konsinye araç",
-      open: opening("Stok araçlar", /06 GLR 403/),
+      open: opening("Stok araçlar", /06 GLR 421/),
       dialogs: [more("Sahibine geri ver")],
+    },
+    {
+      name: "Alım ve takas",
+      open: { menu: "Alım ve takas" },
+      tabs: ["Açık", "Alındı", "Reddedildi", "Süresi doldu"],
+    },
+    {
+      name: "Değerlendirme",
+      open: opening("Alım ve takas", /DG-000010/, /^Açık/),
+      tabs: ["Özet", "Belgeler"],
+      dialogs: [more("Reddet")],
+    },
+    {
+      name: "Satışlar",
+      open: { menu: "Satışlar" },
+      tabs: ["Pano", "Liste"],
+      dialogs: [dialog("Satış aç")],
+    },
+    {
+      name: "Satış",
+      open: opening("Satışlar", /SD-000011/, /^Liste/),
+      tabs: ["Özet", "Tahsilat", "Takas", "Belgeler", "Kâr dağıtımı"],
+      dialogs: [
+        dialog("Kredi sonucu"),
+        more("Tahsil et"),
+        more("Noter gününü yaz"),
+        more("Düzenle"),
+        more("Satışı iptal et"),
+      ],
+    },
+    {
+      name: "Noterdeki satış",
+      open: opening("Satışlar", /SD-000012/, /^Liste/),
+      dialogs: [dialog("Teslim et")],
+    },
+    {
+      name: "Arayışlar",
+      open: { menu: "Arayışlar" },
+      tabs: ["Eşleşen var", "Açık", "Kapalı"],
+      dialogs: [
+        dialog("Arayış ekle"),
+        {
+          name: "Eşleşen arayış",
+          open: (page: QaPage) => openRow(asPage(page), /Hasan Polat/),
+        },
+      ],
     },
     {
       name: "Müşteriler",
       open: { menu: "Müşteriler" },
-      tabs: ["Bireysel", "Kurumsal", "Borçlular", "Riskli", "Tümü"],
+      tabs: [
+        "Bireysel",
+        "Kurumsal",
+        "Alıcılar",
+        "Satıcılar",
+        "Ortaklar ve araç sahipleri",
+        "Borçlular",
+        "Riskli",
+        "Tümü",
+      ],
       dialogs: [dialog("Yeni müşteri")],
     },
     {
       name: "Müşteri",
-      open: opening("Müşteriler", /Ayşe Yılmaz/),
+      open: opening("Müşteriler", /Derya Koç/),
       tabs: ["Özet", "Hesap", "Belgeler"],
       dialogs: [
-        dialog("Düzenle"),
+        dialog("Tahsil et"),
+        more("Düzenle"),
+        more("Ödeme yap"),
         more("Kimlik ve ehliyet"),
         more("Riskli işaretle"),
         more("Aynı kişiyi birleştir"),
       ],
     },
-    { name: "Riskli müşteri", open: opening("Müşteriler", /Mehmet Kaya/) },
     {
-      name: "Fiyat listesi",
-      open: openPrices,
+      name: "Kasa ve faturalar",
+      open: { menu: "Kasa ve faturalar" },
+      tabs: [
+        "Tahsilatlar",
+        "Ödemeler",
+        "Kaporalar",
+        "Teminatlar",
+        "Faturalar",
+        "Kasa",
+      ],
+      dialogs: [dialog("Tahsil et"), more("Ödeme yap")],
+    },
+    {
+      name: "Fatura",
+      open: async (qaPage: QaPage) => {
+        await menu(asPage(qaPage), "Kasa ve faturalar");
+        await tab(asPage(qaPage), /^Faturalar/);
+        await openRow(asPage(qaPage), /Taslak/);
+      },
+    },
+    { name: "Gün sonu", open: under("Kasa ve faturalar", "Gün sonu") },
+    {
+      name: "Geçmiş gün sonları",
+      open: under("Kasa ve faturalar", "Geçmiş gün sonları"),
+    },
+    {
+      name: "Fiyatlar",
+      open: { menu: "Fiyatlar" },
+      tabs: ["Fiyatlar", "Ek kalemler", "Kurallar"],
       dialogs: [dialog("Toplu değiştir")],
     },
+    {
+      name: "Fiyatlar: Ek kalemler",
+      open: async (qaPage: QaPage) => {
+        await menu(asPage(qaPage), "Fiyatlar");
+        await tab(asPage(qaPage), /^Ek kalemler/);
+      },
+      dialogs: [dialog("Ek kalem ekle")],
+    },
+    {
+      name: "Personel",
+      open: { menu: "Personel" },
+      tabs: ["Çalışan", "Ayrılan", "Tümü"],
+      dialogs: [dialog("Yeni personel")],
+    },
     { name: "Raporlar", open: { menu: "Raporlar" } },
-    ...[
-      "Evrak bitişleri",
-      "Araç masrafları",
-      "Stok",
-      "Borçlular ve yaşlandırma",
-    ].map((name) => ({
+    ...REPORTS.map((name) => ({
       name: `Rapor: ${name}`,
       open: async (page: QaPage) => {
         await menu(asPage(page), "Raporlar");
@@ -184,21 +406,13 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       },
     })),
     ...[
-      ["Firma"],
-      ["Araç sınıfları", "Araç sınıfı ekle"],
-      ["Fiyatlar"],
-      ["Ek kalemler", "Ek kalem ekle"],
-      ["Kiralama kuralları"],
-      ["Evrak ve bakım"],
-      ["Stok araçlar"],
-      ["İçe ve dışa aktarma"],
-      ["Örnek veri"],
-      ["Yedekleme"],
-      ["Lisans"],
-    ].map(([name = "", ...dialogs]) => ({
-      ...section(name),
-      dialogs: dialogs.map((each) => dialog(each)),
-    })),
+      "Firma",
+      "Mesaj metinleri",
+      "İçe ve dışa aktarma",
+      "Yedekleme",
+      "Örnek veri",
+      "Lisans",
+    ].map((name) => ({ ...section(name), dialogs: [] })),
   ].map((route) => (hasDialogs ? route : { ...route, dialogs: [] }));
 
 /** Papers the law and the engine's document name, and a listing's price as listings write it. */
@@ -211,8 +425,14 @@ const allow = [
 
 /** Where a tile of Bugün lands: the list its number counts. */
 const TARGETS = {
-  "Stoktaki araç 3 Listeyi gör →": "Stok araçlar",
-  "Stok günü eşiği aşan 1 Listeyi gör →": "Stok araçlar",
+  "Bugün teslim edilecek 0 Listeyi gör →": "Kiralamalar",
+  "Bugün dönecek 0 Listeyi gör →": "Kiralamalar",
+  "Geciken 2 Listeyi gör →": "Kiralamalar",
+  "Bekleyen bildirim 2 Listeyi gör →": "Kiralamalar",
+  "Stoktaki araç 25 Listeyi gör →": "Stok araçlar",
+  "Stok günü eşiği aşan 10 Listeyi gör →": "Stok araçlar",
+  "Açık satış 3 Listeyi gör →": "Satışlar",
+  "Haber verilecek arayış 0 Listeyi gör →": "Arayışlar",
 };
 
 test("QA gates", async () => {

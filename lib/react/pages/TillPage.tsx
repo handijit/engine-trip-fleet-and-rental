@@ -204,7 +204,9 @@ const TillPage = ({ tab }: { readonly tab?: TillTab }): ReactElement => {
             description: "Kapora satışın sayfasından alınır.",
           }),
         ]
-      : [
+      : []),
+    ...(has("rental")
+      ? [
           listTab<DepositRow>({
             id: "deposits",
             label: "Teminatlar",
@@ -276,7 +278,8 @@ const TillPage = ({ tab }: { readonly tab?: TillTab }): ReactElement => {
               },
             ],
           }),
-        ]),
+        ]
+      : []),
     listTab<InvoiceRow>({
       id: "invoices",
       label: "Faturalar",
