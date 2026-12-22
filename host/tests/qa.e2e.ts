@@ -436,16 +436,34 @@ const rules = {
   balanceExempt: ["Kasa ve faturalar", "Rapor: Araç kârlılığı"],
 };
 
-/** Where a tile of Bugün lands: the list its number counts. */
-const TARGETS = {
-  "Bugün teslim edilecek 0 Listeyi gör →": "Kiralamalar",
-  "Bugün dönecek 0 Listeyi gör →": "Kiralamalar",
-  "Geciken 2 Listeyi gör →": "Kiralamalar",
-  "Bekleyen bildirim 2 Listeyi gör →": "Kiralamalar",
-  "Stoktaki araç 25 Listeyi gör →": "Stok araçlar",
-  "Stok günü eşiği aşan 10 Listeyi gör →": "Stok araçlar",
-  "Açık satış 3 Listeyi gör →": "Satışlar",
-  "Haber verilecek arayış 0 Listeyi gör →": "Arayışlar",
+/** Where a button lands whose own words are not the screen's name. */
+const TARGETS: Readonly<Record<string, string>> = {
+  // A tile of Bugün lands on the list its number counts, whatever the number is.
+  ...Object.fromEntries(
+    Object.entries({
+      "Bugün teslim edilecek": "Kiralamalar",
+      "Bugün dönecek": "Kiralamalar",
+      Geciken: "Kiralamalar",
+      "Bekleyen bildirim": "Kiralamalar",
+      "Stoktaki araç": "Stok araçlar",
+      "Stok günü eşiği aşan": "Stok araçlar",
+      "Açık satış": "Satışlar",
+      "Haber verilecek arayış": "Arayışlar",
+    }).flatMap(([tile, list]) =>
+      Array.from({ length: 100 }, (_, count) => [
+        `${tile} ${String(count)} Listeyi gör →`,
+        list,
+      ])
+    )
+  ),
+  // A rental's page is headed by its renter.
+  "KS-000034": "Onur Arslan",
+  // A free class of Müsaitlik sor starts a rental of it.
+  "Ekonomi: kirala": "Yeni kiralama",
+  "Orta: kirala": "Yeni kiralama",
+  "Üst: kirala": "Yeni kiralama",
+  "SUV: kirala": "Yeni kiralama",
+  "Ticari: kirala": "Yeni kiralama",
 };
 
 test("QA gates", async () => {
