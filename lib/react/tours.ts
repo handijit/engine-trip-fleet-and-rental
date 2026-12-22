@@ -91,7 +91,7 @@ const TASKS: readonly GuidedTour<Route>[] = [
         target: nextStep,
         title: "Tahsil et",
         content:
-          "Tutar borç kadar hazır gelir. Ödeme şeklini seçip kaydedin; makbuzu hemen yazdırabilirsiniz.",
+          "Tutar borç kadar hazır gelir. Ödeme türünü seçip kaydedin; makbuzu hemen yazdırabilirsiniz.",
         route: { view: "customers", tab: "debtors" },
         open: listRow,
       },

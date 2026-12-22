@@ -124,7 +124,7 @@ const PaymentDialog = ({
             <Fact label="Kim" span={6}>
               {payment.partyName}
             </Fact>
-            <Fact label="Ödeme şekli" span={6}>
+            <Fact label="Ödeme türü" span={6}>
               {labelIn(PAYMENT_WAYS, payment.method)}
             </Fact>
             <Fact label="Hesap" span={6}>

@@ -77,7 +77,7 @@ const PAYMENT = defineRecord({
     },
     method: {
       kind: "choice",
-      label: "Ödeme şekli",
+      label: "Ödeme türü",
       readOnly: true,
       options: PAYMENT_WAYS,
     },

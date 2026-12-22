@@ -271,7 +271,12 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         more("İlgi kaydı ekle"),
       ],
     },
-    { name: "Ortaklı araç", open: opening("Stok araçlar", /06 GLR 425/) },
+    {
+      name: "Ortaklı araç",
+      open: opening("Stok araçlar", /06 GLR 425/),
+      // With a partner's row filled in.
+      dialogs: [more("Alış ve sahipliği düzenle")],
+    },
     {
       name: "Konsinye araç",
       open: opening("Stok araçlar", /06 GLR 421/),

@@ -97,7 +97,7 @@ const usePaymentColumns = (
     },
     {
       key: "method",
-      label: "Ödeme şekli",
+      label: "Ödeme türü",
       render: (row) => labelIn(PAYMENT_WAYS, row.method) ?? "–",
     },
     {
