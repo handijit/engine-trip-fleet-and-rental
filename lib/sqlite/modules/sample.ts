@@ -64,6 +64,10 @@ const sampleModule = (
     afterClear: () => {
       services.treasury.rebuildBalances();
       services.party.ledger.rebuildBalances();
+      // The full-text indexes hold no mark: the words of what went would answer for a new record.
+      services.assets.objects.rebuildSearch();
+      services.products.search.rebuild();
+      services.attachments.rebuildTextIndex();
     },
     extra: {
       dataFile: (

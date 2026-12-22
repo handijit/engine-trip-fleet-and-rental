@@ -239,11 +239,24 @@ describe("the sample goes", { timeout: 60_000 }, () => {
             .map((row) => ({ ...(row as object), updated_at: null })),
         ])
       );
+    /** How many records each full-text index answers for. */
+    const indexed = (): readonly unknown[] =>
+      (
+        db
+          .prepare(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND sql LIKE '%USING fts5%' ORDER BY name"
+          )
+          .all() as { name: string }[]
+      ).map(({ name }) => [
+        name,
+        db.prepare(`SELECT COUNT(*) AS count FROM "${name}"`).get(),
+      ]);
     // The till, the bank and the POS stay the company's once they are opened.
     trip.call("treasury.session.read");
     for (const method of ["card", "wire_transfer"] as const)
       trip.engine().services.treasury.accountFor({ method });
     const before = file();
+    const found = indexed();
     trip.call("sample.load");
     for (let month = 0; month < 12; month += 1) {
       trip.clock.now += 30 * 86_400_000;
@@ -251,6 +264,7 @@ describe("the sample goes", { timeout: 60_000 }, () => {
     }
     trip.call("sample.clear");
     expect(file()).toEqual(before);
+    expect(indexed()).toEqual(found);
     expect(
       db.prepare("SELECT 1 FROM treasury_balance WHERE balance <> 0").all()
     ).toEqual([]);
