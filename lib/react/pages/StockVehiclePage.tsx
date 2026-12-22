@@ -36,6 +36,7 @@ import { useState } from "react";
 import { AskFirst } from "../dialogs/confirm";
 import { InterestDialog, ReturnDialog } from "../dialogs/stock";
 import {
+  nextStepOn,
   act,
   dayText,
   Fact,
@@ -144,6 +145,11 @@ const StockVehiclePage = ({
     isWrite: true,
     onSelect: ask(which),
   });
+  const step = nextStepOn(tab, {
+    label: "Masraf ekle",
+    isWrite: true,
+    onClick: ask("expense"),
+  });
   return (
     <>
       <RecordPage
@@ -164,18 +170,11 @@ const StockVehiclePage = ({
           label: term("stockVehicle.plural"),
           onClick: () => navigation.navigate({ view: "stock" }),
         }}
-        {...(isHere
-          ? {
-              nextStep: {
-                label: "Masraf ekle",
-                isWrite: true,
-                onClick: ask("expense"),
-              },
-            }
-          : {})}
+        {...(isHere ? step.button : {})}
         actions={[
           ...(isHere
             ? [
+                ...step.menu,
                 write("price", "Fiyatı değiştir"),
                 write("card", "Araç bilgilerini düzenle"),
                 write("trade", "Alış ve sahipliği düzenle"),

@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   assertQaPassed,
+  DEFAULT_ALLOW,
   defineQa,
   electronHooks,
   runQa,
@@ -200,30 +201,76 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     })),
   ].map((route) => (hasDialogs ? route : { ...route, dialogs: [] }));
 
+/** Papers the law and the engine's document name, and a listing's price as listings write it. */
+const allow = [
+  ...DEFAULT_ALLOW,
+  /[Tt]anıtım kartı/u,
+  /[Aa]raç kartı/u,
+  /Fiyat: [\d.]+ TL/u,
+];
+
+/** Where a tile of Bugün lands: the list its number counts. */
+const TARGETS = {
+  "Stoktaki araç 3 Listeyi gör →": "Stok araçlar",
+  "Stok günü eşiği aşan 1 Listeyi gör →": "Stok araçlar",
+};
+
 test("QA gates", async () => {
   test.setTimeout(60 * 60_000);
   const { app, page } = await launchHost();
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    allow,
     routes: routes({ hasDialogs: true }),
   });
   const report = await runQa(page, qa, {
     out: join(import.meta.dirname, "../qa-report"),
+    checks: ["tour"],
   });
   await app.close();
   assertQaPassed(report);
 });
+
+// Every button of every screen, a few screens at a time: pressing them changes the data, so each
+// group starts on a sample of its own. What a button does depends on neither theme nor size.
+const GROUP = 5;
+const ALL = routes({ hasDialogs: true });
+for (let from = 0; from < ALL.length; from += GROUP) {
+  const group = ALL.slice(from, from + GROUP);
+  test(`QA buttons: ${group.map(({ name }) => name).join(", ")}`, async () => {
+    test.setTimeout(30 * 60_000);
+    const { app, page } = await launchHost();
+    await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+    const qa = defineQa({
+      app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+      allow,
+      routes: group,
+      targets: TARGETS,
+      viewports: [{ width: 1280, height: 800 }],
+      themes: ["light"],
+    });
+    const report = await runQa(page, qa, {
+      out: join(import.meta.dirname, `../qa-report/buttons-${from / GROUP}`),
+      checks: ["buttons"],
+    });
+    await app.close();
+    assertQaPassed(report);
+  });
+}
 
 test("QA gates of the read-only program", async () => {
   test.setTimeout(30 * 60_000);
   const { app, page } = await launchReadOnlyHost("Demir Ticaret");
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    allow,
     routes: routes({ hasDialogs: false }),
   });
   const report = await runQa(page, qa, {
     out: join(import.meta.dirname, "../qa-report/read-only"),
+    // Its buttons are the shell test's: which are greyed, which stay open.
+    checks: ["tour"],
   });
   await app.close();
   assertQaPassed(report);

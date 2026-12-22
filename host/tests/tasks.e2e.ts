@@ -134,6 +134,7 @@ test("a fleet and a gallery from the first start on", async () => {
   });
 
   await test.step("it goes to maintenance and comes back with its cost", async () => {
+    await tab(page, /^Özet/);
     await button(page, "Bakıma al").click();
     await fillDialog(page, { Neden: "Periyodik bakım" }, "Bakıma al");
     await expect(

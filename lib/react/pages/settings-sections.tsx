@@ -213,28 +213,26 @@ const useFirmSettings = (): SettingsSectionState => {
       if (licence.isDirty) await licence.save();
     },
     content: (
-      <>
-        {company.content}
-        <FormGrid>
-          <FormGridItem span={6}>
-            <Field
-              label="Yetki belgesi no"
-              hint="Taşıt tanıtım kartında ve taşıt teslim belgesinde yazar."
-              error={licence.errors["company.licenceNo"]}
-            >
-              {(props) => (
-                <Input
-                  {...props}
-                  value={licence.form?.no ?? ""}
-                  onChange={(event) =>
-                    licence.setForm({ no: event.target.value })
-                  }
-                />
-              )}
-            </Field>
-          </FormGridItem>
-        </FormGrid>
-      </>
+      <FormGrid>
+        <FormGridItem span={12}>{company.content}</FormGridItem>
+        <FormGridItem span={6}>
+          <Field
+            label="Yetki belgesi no"
+            hint="Taşıt tanıtım kartında ve taşıt teslim belgesinde yazar."
+            error={licence.errors["company.licenceNo"]}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                value={licence.form?.no ?? ""}
+                onChange={(event) =>
+                  licence.setForm({ no: event.target.value })
+                }
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
     ),
   };
 };
@@ -262,33 +260,37 @@ const useStockSettings = (): SettingsSectionState => {
     isSaving: settings.isSaving,
     onSave: settings.save,
     content: (
-      <>
-        <NumberFields
-          fields={STOCK_NUMBERS}
-          form={settings.form}
-          errors={settings.errors}
-          onChange={settings.setForm}
-        />
-        <Field
-          label="İlan metni"
-          hint={`Araçtan doldurulan alanlar: ${LISTING_MARKS.map((mark) => `{${mark}}`).join(" ")}. Boş olan alan ilana yazılmaz.`}
-          error={settings.errors[key]}
-        >
-          {(props) => (
-            <Textarea
-              {...props}
-              rows={8}
-              value={settings.form?.[key] ?? ""}
-              onChange={(event) =>
-                settings.setForm({
-                  ...settings.form,
-                  [key]: event.target.value,
-                })
-              }
-            />
-          )}
-        </Field>
-      </>
+      <FormGrid>
+        <FormGridItem span={12}>
+          <NumberFields
+            fields={STOCK_NUMBERS}
+            form={settings.form}
+            errors={settings.errors}
+            onChange={settings.setForm}
+          />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field
+            label="İlan metni"
+            hint={`Araçtan doldurulan alanlar: ${LISTING_MARKS.map((mark) => `{${mark}}`).join(" ")}. Boş olan alan ilana yazılmaz.`}
+            error={settings.errors[key]}
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={8}
+                value={settings.form?.[key] ?? ""}
+                onChange={(event) =>
+                  settings.setForm({
+                    ...settings.form,
+                    [key]: event.target.value,
+                  })
+                }
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
     ),
   };
 };

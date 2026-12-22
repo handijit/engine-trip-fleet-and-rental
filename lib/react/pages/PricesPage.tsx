@@ -1,5 +1,6 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
+  ContentCard,
   EditableGrid,
   Page,
   TableCard,
@@ -318,34 +319,36 @@ const PriceForm = ({
           testId="price-grid"
         />
       </TableCard>
-      <FormGrid>
-        <FormGridItem span={4}>
-          <Field
-            label="Geçerli olduğu ilk gün"
-            hint="Süre toplam gün sayısından bulunur; hafta sonu farkı yalnız 1–3 günlük kiralamaya eklenir."
-            error={save.fieldError("effectiveFrom")}
-          >
-            {(props) => (
-              <DateField
-                {...props}
-                value={from}
-                onChange={(event) => {
-                  setDirty(true);
-                  setFrom(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-      </FormGrid>
-      {history.length > 1 && (
-        <p>
-          {`Önceki listeler: ${history
-            .slice(1, 6)
-            .map(({ effectiveFrom }) => formatDay(effectiveFrom))
-            .join(", ")}`}
-        </p>
-      )}
+      <ContentCard title="Yürürlük">
+        <FormGrid>
+          <FormGridItem span={4}>
+            <Field
+              label="Geçerli olduğu ilk gün"
+              hint="Süre toplam gün sayısından bulunur; hafta sonu farkı yalnız 1–3 günlük kiralamaya eklenir."
+              error={save.fieldError("effectiveFrom")}
+            >
+              {(props) => (
+                <DateField
+                  {...props}
+                  value={from}
+                  onChange={(event) => {
+                    setDirty(true);
+                    setFrom(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        </FormGrid>
+        {history.length > 1 && (
+          <p>
+            {`Önceki listeler: ${history
+              .slice(1, 6)
+              .map(({ effectiveFrom }) => formatDay(effectiveFrom))
+              .join(", ")}`}
+          </p>
+        )}
+      </ContentCard>
       {dialog === "raise" && (
         <RaiseDialog
           classes={classes}

@@ -36,7 +36,7 @@ import { useState } from "react";
 import { AskFirst } from "../dialogs/confirm";
 import { MergeDialog } from "../dialogs/customer";
 import { ReasonDialog } from "../dialogs/reason";
-import { act, dayText, Fact, labelIn } from "../kit";
+import { nextStepOn, act, dayText, Fact, labelIn } from "../kit";
 import type { Named } from "../kit";
 import { FilesTab } from "../parts/files";
 import type { Route } from "../routes";
@@ -126,11 +126,11 @@ const CustomerPage = ({
     close();
     setRound((value) => value + 1);
   };
-  const edit = {
+  const step = nextStepOn(tab, {
     label: "Düzenle",
     isWrite: true,
     onClick: () => setDialog("edit"),
-  };
+  });
   return (
     <>
       <RecordPage
@@ -152,8 +152,9 @@ const CustomerPage = ({
           label: term("customer.plural"),
           onClick: () => navigation.navigate({ view: "customers" }),
         }}
-        nextStep={edit}
+        {...step.button}
         actions={[
+          ...step.menu,
           {
             id: "driver",
             label: "Kimlik ve ehliyet",

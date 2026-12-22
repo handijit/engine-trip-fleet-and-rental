@@ -13,7 +13,7 @@ import { COST, daysSql, EXPENSES } from "./modules/stock";
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "vehicles", label: "Araçlar" },
   { id: "stock", label: "Stok" },
-  { id: "party", label: "Müşteri hesabı" },
+  { id: "party", label: "Müşteriler" },
 ]);
 
 type Option = { readonly value: string; readonly label: string };

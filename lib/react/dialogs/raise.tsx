@@ -28,10 +28,10 @@ type RaisedRow = {
 };
 
 const STEPS = [
-  { value: "100", label: "1 TL" },
-  { value: "500", label: "5 TL" },
-  { value: "1000", label: "10 TL" },
-  { value: "5000", label: "50 TL" },
+  { value: "100", label: "1,00 TL" },
+  { value: "500", label: "5,00 TL" },
+  { value: "1000", label: "10,00 TL" },
+  { value: "5000", label: "50,00 TL" },
 ];
 
 /** Toplu değiştir: every price, or some classes' and seasons', by a rate or an amount. */
@@ -95,6 +95,10 @@ const RaiseDialog = ({
   );
   const raised = isReady ? (preview.data?.raised ?? []) : [];
   const save = useSave(["effectiveFrom"]);
+  // Said on the field once "Taslağa yaz" was pressed without it.
+  const [isAsked, setAsked] = useState(false);
+  const missing = (isEmpty: boolean, text: string): string | undefined =>
+    isAsked && isEmpty ? text : undefined;
   return (
     <WriteFormDialog
       isOpen
@@ -103,13 +107,13 @@ const RaiseDialog = ({
       description="Yeni fiyatlar taslağa yazılır; siz yürürlüğe koyana kadar kullanılmaz."
       submitLabel="Taslağa yaz"
       isSubmitting={save.isSaving}
-      isSubmitDisabled={raised.length === 0}
-      submitDisabledReason={
-        isReady ? "Bu seçimle değişen fiyat yok." : "Oranı ya da tutarı yazın."
-      }
+      isSubmitDisabled={isReady && raised.length === 0}
+      submitDisabledReason="Bu seçimle değişen fiyat yok."
       isDirty={size !== null}
       error={save.error ?? (isReady ? preview.error : null)}
       onSubmit={async () => {
+        setAsked(true);
+        if (!isReady) return;
         const isDone = await save.run(() =>
           call("rates.tariff.bulkRaise", input)
         );
@@ -159,7 +163,11 @@ const RaiseDialog = ({
         </FormGridItem>
         <FormGridItem span={6}>
           {form.kind === "percent" ? (
-            <Field label="Oran" isRequired>
+            <Field
+              label="Oran"
+              isRequired
+              error={missing(signed === 0, "Oranı yazın.")}
+            >
               {(props) => (
                 <PercentInput
                   {...props}
@@ -172,6 +180,7 @@ const RaiseDialog = ({
             <MoneyField
               label="Tutar"
               isRequired
+              error={missing(signed === 0, "Tutarı yazın.")}
               value={form.amount}
               onChange={(amount) => change({ amount })}
             />
@@ -235,7 +244,10 @@ const RaiseDialog = ({
           <Field
             label="Geçerli olduğu ilk gün"
             isRequired
-            error={save.fieldError("effectiveFrom")}
+            error={
+              missing(form.effectiveFrom === "", "Günü seçin.") ??
+              save.fieldError("effectiveFrom")
+            }
           >
             {(props) => (
               <DateField

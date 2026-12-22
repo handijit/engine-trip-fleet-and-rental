@@ -88,13 +88,13 @@ const HELP: readonly HelpArticle<Route>[] = [
   {
     id: "listing",
     title: "İlan metni ve tanıtım kartı",
-    summary: "Stok araç > İlan: metni kopyalayın, kartı yazdırın.",
+    summary: "Stok araç > İlan: metni kopyalayın, tanıtım kartını yazdırın.",
     body: (
       <p>
         İlan sekmesindeki metin araç bilgilerinden hazırlanır; Kopyala&apos;ya
         basıp ilan sitesine yapıştırın. Metnin kalıbını Ayarlar &gt; Stok
-        araçlar&apos;dan değiştirirsiniz. Araca konacak kartı Diğer işlemler
-        &gt; Taşıt tanıtım kartını yazdır&apos;dan alırsınız.
+        araçlar&apos;dan değiştirirsiniz. Araca konacak tanıtım kartını Diğer
+        işlemler &gt; Taşıt tanıtım kartını yazdır&apos;dan alırsınız.
       </p>
     ),
     keywords: ["ilan", "kopyala", "tanıtım kartı", "fiyat kartı"],

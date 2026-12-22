@@ -59,6 +59,37 @@ const dayText = (day: string | null | undefined): string | null =>
 const moneyText = (kurus: number | null | undefined): string | null =>
   kurus === null || kurus === undefined ? null : formatMoney(kurus as never);
 
+/** The tabs whose own act is the view's main one. */
+const OWN_ACT_TABS: readonly string[] = ["files", "damage"];
+type Step = {
+  readonly label: string;
+  readonly isWrite: boolean;
+  readonly onClick: () => void;
+};
+/** A record's next step: its main button, or first in its menu where the tab has a main act. */
+const nextStepOn = (
+  tab: string,
+  step: Step
+): {
+  readonly button?: { readonly nextStep: Step };
+  readonly menu: readonly (Omit<Step, "onClick"> & {
+    readonly id: string;
+    readonly onSelect: () => void;
+  })[];
+} =>
+  OWN_ACT_TABS.includes(tab)
+    ? {
+        menu: [
+          {
+            id: "next-step",
+            label: step.label,
+            isWrite: step.isWrite,
+            onSelect: step.onClick,
+          },
+        ],
+      }
+    : { button: { nextStep: step }, menu: [] };
+
 /**
  * A form's save: busy while it runs, a refusal said on its field (`fields`, those the form
  * draws) or else over the buttons; `run` answers whether it was saved.
@@ -238,6 +269,7 @@ const countText = (page: Page<unknown> | null, noun: string): string =>
 
 export type { Named, Option, Page };
 export {
+  nextStepOn,
   act,
   AttachmentsContext,
   countText,

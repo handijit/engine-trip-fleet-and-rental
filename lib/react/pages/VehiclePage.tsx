@@ -41,7 +41,15 @@ import {
   UpkeepDialog,
 } from "../dialogs/upkeep";
 import type { Plan } from "../dialogs/upkeep";
-import { act, dayText, Fact, kmText, labelIn, wallText } from "../kit";
+import {
+  nextStepOn,
+  act,
+  dayText,
+  Fact,
+  kmText,
+  labelIn,
+  wallText,
+} from "../kit";
 import { DamageTab } from "../parts/damage";
 import { ExpenseDialog, ExpensesTab } from "../parts/expenses";
 import { FilesTab } from "../parts/files";
@@ -130,6 +138,23 @@ const VehiclePage = ({
           km: vehicle.km,
           classId: vehicle.vehicle_class,
         };
+  const step = nextStepOn(
+    tab,
+    !has("upkeep")
+      ? { label: "Masraf ekle", isWrite: true, onClick: ask("expense") }
+      : isOff
+        ? {
+            label: "Müsait yap",
+            isWrite: true,
+            onClick: () =>
+              void act(async () => {
+                await call("upkeep.back", { vehicle: id });
+                toast.success(`${vehicle.plate} müsait.`);
+                changed();
+              }),
+          }
+        : { label: "Bakıma al", isWrite: true, onClick: ask("send") }
+  );
   return (
     <>
       <RecordPage
@@ -153,35 +178,25 @@ const VehiclePage = ({
           label: term("vehicle.plural"),
           onClick: () => navigation.navigate({ view: "vehicles" }),
         }}
-        nextStep={
-          !has("upkeep")
-            ? { label: "Masraf ekle", isWrite: true, onClick: ask("expense") }
-            : isOff
-              ? {
-                  label: "Müsait yap",
-                  isWrite: true,
-                  onClick: () =>
-                    void act(async () => {
-                      await call("upkeep.back", { vehicle: id });
-                      toast.success(`${vehicle.plate} müsait.`);
-                      changed();
-                    }),
-                }
-              : { label: "Bakıma al", isWrite: true, onClick: ask("send") }
-        }
+        {...step.button}
         actions={[
+          ...step.menu,
           {
             id: "edit",
             label: "Düzenle",
             isWrite: true,
             onSelect: ask("edit"),
           },
-          {
-            id: "expense",
-            label: "Masraf ekle",
-            isWrite: true,
-            onSelect: ask("expense"),
-          },
+          ...(has("upkeep")
+            ? [
+                {
+                  id: "expense",
+                  label: "Masraf ekle",
+                  isWrite: true,
+                  onSelect: ask("expense"),
+                },
+              ]
+            : []),
           {
             id: "meter",
             label: "Km yaz",

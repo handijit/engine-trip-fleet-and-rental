@@ -451,6 +451,7 @@ const MeterDialog = ({
 }: DialogProps): ReactElement => {
   const { call } = useEngine();
   const [km, setKm] = useState("");
+  const [isMissing, setMissing] = useState(false);
   const save = useSave(["km"]);
   return (
     <WriteFormDialog
@@ -459,11 +460,11 @@ const MeterDialog = ({
       title={`Km yaz · ${vehicle.plate}`}
       submitLabel="Kaydet"
       isSubmitting={save.isSaving}
-      isSubmitDisabled={km === ""}
-      submitDisabledReason="Km'yi yazın."
       isDirty={km !== ""}
       error={save.error}
       onSubmit={async () => {
+        setMissing(km === "");
+        if (km === "") return;
         const isDone = await save.run(async () => {
           const { suspicious } = await call<{ suspicious: boolean }>(
             "vehicles.meter.record",
@@ -484,7 +485,7 @@ const MeterDialog = ({
       <Field
         label="Km"
         isRequired
-        error={save.fieldError("km")}
+        error={isMissing && km === "" ? "Km'yi yazın." : save.fieldError("km")}
         hint={
           vehicle.km === null
             ? "Göstergede yazan km."
