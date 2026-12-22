@@ -201,7 +201,7 @@ describe("a month's tolls and fines (S04)", () => {
         version: rental.get("billing.invoice", invoice).version,
       });
     };
-    const [drafted] = rental.detail(id).invoices as [{ id: string }];
+    const drafted = rental.detail(id).invoices[0] as { id: string };
     const linesOf = (invoice: string) =>
       rental
         .call<{
