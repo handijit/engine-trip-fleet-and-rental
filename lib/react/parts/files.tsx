@@ -35,6 +35,8 @@ const FilesTab = ({
       title="Belgeler"
       today={todayIso()}
       hasOpenButton
+      // The record's next step is the page's main button.
+      isAddPrimary={false}
       {...(onChange === undefined ? {} : { onChange })}
     />
   );

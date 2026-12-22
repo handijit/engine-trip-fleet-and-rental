@@ -28,7 +28,9 @@ functions with their tests; no screen reaches them yet.
 ## Next, in this order
 
 1. `billing`: collection, deposit, invoice, the closing of the day (as engine-salon has the till);
-   then an expense and a purchase are paid from the till, where they are only owed today.
+   then an expense and a purchase are paid from the till, where they are only owed today. The lock
+   of a closed day also goes to `createEngineDataHost({ beforeWrite })`, else "Geri al" gets round
+   it; its test: an undo in a closed day is refused.
 2. `rental`: reservation → contract → handover → return, with the calendar over `fleet.planOf`; the
    handover's signature is an attachment (`signature_file_id` names its document), so that the
    backup has it.
@@ -52,6 +54,11 @@ customers. The limits are in the test, held by the middle of three reads.
 
 1,000 customers imported among 5,000: 64 s. The time is domain-party's and engine-kit's: each row's
 matching lists the cards, and `get` finds a card by an expression no index holds, a scan each.
+
+## Screens
+
+`npx playwright test --config host/playwright.config.ts qa`: the tour of every screen, tab and dialog
+in both themes and the size set, every button in groups of five screens, and the read-only program.
 
 ## Pitfalls
 

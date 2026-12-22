@@ -59,8 +59,8 @@ const dayText = (day: string | null | undefined): string | null =>
 const moneyText = (kurus: number | null | undefined): string | null =>
   kurus === null || kurus === undefined ? null : formatMoney(kurus as never);
 
-/** The tabs whose own act is the view's main one. */
-const OWN_ACT_TABS: readonly string[] = ["files", "damage"];
+/** The tabs whose own act is the view's main one: a sketch being drawn is saved there. */
+const OWN_ACT_TABS: readonly string[] = ["damage"];
 type Step = {
   readonly label: string;
   readonly isWrite: boolean;
