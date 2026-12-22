@@ -474,6 +474,7 @@ const handoverOperations = (
           swapped_from_id: line.id,
           swap_reason: input.reason,
         }) as unknown as LineRow;
+        contracts.update(contract.id, { vehicle_id: input.vehicle });
         const to = writeLook(next, "out", { ...input.to, at });
         contracts.notice(contract.id, next.id, "change");
         setVehicle(line.vehicle_id, input.from.vehicleStatus, input.reason);

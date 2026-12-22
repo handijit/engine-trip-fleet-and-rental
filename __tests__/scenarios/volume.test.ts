@@ -85,8 +85,8 @@ it.runIf(process.env["VOLUME"] === "1")(
     const stamp = "2, ?, ?";
     const contract = db.prepare(
       `INSERT INTO trip_rental_contract (id, version, created_at, updated_at, code, code_key, account_id,
-         kind, renter_is_consumer, cover_kind, status, starts_at, ends_at, km_limit_mode, price_json, total)
-       VALUES (?, ${stamp}, ?, ?, ?, 'short', 1, 'kasko', ?, ?, ?, 'unlimited', '{}', 500000)`
+         vehicle_id, search, kind, renter_is_consumer, cover_kind, status, starts_at, ends_at, km_limit_mode, price_json, total)
+       VALUES (?, ${stamp}, ?, ?, ?, ?, ?, 'short', 1, 'kasko', ?, ?, ?, 'unlimited', '{}', 500000)`
     );
     const line = db.prepare(
       `INSERT INTO trip_rental_line (id, version, created_at, updated_at, contract_id, vehicle_id,
@@ -100,8 +100,8 @@ it.runIf(process.env["VOLUME"] === "1")(
     const per = Math.ceil(CONTRACTS / VEHICLES);
     const charge = db.prepare(
       `INSERT INTO trip_chargeback (id, version, created_at, updated_at, kind, vehicle_id, occurred_at,
-         amount, fee_amount, source, source_hash, line_id, status)
-       VALUES (?, ${stamp}, ?, ?, ?, 4850, 1000, 'file', ?, ?, ?)`
+         amount, fee_amount, source, source_hash, line_id, status, place, search)
+       VALUES (?, ${stamp}, ?, ?, ?, 4850, 1000, 'file', ?, ?, ?, 'Kurtköy – Gebze', 'kurtkoy gebze')`
     );
     const debt = db.prepare(
       `INSERT INTO party_movement (id, version, created_at, updated_at, account_id, date, due_date, kind,
@@ -110,13 +110,15 @@ it.runIf(process.env["VOLUME"] === "1")(
     );
     // The last month's charges are not paid yet.
     const open = db.prepare(
-      "INSERT INTO party_open_item (movement_id, account_id, currency, open_amount) VALUES (?, ?, 'TRY', ?)"
+      `INSERT INTO party_open_item (movement_id, account_id, currency, open_amount, side, date, due_date, kind)
+       VALUES (?, ?, 'TRY', ?, 'debit', ?, ?, 'charge')`
     );
     const perContract = Math.ceil(CHARGES / CONTRACTS);
     db.exec("BEGIN");
     for (let index = 0; index < CONTRACTS; index += 1) {
       const offset = (index % per) - (per - 60);
       const id = crypto.randomUUID();
+      const vehicleId = (vehicles[Math.floor(index / per)] as Row).id;
       const [from, to] = [dayAt(offset), dayAt(offset + 1)];
       contract.run(
         id,
@@ -125,12 +127,13 @@ it.runIf(process.env["VOLUME"] === "1")(
         `K${String(index)}`,
         `K${String(index)}`,
         (customers[index % CUSTOMERS] as Row).id,
+        vehicleId,
+        `k${String(index)}`,
         offset < 0 ? "closed" : "open",
         from,
         to
       );
       const lineId = crypto.randomUUID();
-      const vehicleId = (vehicles[Math.floor(index / per)] as Row).id;
       const account = (customers[index % CUSTOMERS] as Row).id;
       line.run(
         lineId,
@@ -158,7 +161,13 @@ it.runIf(process.env["VOLUME"] === "1")(
           `K${String(index)}`
         );
         if (type === "trip.chargeback" && offset > -60)
-          open.run(movement, account, amount);
+          open.run(
+            movement,
+            account,
+            amount,
+            from.slice(0, 10),
+            from.slice(0, 10)
+          );
       };
       if (offset < 0) owe("trip.rental_contract", id, 500_000);
       for (let toll = 0; toll < perContract; toll += 1) {
@@ -229,6 +238,45 @@ it.runIf(process.env["VOLUME"] === "1")(
         "rentals, searched",
         300,
         read("rental.contract:list", { search: "K99" }),
+      ],
+      [
+        "rentals of a city's plates",
+        300,
+        read("rental.contract:list", { search: "34", limit: 100 }),
+      ],
+      [
+        "rentals of a plate",
+        300,
+        read("rental.contract:list", { search: "34 aa", limit: 100 }),
+      ],
+      [
+        "rentals of a name",
+        300,
+        read("rental.contract:list", { search: "çınar demir", limit: 100 }),
+      ],
+      [
+        "rentals of a model",
+        300,
+        read("rental.contract:list", { search: "clio", limit: 100 }),
+      ],
+      [
+        "charges to pass on, a city's plates",
+        300,
+        read("charges.chargeback:list", {
+          filters: { state: ["matched"] },
+          search: "34",
+          limit: 100,
+        }),
+      ],
+      [
+        "charges of a city's plates",
+        300,
+        read("charges.chargeback:list", { search: "34", limit: 100 }),
+      ],
+      [
+        "charges of a name",
+        300,
+        read("charges.chargeback:list", { search: "çınar demir", limit: 100 }),
       ],
       [
         "charges to pass on",

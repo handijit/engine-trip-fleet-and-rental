@@ -38,6 +38,8 @@ type ContractRow = {
   readonly version: number;
   readonly code: string;
   readonly account_id: string;
+  /** The vehicle of its last line. */
+  readonly vehicle_id: string;
   readonly kind: "long_term" | "short";
   readonly renter_is_consumer: number;
   readonly cover_kind: CoverKind;

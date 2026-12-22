@@ -202,6 +202,8 @@ const TABLES = {
         sql: "INTEGER NOT NULL CHECK ($ IN (0,1))",
         spec: { type: "boolean" },
       },
+      // The vehicle of its last line, kept here so that a search by plate reads one index.
+      vehicle_id: ref("trip_vehicle"),
       cover_kind: choice(["kasko", "own_cover"]),
       cover_deductible: scaled("kurus"),
       personal_accident_cover: flag(),
@@ -234,11 +236,9 @@ const TABLES = {
     search: ["code"],
     unique: [["code_key"]],
     index: [["status"], ["account_id"]],
-    // The top bar's search looks through every code, out of the index and not the rows.
     raw: [
-      "CREATE INDEX $_search_idx ON $ (search, id) WHERE deleted_at IS NULL",
-      // The same search from the newest on, which stops at the few it shows.
-      "CREATE INDEX $_recent_idx ON $ (starts_at, account_id, search, id) WHERE deleted_at IS NULL",
+      // A search reads this and no row: counted whole, shown from the newest until a page is full.
+      "CREATE INDEX $_recent_idx ON $ (starts_at, vehicle_id, account_id, search, id) WHERE deleted_at IS NULL",
     ],
     checks: [
       "ends_at > starts_at",

@@ -29,4 +29,13 @@ it("finds a renter's rentals in the top bar, the newest first, by every word", (
   expect(found(`ali ${String(plate)}`)).toEqual(newest);
   expect(found(codes[1] as string)).toEqual([codes[1]]);
   expect(found("ali yok")).toEqual([]);
+  // What folds to no word at all asks for nothing in particular.
+  expect(found("-")).toEqual([other, ...newest]);
+  const listed = (search: string) =>
+    rental.list("rental.contract", { search }).total;
+  expect([
+    listed("demir"),
+    listed(`veli ${String(plate)}`),
+    listed("yok"),
+  ]).toEqual([4, 1, 0]);
 });

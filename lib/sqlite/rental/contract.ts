@@ -38,7 +38,7 @@ import { rentalCompany } from "../company";
 import { day, id, reason, wallTime } from "../input";
 import { money } from "../money";
 import { quoteExtras, quoteRental } from "../quote";
-import { byContract, searchIn } from "../search";
+import { CONTRACT_HAS, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import {
@@ -65,14 +65,12 @@ const OPEN_AMOUNT = `(${openSql(TRIP_RECORD_TYPES.contract, "t.id")}
   + COALESCE((SELECT SUM(${openSql(TRIP_RECORD_TYPES.chargeback, "h.id")}) FROM trip_rental_line hl
       JOIN trip_chargeback h ON h.line_id = hl.id WHERE hl.contract_id = t.id), 0))`;
 
-const LAST_VEHICLE = `(SELECT l.vehicle_id FROM trip_rental_line l WHERE l.contract_id = t.id
-  AND l.deleted_at IS NULL ORDER BY l.starts_at DESC, l.created_at DESC LIMIT 1)`;
 const stateSql = (now: string): string => `CASE
   WHEN t.status = 'open' AND t.ends_at < '${now}' THEN 'overdue'
   WHEN t.status = 'returned' AND t.settled_at IS NOT NULL THEN 'settled' ELSE t.status END`;
 
 const contractRecord = (world: TripWorld): RecordService => {
-  const text = searchIn([byContract("t.id")]);
+  const text = searchIn([CONTRACT_HAS]);
   const { clock, data, wallNow } = world;
   const state = (): string => stateSql(wallNow());
   const returnsToday = (): string =>
@@ -83,7 +81,7 @@ const contractRecord = (world: TripWorld): RecordService => {
     `SELECT c.name AS party_name, v.id AS vehicle, ${plateSql("o.code")} AS plate,
       TRIM(p.make || ' ' || p.model) AS vehicle_name, ${OPEN_AMOUNT} AS open_amount
     FROM trip_rental_contract t
-      LEFT JOIN trip_vehicle v ON v.id = ${LAST_VEHICLE}
+      LEFT JOIN trip_vehicle v ON v.id = t.vehicle_id
       LEFT JOIN asset_object o ON o.id = v.object_id
       LEFT JOIN vehicle_profile p ON p.object_id = v.object_id AND p.deleted_at IS NULL
       LEFT JOIN party_account a ON a.id = t.account_id
@@ -465,6 +463,7 @@ const contractOperations = (
       sequences.next("trip.contract", { prefix: "KS-", width: 6 }).text;
     const row = {
       account_id: input.customer,
+      vehicle_id: input.vehicle,
       kind: input.kind,
       renter_is_consumer: isConsumer,
       cover_kind: input.coverKind,

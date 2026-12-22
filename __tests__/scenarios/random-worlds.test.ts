@@ -801,6 +801,17 @@ const INVARIANTS: readonly Invariant<World>[] = [
     },
   },
   {
+    // The vehicle a contract keeps for its search is that of its last line.
+    name: "a contract names its last vehicle",
+    check: (world) =>
+      all<Id>(
+        world,
+        `SELECT t.id AS id FROM trip_rental_contract t WHERE t.vehicle_id IS NOT (
+           SELECT l.vehicle_id FROM trip_rental_line l WHERE l.contract_id = t.id AND l.deleted_at IS NULL
+           ORDER BY l.starts_at DESC, l.created_at DESC, l.id DESC LIMIT 1)`
+      ).map(({ id }) => id),
+  },
+  {
     // 10: a consumer's contract has no deductible.
     name: "no consumer is asked for a deductible",
     check: (world) =>

@@ -250,7 +250,11 @@ describe("two cards of one customer (ORTAK section 17)", () => {
       ownership: "partnership",
       shares: [{ partner: going.id, share: 1_000 }],
     });
-    const rental = contract(trip, going);
+    const rental = contract(
+      trip,
+      going,
+      trip.vehicle(trip.vehicleClass("Ekonomi"))
+    );
     const contactOf = (row: Row): string =>
       (
         trip.engine().services.party.accounts.get(row.id as never) as {
@@ -341,8 +345,9 @@ describe("a contract's deductible (section 3.4/10)", () => {
   it("is only on casco and only for a renter who is no consumer", () => {
     const trip = openTrip();
     const renter = trip.customer("Kiracı");
+    const car = trip.vehicle(trip.vehicleClass("Ekonomi"));
     const write = (renter_is_consumer: number, cover_kind: string) => () =>
-      contract(trip, renter, {
+      contract(trip, renter, car, {
         renter_is_consumer,
         cover_kind,
         cover_deductible: tl(5_000),

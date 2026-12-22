@@ -168,11 +168,17 @@ const insert = (trip: Trip, table: string, values: Values): string => {
 };
 
 /** A contract as the rental module will write it. */
-const contract = (trip: Trip, renter: Row, more: Values = {}): string =>
+const contract = (
+  trip: Trip,
+  renter: Row,
+  vehicle: Row,
+  more: Values = {}
+): string =>
   insert(trip, "trip_rental_contract", {
     code: `K${randomUUID().slice(0, 8)}`,
     code_key: randomUUID().slice(0, 8),
     account_id: renter.id,
+    vehicle_id: vehicle.id,
     kind: "short",
     renter_is_consumer: 1,
     cover_kind: "kasko",
@@ -194,7 +200,7 @@ const rent = (
   status = "reserved"
 ): string =>
   insert(trip, "trip_rental_line", {
-    contract_id: contract(trip, trip.customer("Kiracı"), {
+    contract_id: contract(trip, trip.customer("Kiracı"), vehicle, {
       starts_at,
       ends_at,
     }),
