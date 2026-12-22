@@ -1,14 +1,16 @@
 import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
+import type { TripSampleScript } from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
 
-import type { Rgb } from "./sample-files";
+import { attachSample } from "./files";
+import type { Rgb } from "./files";
 import {
   closeTills,
   issueInvoices,
   lira,
   nationalId,
   sampleTools,
-} from "./sample-parts";
-import type { SampleRow, TripSampleScript, Values } from "./sample-parts";
+} from "./parts";
+import type { SampleRow, Values } from "./parts";
 
 const CARS = [
   ["Volkswagen", "Passat", "sedan", 1_180_000],
@@ -178,7 +180,7 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
     stock[index] = card;
     for (const category of ["Ruhsat", "Ekspertiz raporu", "Fotoğraf"])
       if (!PAPERS_MISSING.includes(index) || category === "Ruhsat")
-        context.attach({
+        attachSample(context, {
           entity: { type: TRIP_RECORD_TYPES.stockVehicle, id: card.id },
           category,
           subject: `${String(card["plate"])} ${category === "Fotoğraf" ? "Foto" : category}`,

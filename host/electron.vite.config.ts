@@ -19,7 +19,7 @@ const alias = [
     replacement: dir("../lib/styles.css"),
   },
   {
-    find: /^@handijitcom\/engine-trip-fleet-and-rental\/(sqlite|react|main|preload|testing)$/,
+    find: /^@handijitcom\/engine-trip-fleet-and-rental\/(sqlite|react|main|preload|sample|testing)$/,
     replacement: `${dir("../lib")}/$1.ts`,
   },
 ];

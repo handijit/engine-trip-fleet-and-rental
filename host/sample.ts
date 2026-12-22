@@ -1,7 +1,7 @@
 import {
   GALLERY_SAMPLE,
   RENTAL_SAMPLE,
-} from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
+} from "@handijitcom/engine-trip-fleet-and-rental/sample";
 import type { TripSampleScript } from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
 
 /** The host's sample: the rental program's and the gallery's, one after the other. */

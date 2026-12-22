@@ -1,19 +1,6 @@
 import { addDays } from "@handijitcom/date";
-import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
+import type { TripSampleScript } from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
 
-import type { SampleFile } from "./sample-files";
-
-/** What the engine's sample scripts are told besides. */
-type TripSampleExtra = {
-  /**
-   * Does something without asking for the files a sale needs or the company's facts a contract
-   * is printed with: the sample is loaded before they are written, and never makes them up.
-   */
-  readonly withoutPapers: (work: () => void) => void;
-  /** Puts a file beside a record: a page, or the picture of a car. */
-  readonly attach: (file: SampleFile) => void;
-};
-type TripSampleScript = SampleScript<TripSampleExtra>;
 type Call = Parameters<TripSampleScript>[0];
 type Context = Parameters<TripSampleScript>[1];
 type Values = Readonly<Record<string, unknown>>;
@@ -104,5 +91,5 @@ const closeTills = ({ call, plan }: SampleTools, days: number): void => {
     });
 };
 
-export type { SampleRow, TripSampleExtra, TripSampleScript, Values };
+export type { Context, SampleRow, Values };
 export { closeTills, issueInvoices, lira, nationalId, sampleTools };

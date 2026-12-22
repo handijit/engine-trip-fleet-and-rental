@@ -5,7 +5,16 @@ import { library, patterns } from "@handijitcom/config/eslint";
 // its published name, so a program that loads several holds one copy of each.
 const otherEntries = (own) => ({
   group: [
-    ...["shared", "sqlite", "react", "testing", "main", "preload", "types"]
+    ...[
+      "shared",
+      "sqlite",
+      "react",
+      "sample",
+      "testing",
+      "main",
+      "preload",
+      "types",
+    ]
       .filter((entry) => entry !== own)
       .flatMap((entry) => [`../${entry}/*`, `../../${entry}/*`]),
     "../index",
@@ -97,6 +106,17 @@ export default [
       preload: {
         environment: "preload",
         restrict: [otherEntries("preload")],
+      },
+      // The sample, in the data process: scripts over the operations, and the files they write.
+      sample: {
+        environment: "main",
+        zod: "forbid",
+        restrict: [
+          otherEntries("sample"),
+          NO_REACT,
+          NO_COMPONENTS,
+          NO_ELECTRON,
+        ],
       },
       // Tests of a program or a package that builds on the engine (a test world).
       testing: {

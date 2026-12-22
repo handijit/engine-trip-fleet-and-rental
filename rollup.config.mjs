@@ -9,6 +9,8 @@ const ENTRIES = [
   { name: "sqlite", isClient: false },
   // Components: client modules for React Server Components bundlers.
   { name: "react", isClient: true },
+  // The sample writes files, which the sqlite entry does not: a program loads it in its data process.
+  { name: "sample", isClient: false },
   { name: "testing", isClient: false },
   { name: "main", isClient: false },
   { name: "preload", isClient: false },

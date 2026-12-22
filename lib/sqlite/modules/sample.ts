@@ -3,8 +3,7 @@ import { SAMPLE_CHANNELS } from "@handijitcom/engine-kit";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 
 import { TRIP_MIGRATION_CHAIN } from "../chain";
-import { attachSample } from "../sample-files";
-import type { TripSampleScript } from "../sample-parts";
+import type { TripSampleScript } from "../sample-script";
 import type { TripWorld } from "../world";
 
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
@@ -25,7 +24,15 @@ const sampleModule = (
       services.treasury.rebuildBalances();
     },
     extra: {
-      attach: (file) => attachSample(world, file),
+      dataFile: (
+        data.db
+          .prepare("SELECT file FROM pragma_database_list WHERE name = 'main'")
+          .get() as { file: string }
+      ).file,
+      attach: ({ document, file }) => {
+        services.attachments.putFile(file);
+        services.attachments.createDocument(document);
+      },
       withoutPapers: (work) => {
         hooks.papers.isAsked = false;
         try {

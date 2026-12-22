@@ -31,6 +31,11 @@ const RULES = {
     ],
     deny: [],
   },
+  // The sample's papers and pictures are written beside the data file, in the data process.
+  sample: {
+    allow: [PURE, /^node:(crypto|fs|path|zlib)$/, SELF],
+    deny: [NO_PAGE_KIT],
+  },
   testing: {
     allow: [
       PURE,

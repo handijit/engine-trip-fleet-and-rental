@@ -6,7 +6,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { fileTypeOfExtension } from "@handijitcom/domain-attachment";
 import type { EntityRef } from "@handijitcom/domain-attachment";
 
-import type { TripWorld } from "./world";
+import type { Context } from "./parts";
 
 const [WIDTH, HEIGHT] = [640, 400];
 type Rgb = readonly [number, number, number];
@@ -81,39 +81,38 @@ type SampleFile = {
 
 /** Puts a sample's file beside the company's data, where main keeps them, and records it. */
 const attachSample = (
-  { data, services: { attachments } }: TripWorld,
+  { attach, dataFile }: Context,
   { category, entity, issuedOn, paint, subject }: SampleFile
 ): void => {
   const extension = paint === undefined ? "pdf" : "png";
   const bytes =
     paint === undefined ? samplePage(subject) : carPicture(paint, subject);
   const hash = createHash("sha256").update(bytes).digest("hex");
-  const { file } = data.db
-    .prepare("SELECT file FROM pragma_database_list WHERE name = 'main'")
-    .get() as { file: string };
-  const folder = join(dirname(file), "attachments");
+  const folder = join(dirname(dataFile), "attachments");
   const storedName = `${hash}.${extension}`;
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, storedName), bytes);
   const { kind, mime } = fileTypeOfExtension(extension) as NonNullable<
     ReturnType<typeof fileTypeOfExtension>
   >;
-  attachments.putFile({
-    hash,
-    storedName,
-    size: bytes.length,
-    mime,
-    extension,
-    kind,
-    width: paint === undefined ? null : WIDTH,
-    height: paint === undefined ? null : HEIGHT,
-    thumbnail: null,
-  });
-  attachments.createDocument({
-    entity,
-    category,
-    issuedOn,
-    file: { hash, fileName: `${category}.${extension}` },
+  attach({
+    file: {
+      hash,
+      storedName,
+      size: bytes.length,
+      mime,
+      extension,
+      kind,
+      width: paint === undefined ? null : WIDTH,
+      height: paint === undefined ? null : HEIGHT,
+      thumbnail: null,
+    },
+    document: {
+      entity,
+      category,
+      issuedOn,
+      file: { hash, fileName: `${category}.${extension}` },
+    },
   });
 };
 

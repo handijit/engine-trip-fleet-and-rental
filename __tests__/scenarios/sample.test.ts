@@ -8,7 +8,7 @@ import {
 import {
   GALLERY_SAMPLE,
   RENTAL_SAMPLE,
-} from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
+} from "@handijitcom/engine-trip-fleet-and-rental/sample";
 import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";

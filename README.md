@@ -10,6 +10,7 @@ one-line entries; everything a user sees and every rule of the data comes from h
 | `/react`      | the page         | `TripProgram`, the whole program                            |
 | `/main`       | the main process | `tripProgramOptions` for app-kit's `startProgram`           |
 | `/preload`    | the preload      | `exposeTripProgramBridge`                                   |
+| `/sample`     | data process     | `RENTAL_SAMPLE`, `GALLERY_SAMPLE`                           |
 | `/testing`    | tests            | `createTestWorld`                                           |
 | `/styles.css` | the page         | the one stylesheet a program imports                        |
 

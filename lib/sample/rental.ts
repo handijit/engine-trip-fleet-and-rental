@@ -1,11 +1,13 @@
+import type { TripSampleScript } from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
+
 import {
   closeTills,
   issueInvoices,
   lira,
   nationalId,
   sampleTools,
-} from "./sample-parts";
-import type { SampleRow, TripSampleScript, Values } from "./sample-parts";
+} from "./parts";
+import type { SampleRow, Values } from "./parts";
 
 const FLEET = [
   ["Renault", "Clio", "EKO", "hatchback"],

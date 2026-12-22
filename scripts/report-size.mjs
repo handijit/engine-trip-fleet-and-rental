@@ -9,11 +9,20 @@ const BUDGETS = {
   "build/index.mjs": 36_000,
   "build/sqlite.mjs": 130_000,
   "build/react.mjs": 107_000,
+  "build/sample.mjs": 12_000,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,
 };
-const ENTRIES = ["index", "sqlite", "react", "testing", "main", "preload"];
+const ENTRIES = [
+  "index",
+  "sqlite",
+  "react",
+  "sample",
+  "testing",
+  "main",
+  "preload",
+];
 const OUTPUTS = [
   ...Object.keys(BUDGETS),
   ...ENTRIES.map((entry) => `build/${entry}.cjs`),

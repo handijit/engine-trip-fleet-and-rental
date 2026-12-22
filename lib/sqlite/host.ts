@@ -22,7 +22,7 @@ import { partyModule } from "./modules/party";
 import { ratesModule } from "./modules/rates";
 import { rentalModule } from "./modules/rental";
 import { sampleModule } from "./modules/sample";
-import type { TripSampleScript } from "./sample-parts";
+import type { TripSampleScript } from "./sample-script";
 import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { stockModule } from "./modules/stock";

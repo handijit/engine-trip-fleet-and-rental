@@ -20,10 +20,11 @@ cat > check.cjs <<'JS'
 const NAME = "@handijitcom/engine-trip-fleet-and-rental";
 
 /** The same work on the entries of either format. */
-module.exports = ({ pure, sqlite, react, testing, resolve, format }) => {
+module.exports = ({ pure, sqlite, react, sample, testing, resolve, format }) => {
   if (typeof react.TripProgram !== "function") throw new Error(`${format}: the react entry is broken`);
   if (sqlite.TRIP_MIGRATION_CHAIN.at(-1).name !== "trip") throw new Error(`${format}: the sqlite entry is broken`);
   if (!pure.TRIP_CHANNELS.all.includes("core.settings.get")) throw new Error(`${format}: the pure entry is broken`);
+  if (typeof sample.RENTAL_SAMPLE !== "function") throw new Error(`${format}: the sample entry is broken`);
   const world = testing.createTestWorld();
   try {
     if (world.call("shell.firstRun").due !== true) throw new Error(`${format}: the testing entry is broken`);
@@ -43,15 +44,17 @@ import check from "./check.cjs";
 import * as pure from "@handijitcom/engine-trip-fleet-and-rental";
 import * as react from "@handijitcom/engine-trip-fleet-and-rental/react";
 import * as sqlite from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
+import * as sample from "@handijitcom/engine-trip-fleet-and-rental/sample";
 import * as testing from "@handijitcom/engine-trip-fleet-and-rental/testing";
 
-check({ pure, react, sqlite, testing, resolve: (name) => import.meta.resolve(name), format: "ESM" });
+check({ pure, react, sqlite, sample, testing, resolve: (name) => import.meta.resolve(name), format: "ESM" });
 JS
 cat > cjs.cjs <<'JS'
 require("./check.cjs")({
   pure: require("@handijitcom/engine-trip-fleet-and-rental"),
   react: require("@handijitcom/engine-trip-fleet-and-rental/react"),
   sqlite: require("@handijitcom/engine-trip-fleet-and-rental/sqlite"),
+  sample: require("@handijitcom/engine-trip-fleet-and-rental/sample"),
   testing: require("@handijitcom/engine-trip-fleet-and-rental/testing"),
   resolve: require.resolve,
   format: "CJS",

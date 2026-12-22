@@ -9,10 +9,11 @@ export default library({
     index: { path: "^lib/(index\\.ts$|shared/|types/)", environment: "shared" },
     sqlite: { environment: "main" },
     react: { environment: "renderer" },
+    sample: { environment: "main" },
     testing: { environment: "main" },
     main: { environment: "main" },
     preload: { environment: "preload" },
   },
   // The entry barrels are what consumers import; nothing in lib/ imports them by path.
-  entries: ["^lib/(index|sqlite|react|testing|main|preload)\\.ts$"],
+  entries: ["^lib/(index|sqlite|react|sample|testing|main|preload)\\.ts$"],
 });

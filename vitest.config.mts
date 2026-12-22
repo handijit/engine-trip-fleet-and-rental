@@ -16,6 +16,7 @@ const preset = library({
     "lib/index.ts",
     "lib/sqlite.ts",
     "lib/react.ts",
+    "lib/sample.ts",
     "lib/testing.ts",
     "lib/main.ts",
     "lib/preload.ts",
@@ -66,7 +67,7 @@ export default mergeConfig(
           replacement: `${lib}index.ts`,
         },
         {
-          find: /^@handijitcom\/engine-trip-fleet-and-rental\/(sqlite|react|testing|main|preload)$/,
+          find: /^@handijitcom\/engine-trip-fleet-and-rental\/(sqlite|react|sample|testing|main|preload)$/,
           replacement: `${lib}$1.ts`,
         },
       ],

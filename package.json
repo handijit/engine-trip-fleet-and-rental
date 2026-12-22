@@ -52,6 +52,17 @@
       },
       "default": "./build/react.mjs"
     },
+    "./sample": {
+      "import": {
+        "types": "./build/sample.d.mts",
+        "default": "./build/sample.mjs"
+      },
+      "require": {
+        "types": "./build/sample.d.ts",
+        "default": "./build/sample.cjs"
+      },
+      "default": "./build/sample.mjs"
+    },
     "./testing": {
       "import": {
         "types": "./build/testing.d.mts",
@@ -95,6 +106,9 @@
       ],
       "react": [
         "./build/react.d.ts"
+      ],
+      "sample": [
+        "./build/sample.d.ts"
       ],
       "testing": [
         "./build/testing.d.ts"
