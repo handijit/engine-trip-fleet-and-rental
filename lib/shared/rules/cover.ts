@@ -21,9 +21,5 @@ const hasDeductible = ({
 const isCoverAllowed = (cover: Cover): boolean =>
   cover.deductible === 0 || (cover.deductible > 0 && hasDeductible(cover));
 
-/** What of the deductible a renter owes for a damage of theirs: nothing without the right to it. */
-const deductibleOwed = (cover: Cover, damage: number): number =>
-  hasDeductible(cover) ? Math.min(cover.deductible, damage) : 0;
-
 export type { Cover, CoverKind };
-export { deductibleOwed, hasDeductible, isCoverAllowed };
+export { hasDeductible, isCoverAllowed };

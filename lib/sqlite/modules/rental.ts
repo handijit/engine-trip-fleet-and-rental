@@ -1,0 +1,299 @@
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  heldUntil,
+  NOTICE_KINDS,
+  RESERVATION,
+  tripError,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import { addDays } from "@handijitcom/date";
+import { formatPlate } from "@handijitcom/domain-vehicle";
+import { z } from "zod";
+
+import type { Charges } from "../charges";
+import type { Contracts, HandoverRow } from "../contracts";
+import type { TodayItem } from "../hooks";
+import { id } from "../input";
+import {
+  bookedOf,
+  isReservationRegulated,
+  registerRentalMoney,
+} from "../rental-money";
+import { contractOperations } from "../rental/contract";
+import { handoverOperations } from "../rental/handover";
+import { planOperations } from "../rental/plan";
+import { paidFor, reservationOperations } from "../rental/reservations";
+import { returnOperations } from "../rental/return";
+import { plateSql } from "../vehicle-card";
+import type { TripWorld } from "../world";
+import { dayText } from "./billing";
+
+/** A moment as the lists say it: `24.12.2026 10:00`. */
+const momentText = (at: string): string =>
+  `${dayText(at.slice(0, 10))} ${at.slice(11)}`;
+
+const LINE = `SELECT l.id AS id, l.contract_id AS contract, l.starts_at AS startsAt,
+    l.ends_at AS endsAt, l.status AS status, t.code AS code, n.name AS name,
+    (SELECT ${plateSql("o.code")} FROM trip_vehicle v JOIN asset_object o ON o.id = v.object_id
+      WHERE v.id = l.vehicle_id) AS plate
+  FROM trip_rental_line l JOIN trip_rental_contract t ON t.id = l.contract_id
+  JOIN party_account a ON a.id = t.account_id JOIN party_contact n ON n.id = a.contact_id
+  WHERE l.deleted_at IS NULL`;
+type Line = {
+  readonly id: string;
+  readonly contract: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly status: string;
+  readonly code: string;
+  readonly name: string;
+  readonly plate: string;
+};
+
+/** `rental`: the plan, the reservations, the contracts, the handovers and what a return leaves. */
+const rentalModule = (
+  world: TripWorld,
+  contracts: Contracts,
+  charges: Charges
+): OperationTable => {
+  const { data, hooks, operations, services, wallNow } = world;
+  registerRentalMoney(world, contracts);
+
+  const linesWhere = (where: string, ...params: string[]): Line[] =>
+    data.db
+      .prepare(`${LINE} AND ${where} ORDER BY l.starts_at, l.id`)
+      .all(...params) as Line[];
+  /** The rentals whose vehicle leaves until the end of a day. */
+  const leaving = (today: string): Line[] =>
+    linesWhere("l.status = 'reserved' AND l.starts_at < ?", addDays(today, 1));
+  const outside = (): Line[] => linesWhere("l.status = 'out'");
+  const waitingNotices = () =>
+    data.db
+      .prepare(
+        `SELECT s.id AS id, s.kind AS kind, s.contract_id AS contract, t.code AS code
+         FROM trip_rental_notice s JOIN trip_rental_contract t ON t.id = s.contract_id
+         WHERE s.status = 'pending' AND s.deleted_at IS NULL ORDER BY s.created_at, s.id`
+      )
+      .all() as { id: string; kind: string; contract: string; code: string }[];
+  const reservationsWhere = (filters: Record<string, unknown>) =>
+    world.record(RESERVATION.id).list({
+      search: "",
+      filters: filters as never,
+      sort: { field: "pickup_at", direction: "asc" },
+      offset: 0,
+      limit: 1_000,
+    }).rows;
+
+  hooks.todayFigures.push((today) => {
+    const now = wallNow();
+    const out = outside();
+    return {
+      leavingToday: leaving(today).length,
+      returningToday: out.filter(
+        ({ endsAt }) => endsAt >= now && endsAt < addDays(today, 1)
+      ).length,
+      overdue: out.filter(({ endsAt }) => endsAt < now).length,
+      pendingNotices: waitingNotices().length,
+    };
+  });
+  hooks.todayItems.push((today) => {
+    const now = wallNow();
+    const lineItem = (
+      line: Line,
+      group: string,
+      text: string,
+      tone: TodayItem["tone"]
+    ): TodayItem => ({
+      group,
+      id: line.id,
+      record: line.contract,
+      title: `${line.plate} · ${line.name}`,
+      text,
+      tone,
+    });
+    return [
+      ...outside()
+        .filter(({ endsAt }) => endsAt < addDays(today, 1))
+        .map((line) =>
+          line.endsAt < now
+            ? lineItem(
+                line,
+                "overdue",
+                `Dönüşü ${momentText(line.endsAt)} idi`,
+                "danger"
+              )
+            : lineItem(
+                line,
+                "returning",
+                `Bugün ${line.endsAt.slice(11)} dönecek`,
+                "info"
+              )
+        ),
+      ...leaving(today).map((line) =>
+        lineItem(
+          line,
+          "leaving",
+          line.startsAt < now
+            ? `Teslimi ${momentText(line.startsAt)} idi`
+            : `Bugün ${line.startsAt.slice(11)} teslim edilecek`,
+          line.startsAt < now ? "warning" : "info"
+        )
+      ),
+      ...reservationsWhere({ open: true })
+        .filter((row) => (row["pickup_at"] as string) < addDays(today, 1))
+        .map((row): TodayItem => {
+          const isHeld =
+            !isReservationRegulated(world, row) ||
+            now < heldUntil(bookedOf(row));
+          const isPast = (row["pickup_at"] as string) < now;
+          return {
+            group: "reservations",
+            id: row.id,
+            record: row.id,
+            title: row["title"] as string,
+            text: isPast
+              ? isHeld
+                ? `Alışı ${momentText(row["pickup_at"] as string)} idi`
+                : "Gelmedi, bekleme süresi doldu"
+              : `Bugün ${(row["pickup_at"] as string).slice(11)} alacak`,
+            tone: isPast ? "warning" : "info",
+          };
+        }),
+      ...reservationsWhere({ "plate-missing": true }).map((row): TodayItem => ({
+        group: "plates",
+        id: `plate:${row.id}`,
+        record: row.id,
+        title: row["title"] as string,
+        text: `Plakası atanmamış, alış ${momentText(row["pickup_at"] as string)}`,
+        tone: "warning",
+      })),
+      // What was paid for a reservation that ended goes back within seven days (md. 11).
+      ...reservationsWhere({ status: ["cancelled", "no_show"] }).flatMap(
+        (row): TodayItem[] => {
+          const customer = row["customer"] as string | null;
+          if (
+            customer === null ||
+            paidFor(world, row.id) === 0 ||
+            services.party.ledger.accountSummary(customer as never).balance >= 0
+          )
+            return [];
+          const back = addDays(row["cancelled_on"] as string, 7);
+          return [
+            {
+              group: "refunds",
+              id: `refund:${row.id}`,
+              record: customer,
+              title: row["title"] as string,
+              text: `Ödediği tutar en geç ${dayText(back)} iade edilir`,
+              tone: back < today ? "danger" : "warning",
+            },
+          ];
+        }
+      ),
+      ...(
+        data.db
+          .prepare(
+            `SELECT h.id AS id, l.contract_id AS contract, t.code AS code
+             FROM trip_handover h JOIN trip_rental_line l ON l.id = h.line_id
+             JOIN trip_rental_contract t ON t.id = l.contract_id
+             WHERE h.given_as = '' AND h.deleted_at IS NULL ORDER BY h.at, h.id`
+          )
+          .all() as { id: string; contract: string; code: string }[]
+      ).map((row): TodayItem => ({
+        group: "papers",
+        id: `paper:${row.id}`,
+        record: row.contract,
+        title: row.code,
+        text: "Tutanağın nüshası kiracıya verilmedi",
+        tone: "danger",
+      })),
+      ...waitingNotices().map(
+        ({ id: notice, kind, contract, code }): TodayItem => ({
+          group: "notices",
+          id: notice,
+          record: contract,
+          title: code,
+          text: `${noticeName(kind)} bekliyor`,
+          tone: "warning",
+        })
+      ),
+    ];
+  });
+
+  /** What is typed into the police's rental screen, line by line, to be copied. */
+  const noticeText = (noticeId: string): string => {
+    const notice = contracts.notices.get(noticeId);
+    if (notice === undefined)
+      throw tripError("NOT_FOUND", "Bildirim bulunamadı.");
+    const contract = contracts.need(notice["contract_id"] as string);
+    const line = contracts.lines.require(notice["line_id"] as string);
+    const { objectId } = world.cards.keysOf(line["vehicle_id"] as string);
+    const card = world.cards.profile(objectId);
+    const out = contracts.handoverOf(
+      line["id"] as string,
+      "out"
+    ) as HandoverRow;
+    const back = contracts.handoverOf(line["id"] as string, "in");
+    return [
+      noticeName(notice["kind"] as string),
+      `Plaka: ${formatPlate(card.plate)}`,
+      `Araç: ${card.make} ${card.model}`,
+      `Sözleşme no: ${contract.code}`,
+      ...contracts
+        .driversOf(contract.id)
+        .map(
+          (driver) =>
+            `${driver.role === "renter" ? "Sürücü" : "Ek sürücü"}: ${driverName(world, driver.contact_id)}, kimlik no ${driver.id_no}, ehliyet no ${driver.licence_no}`
+        ),
+      `Teslim: ${momentText(out.at)}`,
+      ...(back === null
+        ? [`Planlanan dönüş: ${momentText(contract.ends_at)}`]
+        : [`Dönüş: ${momentText(back.left_at ?? back.at)}`]),
+    ].join("\n");
+  };
+
+  return {
+    ...planOperations(world),
+    ...reservationOperations(world, contracts),
+    ...contractOperations(world, contracts),
+    ...handoverOperations(world, contracts),
+    ...returnOperations(world, contracts, charges),
+    ...operationTable(operations, "rental", {
+      "rental.notice.text": operation({
+        input: z.object({ notice: id }),
+        run: ({ notice }) => ({ text: noticeText(notice) }),
+      }),
+      "rental.notice.markManual": operation({
+        input: z.object({
+          notices: z.array(id).min(1).max(500),
+          reference: z.string().trim().max(60).default(""),
+        }),
+        undo: "Bildirim yapıldı işaretlendi",
+        run: ({ notices, reference }) => {
+          for (const each of notices) {
+            const row = contracts.notices.get(each);
+            if (row === undefined)
+              throw tripError("NOT_FOUND", "Bildirim bulunamadı.");
+            if (row["status"] === "pending")
+              contracts.notices.update(each, row["version"] as number, {
+                status: "manual_done",
+                done_at: data.now(),
+                reference,
+              });
+          }
+        },
+      }),
+    }),
+  };
+};
+
+const noticeName = (kind: string): string =>
+  NOTICE_KINDS.find(({ value }) => value === kind)?.label as string;
+
+/** A person's name by the card. */
+const driverName = (
+  { services }: Pick<TripWorld, "services">,
+  contact: string
+): string => services.party.contacts.get(contact as never)?.name as string;
+
+export { driverName, momentText, rentalModule };

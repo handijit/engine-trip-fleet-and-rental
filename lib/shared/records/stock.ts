@@ -1,4 +1,5 @@
 import type { FieldIssue } from "@handijitcom/data";
+import { plateKey } from "@handijitcom/domain-vehicle";
 import { defineRecord } from "@handijitcom/engine-kit";
 
 import type { Tone } from "../types";
@@ -269,6 +270,7 @@ const STOCK_VEHICLE = defineRecord({
   },
   import: {
     key: "plate",
+    fold: { plate: plateKey },
     headers: {
       ...CARD_HEADERS,
       acquired_on: ["alış tarihi"],

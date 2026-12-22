@@ -277,7 +277,10 @@ const TABLES = {
       contact_id_no: text,
       contact_email: text,
       additional_driver: text,
+      // The price it was promised at, which a cancellation is counted from.
+      price_json: object,
       cancel_reason: text,
+      cancelled_on: optionalDay,
       contract_id: optionalRef("trip_rental_contract"),
     },
     search: ["code", "contact_name", "phone_e164"],
@@ -304,6 +307,8 @@ const TABLES = {
       status: choice(["draft", "open", "returned", "closed", "cancelled"]),
       starts_at: wallTime,
       ends_at: wallTime,
+      // The end the contract was signed with, once it was extended.
+      extended_from: optionalText,
       pickup_place: text,
       return_place: text,
       km_limit_mode: choice(["daily", "total", "unlimited"]),
@@ -320,6 +325,9 @@ const TABLES = {
       manual_reason: text,
       special_terms: text,
       billing_schedule_id: optionalId,
+      cancel_reason: text,
+      // When the differences of the return were settled, with something to charge or without.
+      settled_at: optionalInstant,
       closed_at: optionalInstant,
     },
     search: ["code"],
@@ -332,6 +340,7 @@ const TABLES = {
       "km_limit_mode = 'unlimited' OR km_limit IS NOT NULL",
       "price_manual = 0 OR manual_reason <> ''",
       "kind = 'long_term' OR billing_schedule_id IS NULL",
+      "status <> 'cancelled' OR cancel_reason <> ''",
     ],
   },
   rental_line: {
@@ -341,7 +350,7 @@ const TABLES = {
       starts_at: wallTime,
       ends_at: wallTime,
       returned_at: optionalWallTime,
-      status: choice(["reserved", "out", "returned", "swapped"]),
+      status: choice(["reserved", "out", "returned", "swapped", "cancelled"]),
       swapped_from_id: optionalRef("trip_rental_line"),
       swap_reason: text,
     },
@@ -399,7 +408,10 @@ const TABLES = {
       contactless: flag(),
       left_at: optionalWallTime,
       note: text,
-      signature_file_id: optionalText,
+      // The renter's signature as a picture; empty: signed on the paper.
+      signature: text,
+      // How the renter was given the copy (Kiralama Yön. md. 10/1, 16/6); empty: not yet.
+      given_as: choiceOrEmpty(["paper", "electronic"]),
     },
     unique: [["line_id", "kind"]],
     checks: ["contactless = 0 OR (kind = 'in' AND left_at IS NOT NULL)"],
@@ -441,6 +453,7 @@ const TABLES = {
         "toll_violation",
         "traffic_fine",
         "damage",
+        "value_loss",
         "fuel",
         "extra_km",
         "late_return",
@@ -461,11 +474,16 @@ const TABLES = {
       line_id: optionalRef("trip_rental_line"),
       status: choice(["unmatched", "matched", "charged", "disputed", "waived"]),
       driver_notice_on: optionalDay,
+      // The office the notice of the driver was written to.
+      driver_notice_to: text,
+      // Why a damage is outside the cover (`OUTSIDE_COVER`); empty for one within it.
+      outside_cover: text,
+      note: text,
       waive_reason: text,
-      invoice_document_id: optionalId,
     },
     unique: [["source_hash"]],
     index: [["vehicle_id", "occurred_at"], ["status"], ["line_id"]],
+    search: ["document_no", "place"],
     checks: ["status <> 'waived' OR waive_reason <> ''"],
   },
   rental_notice: {

@@ -1,25 +1,18 @@
 import { createStore } from "@handijitcom/data/sqlite";
-import type {
-  AccountId,
-  ContactId,
-  StatementSource,
-} from "@handijitcom/domain-party";
+import type { AccountId, ContactId } from "@handijitcom/domain-party";
 import {
   contactRecordService,
   customerStatement,
 } from "@handijitcom/domain-party/sqlite";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
-import {
-  CUSTOMER,
-  tripError,
-  TRIP_RECORD_TYPES,
-} from "@handijitcom/engine-trip-fleet-and-rental";
+import { CUSTOMER, tripError } from "@handijitcom/engine-trip-fleet-and-rental";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { day, id } from "../input";
 import { TRIP_TABLE } from "../schema";
+import { STATEMENT_SOURCES } from "../statement";
 import type { TripWorld } from "../world";
 
 /** The columns `trip_customer` keeps beside a card, by the record's field. */
@@ -32,18 +25,6 @@ const TEXT_FIELDS = [
   "licence_class",
 ] as const;
 const DATE_FIELDS = ["licence_issued_on", "licence_valid_until"] as const;
-
-const named: StatementSource = (documentId, row) => ({
-  document: "purchase",
-  documentId,
-  number: row.documentLabel,
-  label: row.documentLabel,
-});
-/** How a statement names the rows the engine's own records wrote. */
-const STATEMENT_SOURCES = new Map([
-  [TRIP_RECORD_TYPES.stockVehicle, named],
-  [TRIP_RECORD_TYPES.vehicleExpense, named],
-]);
 
 /** A customer's card as the engine's record keeps it; the record's id is the account's. */
 const customerRecord = ({
@@ -291,4 +272,4 @@ const partyModule = (world: TripWorld): OperationTable => {
   };
 };
 
-export { partyModule, STATEMENT_SOURCES };
+export { partyModule };

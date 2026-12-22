@@ -1,5 +1,7 @@
 import type { EventBus } from "@handijitcom/engine-kit";
 
+import type { MoneySource } from "./money-source";
+
 /** What the engine tells its later modules, inside the write's transaction. */
 type TripEvent =
   /** A vehicle came into the stock or its price fell: the wanted list looks for a match. */
@@ -34,12 +36,18 @@ type TripHooks = {
   readonly events: EventBus<TripEvent>;
   readonly todayFigures: ((today: string) => TodayFigures)[];
   readonly todayItems: ((today: string) => readonly TodayItem[])[];
+  /** The records money is taken for, by their type (`TRIP_RECORD_TYPES`). */
+  readonly moneySources: Map<string, MoneySource>;
+  /** Why an account's debts may not be paid in cash; null: nothing against it. */
+  readonly cashGuards: ((account: string) => string | null)[];
 };
 
 const createHooks = (events: EventBus): TripHooks => ({
   events: events as unknown as EventBus<TripEvent>,
   todayFigures: [],
   todayItems: [],
+  moneySources: new Map(),
+  cashGuards: [],
 });
 
 export type { TodayFigures, TodayItem, TripEvent, TripHooks };

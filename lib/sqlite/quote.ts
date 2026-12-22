@@ -61,6 +61,29 @@ const PER_KURUS = 100;
 const seasonRanges = (seasons: readonly Season[]): SeasonRange[] =>
   seasons.map(({ code, from, to }) => ({ season: code, from, to }));
 
+/** The extras of a rental at their prices now, those by the day for all its days. */
+const quoteExtras = (
+  world: Pick<TripWorld, "record">,
+  extras: QuoteRequest["extras"],
+  days: number
+): QuoteExtra[] =>
+  extras.map(({ extra, qty }) => {
+    const card = world.record(EXTRA.id).get(extra);
+    if (card === null) throw tripError("NOT_FOUND", "Ek kalem bulunamadı.");
+    const per = card["per"] as "day" | "rental";
+    const unitPrice = card["sale_price"] as number;
+    return {
+      extra,
+      name: card["name"] as string,
+      per,
+      qty,
+      unitPrice,
+      amount: Math.round(
+        (unitPrice * qty * (per === "day" ? days : 1)) / PER_KURUS
+      ),
+    };
+  });
+
 /**
  * What a rental costs (engine document section 5.2, `rates.quote`): the days by the grace, the
  * step of length by all of them, each day by its own season, and the extras.
@@ -126,22 +149,7 @@ const quoteRental = (
       amount: day.amount,
     };
   });
-  const lines = extras.map(({ extra, qty }): QuoteExtra => {
-    const card = world.record(EXTRA.id).get(extra);
-    if (card === null) throw tripError("NOT_FOUND", "Ek kalem bulunamadı.");
-    const per = card["per"] as "day" | "rental";
-    const unitPrice = card["sale_price"] as number;
-    return {
-      extra,
-      name: card["name"] as string,
-      per,
-      qty,
-      unitPrice,
-      amount: Math.round(
-        (unitPrice * qty * (per === "day" ? days : 1)) / PER_KURUS
-      ),
-    };
-  });
+  const lines = quoteExtras(world, extras, days);
   return {
     days,
     tier: tierOf(days).label,
@@ -153,4 +161,4 @@ const quoteRental = (
 };
 
 export type { QuoteDay, QuoteExtra, QuoteRequest, RentalQuote };
-export { quoteRental, seasonRanges };
+export { quoteExtras, quoteRental, seasonRanges };

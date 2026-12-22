@@ -60,7 +60,7 @@ describe("a vehicle", () => {
         model: "Egea",
         vehicle_class: economy.id,
       })
-    ).toBe("INVALID");
+    ).toBe("CONFLICT");
     expect(
       trip.refusal(`${VEHICLE}:save`, {
         plate: "34 DEF 1",

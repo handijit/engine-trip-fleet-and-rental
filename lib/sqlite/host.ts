@@ -9,11 +9,17 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { TRIP_MIGRATION_CHAIN } from "./chain";
+import { createCharges } from "./charges";
+import { createContracts } from "./contracts";
+import { createDayLock } from "./day-lock";
 import { attachmentsModule } from "./modules/attachments";
+import { billingModule } from "./modules/billing";
+import { chargesModule } from "./modules/charges";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
 import { partyModule } from "./modules/party";
 import { ratesModule } from "./modules/rates";
+import { rentalModule } from "./modules/rental";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
 import { stockModule } from "./modules/stock";
@@ -55,19 +61,25 @@ const createTripDataHost = ({
     records: RECORDS,
     isModuleOn: program.isModuleOn,
     text: program.text,
+    beforeWrite: createDayLock,
     ...(now === undefined ? {} : { now }),
     ...(sector.modules === undefined
       ? {}
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
+      const contracts = createContracts(world);
+      const charges = createCharges(world, contracts);
       const operations = {
         ...coreModule(world),
         ...partyModule(world),
         ...attachmentsModule(world),
+        ...billingModule(world),
         ...ratesModule(world),
         ...vehiclesModule(world),
         ...upkeepModule(world),
+        ...rentalModule(world, contracts, charges),
+        ...chargesModule(world, charges),
         ...stockModule(world),
         ...shellModule(world),
         ...dashboardModule(world),
@@ -75,7 +87,8 @@ const createTripDataHost = ({
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),
         ...sector.operations?.(world),
       };
-      registerOutputs(world);
+      registerOutputs(world, contracts, charges);
+      if (program.isModuleOn("billing")) world.services.invoices.ensureSeries();
       world.outputs.install();
       return operations;
     },

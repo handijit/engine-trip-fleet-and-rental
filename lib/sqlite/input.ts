@@ -1,3 +1,4 @@
+import { MARK_KINDS } from "@handijitcom/domain-vehicle";
 import { z } from "zod";
 
 /** The operations' inputs: a record's id, a day, an amount in kuruş. */
@@ -8,8 +9,31 @@ const kurus = z
   .int()
   .min(1, "Tutar sıfırdan büyük olmalı.")
   .max(100_000_000_000);
+/** A moment on the company's wall clock. */
+const wallTime = z
+  .string()
+  .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/, "Gün ve saati yazın.");
+/** A moment of the wall clock as UTC: Turkey keeps one offset all year. */
+const instantOf = (at: string): string =>
+  new Date(`${at}:00+03:00`).toISOString();
+const km = z.number().int().min(0).max(5_000_000);
+/** A damage or paint mark, as the sketch gives it. */
+const damageMark = z.object({
+  id: id.nullable().default(null),
+  version: z.number().int().optional(),
+  partCode: z.string().min(1, "Parçayı seçin."),
+  kind: z.enum(MARK_KINDS, { error: "Hasarı ya da boya durumunu seçin." }),
+  size: z.string().nullable().optional(),
+  point: z
+    .object({ view: z.string(), x: z.number(), y: z.number() })
+    .nullable()
+    .optional(),
+  thicknessUm: z.number().int().nullable().optional(),
+  note: z.string().max(500).optional(),
+});
+
 /** An operation that asks for nothing. */
 const nothing = z.object({}).optional();
 const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
 
-export { day, id, kurus, nothing, reason };
+export { damageMark, day, id, instantOf, km, kurus, nothing, reason, wallTime };

@@ -50,7 +50,16 @@ describe("a program with fewer modules", () => {
   });
 
   it("of nothing but the core has no paper to print", () => {
-    const trip = without("party", "vehicles", "upkeep", "rates", "stock");
+    const trip = without(
+      "party",
+      "billing",
+      "vehicles",
+      "upkeep",
+      "rates",
+      "stock",
+      "rental",
+      "charges"
+    );
     for (const output of ["account-statement", "vehicle-card"])
       expect(trip.refusal("outputs.render", { output, record: "yok" })).toBe(
         "NOT_FOUND"

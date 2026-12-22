@@ -139,7 +139,7 @@ const tableView = (
 const tableRecord = (
   data: DataContext,
   { write, saved = () => undefined, canRemove, ...view }: TableRecordSpec
-): Required<Omit<RecordService, "undoInsert">> => {
+): Required<Omit<RecordService, "find" | "undoInsert">> => {
   const store = createStore(data, TRIP_TABLE[view.table]);
   const { get, list } = tableView(data, view);
   return {

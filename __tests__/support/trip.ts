@@ -204,5 +204,22 @@ const rent = (
     status,
   });
 
+/** A file kept beside a record, as main's attachment service writes it. */
+const attach = (
+  trip: Trip,
+  entity_type: string,
+  entity_id: string,
+  category: string,
+  more: Values = {}
+): string =>
+  insert(trip, "attachment_document", {
+    entity_type,
+    entity_id,
+    category,
+    title: category,
+    file_name: "belge.pdf",
+    ...more,
+  });
+
 export type { Row, Trip, Values };
-export { contract, DAY, insert, openTrip, rent, price, tl };
+export { attach, contract, DAY, insert, openTrip, rent, price, tl };

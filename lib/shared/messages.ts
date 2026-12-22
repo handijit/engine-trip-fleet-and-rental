@@ -12,10 +12,22 @@ type MessageText = {
 
 /**
  * The program's ready texts (ORTAK section 13: the program sends nothing, the user presses Send
- * in WhatsApp). Every text also has {müşteri}, {firma} and {telefon}. The rental's and the
- * wanted list's come with their modules.
+ * in WhatsApp). Every text also has {firma} and {telefon}.
  */
-const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([]);
+const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
+  {
+    kind: "reservation",
+    label: "Rezervasyon teyidi",
+    setting: "messaging.text.reservation",
+    marks: ["kiracı", "araç", "alış", "dönüş", "yer"],
+  },
+  {
+    kind: "returnReminder",
+    label: "İade hatırlatması",
+    setting: "messaging.text.returnReminder",
+    marks: ["kiracı", "plaka", "dönüş", "yer"],
+  },
+]);
 
 /** A season of the price list: a name, and its days every year (`MM-DD`) or once (`YYYY-MM-DD`). */
 type Season = {
@@ -43,6 +55,15 @@ const LISTING_MARKS = Object.freeze([
   "telefon",
 ] as const);
 
+/** What is looked over with the renter at the handover, until the user changes the list. */
+const CHECKLIST = Object.freeze([
+  "Ruhsat ve sigorta belgesi",
+  "Yedek lastik, kriko ve bijon anahtarı",
+  "Üçgen reflektör ve ilk yardım çantası",
+  "Yangın söndürücü",
+  "Çekme halatı",
+]);
+
 const LISTING_TEXT = [
   "{yıl} {marka} {model} {tip}",
   "Km: {km} · Yakıt: {yakıt} · Vites: {vites} · Renk: {renk}",
@@ -57,11 +78,22 @@ const LISTING_TEXT = [
 const SETTING_DEFAULTS = Object.freeze({
   /** Yetki belgesi no: printed where the regulations ask for it. */
   "company.licenceNo": "",
+  /** What a rental's contract says of the company (Kiralama Yön. md. 10/3-a). */
+  "company.mersisNo": "",
+  "company.roadsidePhone": "",
   "vehicles.docWarnDays": 30,
   "rental.graceMinutes": DEFAULT_GRACE_MINUTES,
   /** The minutes a vehicle is made ready in after a rental. */
   "rental.prepMinutes": 60,
   "rental.dailyKmLimit": 300,
+  /** What a missing eighth of the tank is counted with: its litres and a litre's price. */
+  "rental.tankLitres": 50,
+  "rental.fuelPrice": 0,
+  "rental.checklist": CHECKLIST,
+  "messaging.text.reservation":
+    "Sayın {kiracı}, {araç} için rezervasyonunuz alındı. Alış: {alış}, dönüş: {dönüş}, yer: {yer}. {firma} · {telefon}",
+  "messaging.text.returnReminder":
+    "Sayın {kiracı}, {plaka} plakalı aracın iadesi: {dönüş}, yer: {yer}. {firma} · {telefon}",
   "upkeep.intervalMonths": 12,
   "upkeep.intervalKm": 15_000,
   "rates.seasons": [],

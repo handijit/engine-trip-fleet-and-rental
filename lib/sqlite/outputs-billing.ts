@@ -1,0 +1,142 @@
+import {
+  commercialDocumentLiveData,
+  commercialDocumentPrintData,
+  commercialDocumentTemplates,
+} from "@handijitcom/domain-commercial-document";
+import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
+import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
+import {
+  receiptLiveData,
+  receiptPrintData,
+  sessionPrintData,
+  treasuryTemplates,
+} from "@handijitcom/domain-treasury";
+import type { TemplateDefinition } from "@handijitcom/doc-template";
+import {
+  OUTPUT_NAMES,
+  tripError,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+
+import type { SourceRef } from "./money-source";
+import { debtLine } from "./statement";
+import type { TripWorld } from "./world";
+
+/**
+ * Kapora makbuzu (TBK md. 177, 178): the money binds the bargain and comes off the price; it is
+ * no forfeit, and the paper never says it is not given back.
+ */
+const kapora = (roll: boolean): TemplateDefinition => ({
+  key: roll ? "trip.down-payment-roll" : "trip.down-payment",
+  name: "Kapora makbuzu",
+  kind: "receipt",
+  paper: roll ? "receipt-80" : "A5-landscape",
+  source: `{{> letterhead}}
+{{#if stamp}}<p class="hd-note"><strong>{{stamp}}</strong></p>{{/if}}
+<p>No: <strong>{{number}}</strong> · Tarih: {{date | day}}</p>
+<p>{{party}} adlı müşteriden, {{description}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
+<p>Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.</p>
+${ACCOUNT_LINE_PARTIAL}
+<div class="hd-signs"><div><span class="hd-sign__title">Teslim alan: {{company.name}}</span></div></div>
+{{> footer}}`,
+});
+
+/** The money's papers: a receipt, a down payment's, the day end's report, the invoice. */
+const registerBillingOutputs = (world: TripWorld): void => {
+  const { hooks, outputs, program, services } = world;
+  const { documents, treasury } = services;
+  const templates = treasuryTemplates();
+  const title = (code: string) => (movementId: string) =>
+    `${OUTPUT_NAMES[code] as string} ${treasury.receiptData(movementId as never).number}`;
+  const live = (movementId: string) =>
+    receiptLiveData(treasury.receiptData(movementId as never));
+
+  outputs.register({
+    code: "payment",
+    layouts: {
+      "receipt-80": templates.receiptRoll,
+      "A5-landscape": templates.receipt,
+    },
+    title: title("payment"),
+    data: (movementId, company) =>
+      receiptPrintData(treasury.receiptData(movementId as never), { company }),
+    frozen: () => true,
+    live,
+  });
+  outputs.register({
+    code: "down-payment",
+    layouts: { "receipt-80": kapora(true), "A5-landscape": kapora(false) },
+    title: title("down-payment"),
+    data: (movementId, company) => {
+      const { amount, partyAccountId, sourceId, sourceType } =
+        treasury.getMovement(movementId as never);
+      return {
+        ...receiptPrintData(treasury.receiptData(movementId as never), {
+          company,
+        }),
+        account: debtLine(world, partyAccountId as string, 0, [
+          { type: sourceType as string, id: sourceId as string },
+        ]),
+        amount,
+      };
+    },
+    frozen: () => true,
+    live,
+  });
+  outputs.register({
+    code: "cash-close",
+    layouts: { A4: templates.closing, "receipt-80": templates.closingRoll },
+    data: (sessionId, company) =>
+      sessionPrintData(treasury.sessionSummary(sessionId as never), {
+        company,
+      }),
+    frozen: (sessionId) =>
+      treasury.sessionSummary(sessionId as never).session.status === "closed",
+  });
+
+  const documentOf = (documentId: string): CommercialDocument => {
+    const document = documents.get(documentId);
+    if (document === null) throw tripError("NOT_FOUND", "Fatura bulunamadı.");
+    return document;
+  };
+  outputs.register({
+    code: "invoice",
+    layouts: {
+      A4: commercialDocumentTemplates(undefined, {
+        beforeFooter: ACCOUNT_LINE_PARTIAL,
+      }).invoice,
+    },
+    title: (documentId) => {
+      const { number, type } = documentOf(documentId);
+      return [
+        type === "sales_invoice" ? program.term("invoice") : "İade faturası",
+        number,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    },
+    data: (documentId, company) => {
+      const document = documentOf(documentId);
+      const own = document.lines.flatMap(({ origin }): SourceRef[] =>
+        origin === null ? [] : [origin]
+      );
+      return {
+        ...commercialDocumentPrintData(document, { company }),
+        // An invoice writes no debt of its own: the line is that of the records it is of.
+        account:
+          document.type === "sales_invoice" &&
+          own.every(({ type }) => hooks.moneySources.has(type))
+            ? debtLine(
+                world,
+                document.accountId as string,
+                document.totals.payable,
+                own
+              )
+            : null,
+      };
+    },
+    frozen: (documentId) => documentOf(documentId).finalizedAt !== null,
+    live: (documentId) => commercialDocumentLiveData(documentOf(documentId)),
+  });
+};
+
+export { registerBillingOutputs };

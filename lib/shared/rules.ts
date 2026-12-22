@@ -14,8 +14,19 @@ export {
   freeVehicles,
   overlaps,
 } from "./rules/availability";
+export type { Booked } from "./rules/consumer";
+export {
+  cancelCut,
+  daysOfRent,
+  heldUntil,
+  isShortConsumer,
+  maxDeposit,
+  minDailyKm,
+  moneyBackOn,
+  noShowCut,
+} from "./rules/consumer";
 export type { Cover, CoverKind } from "./rules/cover";
-export { deductibleOwed, hasDeductible, isCoverAllowed } from "./rules/cover";
+export { hasDeductible, isCoverAllowed } from "./rules/cover";
 export type {
   DriverFacts,
   DriverLimits,
@@ -47,6 +58,16 @@ export {
   rentalDays,
   SHORT_RENTAL_DAYS,
 } from "./rules/rental-days";
+export type { KmLimit } from "./rules/return";
+export {
+  damageLimit,
+  extraKm,
+  kmAmount,
+  missingFuel,
+  OUTSIDE_COVER,
+} from "./rules/return";
+export type { Stay } from "./rules/road";
+export { stayAt } from "./rules/road";
 export type { StockFigures, StockSummary } from "./rules/stock";
 export { areSharesWhole, stockDays, stockSummary } from "./rules/stock";
 export { addMinutes, DAY_MINUTES, minutesBetween } from "./rules/wall-time";

@@ -1,0 +1,352 @@
+import type { JsonValue } from "@handijitcom/data";
+import type { Kurus } from "@handijitcom/decimal";
+import {
+  checkExtension,
+  CHARGE_KINDS,
+  isShortConsumer,
+  OUTSIDE_COVER,
+  rentalDays,
+  SHORT_RENTAL_DAYS,
+  tripError,
+  TRIP_RECORD_TYPES,
+  VEHICLE,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import { EngineError } from "@handijitcom/engine-kit";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import type { Charges } from "../charges";
+import { isUnderRegulation, rentBasis } from "../contracts";
+import type {
+  ContractPrice,
+  ContractRow,
+  Contracts,
+  HandoverRow,
+} from "../contracts";
+import { id, kurus, reason, wallTime } from "../input";
+import { draftInvoice } from "../invoicing";
+import { quoteExtras } from "../quote";
+import type { TripWorld } from "../world";
+import { createComparison } from "./compare";
+import { refuseBusy, tryQuote } from "./plan";
+
+/** The kinds a return is charged with: a toll or a fine comes from the road. */
+const RETURN_KINDS = CHARGE_KINDS.map(({ value }) => value).filter(
+  (kind) => !["toll", "toll_violation", "traffic_fine"].includes(kind)
+);
+
+/** A refusal of one item of the list, its fields named by the item's place. */
+const atItem = (error: unknown, index: number): unknown =>
+  error instanceof EngineError
+    ? new EngineError(error.message, error.code, {
+        fields: error.fields.map(({ field, message }) => ({
+          field: `items.${String(index)}.${field}`,
+          message,
+        })),
+        details: error.details as Readonly<Record<string, JsonValue>>,
+      })
+    : error;
+
+/** The return's differences, their charging, and the change of a rental that goes on. */
+const returnOperations = (
+  world: TripWorld,
+  contracts: Contracts,
+  charges: Charges
+): OperationTable => {
+  const { data, deposits, fleet, operations, services, setting } = world;
+  const { compare } = createComparison(world, contracts);
+
+  /** The rental's price until a later end: the list's difference is added to what was agreed. */
+  const extended = (
+    contract: ContractRow,
+    endsAt: string
+  ): { price: ContractPrice; total: number } => {
+    const days = rentalDays(
+      contract.starts_at,
+      endsAt,
+      setting("rental.graceMinutes")
+    );
+    if (contract.kind === "long_term")
+      return { price: { ...contract.price, days }, total: contract.total };
+    const extras = contract.price.extras.map(({ extra, qty }) => ({
+      extra,
+      qty,
+    }));
+    const request = {
+      vehicleClass: contract.price.vehicleClass,
+      startsAt: contract.starts_at,
+      endsAt,
+      extras,
+    };
+    const next = tryQuote(world, request);
+    if (next === null)
+      throw tripError(
+        "INVALID",
+        "Bu süre için fiyat yok; Ayarlar › Fiyatlar'dan yazın ya da yeni tutarı girin.",
+        "total"
+      );
+    const agreed =
+      contract.price.rental +
+      contract.price.extras.reduce((sum, { amount }) => sum + amount, 0);
+    return {
+      price: {
+        vehicleClass: request.vehicleClass,
+        days: next.days,
+        tier: next.tier,
+        rental: next.rental,
+        extras: next.extras,
+      },
+      total: Math.max(contract.total, contract.total + next.total - agreed),
+    };
+  };
+  const checkExtend = (contract: ContractRow, endsAt: string): void => {
+    if (contract.status !== "open")
+      throw tripError("WRONG_STATUS", "Yalnız kiradaki araç uzatılır.");
+    if (endsAt <= contract.ends_at)
+      throw tripError(
+        "INVALID",
+        "Yeni bitiş şimdikinden sonra olmalı.",
+        "endsAt"
+      );
+    const days = rentalDays(
+      contract.starts_at,
+      endsAt,
+      setting("rental.graceMinutes")
+    );
+    if (
+      isUnderRegulation(contract) &&
+      !isShortConsumer({ isConsumer: true, days })
+    )
+      throw tripError(
+        "BLOCKED",
+        `Uzatmayla kiralama ${String(SHORT_RENTAL_DAYS)} günü geçiyor ve uzun süreli oluyor; iade alıp yeni sözleşme yapın (Kiralama Yön. md. 2, 4).`,
+        "endsAt",
+        { reason: "longRental" }
+      );
+    const line = contracts.lastLine(contract.id);
+    const vehicleClass = world.record(VEHICLE.id).get(line.vehicle_id)?.[
+      "vehicle_class"
+    ] as string;
+    refuseBusy(
+      checkExtension(
+        {
+          id: line.id,
+          vehicleId: line.vehicle_id,
+          startsAt: line.starts_at,
+          endsAt: line.ends_at,
+          isOut: true,
+        },
+        endsAt,
+        fleet.planOf(vehicleClass, { startsAt: line.ends_at, endsAt })
+      ),
+      true
+    );
+  };
+
+  const item = z.object({
+    kind: z.enum(RETURN_KINDS as [string, ...string[]]),
+    amount: kurus,
+    note: z.string().trim().max(500).default(""),
+    documentNo: z.string().trim().max(60).default(""),
+    outsideCover: z
+      .enum(["", ...OUTSIDE_COVER.map(({ value }) => value)])
+      .default(""),
+    /** The vehicle it is of, when it was changed on the way. */
+    line: id.optional(),
+  });
+
+  return operationTable(operations, "rental", {
+    "rental.return.compare": operation({
+      input: z.object({ contract: id }),
+      run: ({ contract: contractId }) => {
+        const contract = contracts.need(contractId);
+        if (contract.status !== "returned" && contract.status !== "closed")
+          throw tripError("WRONG_STATUS", "Önce aracı iade alın.");
+        return compare(contract);
+      },
+    }),
+    "rental.return.close": operation({
+      input: z.object({
+        contract: id,
+        items: z.array(item).max(100).default([]),
+        /** What an early return takes off the rent, with why. */
+        rentCut: z.object({ amount: kurus, reason }).nullable().default(null),
+      }),
+      write: true,
+      run: ({ contract: contractId, items, rentCut }) => {
+        const contract = contracts.need(contractId);
+        if (contract.status !== "returned" || contract.settled_at !== null)
+          throw tripError(
+            "WRONG_STATUS",
+            contract.settled_at === null
+              ? "Önce aracı iade alın."
+              : "Bu kiralamanın farkları kapatıldı."
+          );
+        const line = contracts.lastLine(contractId);
+        const added = items.map(
+          (
+            { line: of = line.id, note, documentNo, outsideCover, ...each },
+            index
+          ) => {
+            const row = contracts.lines.get(of);
+            if (row?.["contract_id"] !== contractId)
+              throw tripError("INVALID", "Araç bu kiralamanın değil.", "line");
+            const chargeId = charges.add({
+              ...each,
+              vehicle_id: row["vehicle_id"],
+              line_id: of,
+              occurred_at: line.returned_at,
+              source: "return",
+              note,
+              document_no: documentNo,
+              outside_cover: outsideCover,
+            });
+            try {
+              charges.charge(chargeId);
+            } catch (error) {
+              throw atItem(error, index);
+            }
+            return chargeId;
+          }
+        );
+        if (rentCut !== null) {
+          if (contract.kind === "long_term")
+            throw tripError(
+              "INVALID",
+              "Uzun dönemde kira gün sayısıyla kendiliğinden kesilir.",
+              "rentCut.amount"
+            );
+          const { rent } = rentBasis(contract);
+          if (rentCut.amount > rent)
+            throw tripError(
+              "INVALID",
+              "İndirim kira bedelini aşamaz.",
+              "rentCut.amount"
+            );
+          const total = contract.total - rentCut.amount;
+          contracts.update(contractId, {
+            total,
+            price_manual: true,
+            manual_reason: rentCut.reason,
+          });
+          contracts.setDebt(
+            contract,
+            total,
+            (
+              contracts.handoverOf(
+                (contracts.linesOf(contractId)[0] as { id: string }).id,
+                "out"
+              ) as HandoverRow
+            ).at.slice(0, 10)
+          );
+        }
+        contracts.update(contractId, { settled_at: data.now() });
+        const ref = { type: TRIP_RECORD_TYPES.contract, id: contractId };
+        const invoice = draftInvoice(world, ref);
+        return {
+          charges: added,
+          invoice: invoice?.id ?? null,
+          // What may be cut now, of what is held.
+          suggestedCut: Math.min(deposits.heldOf(ref), deposits.owed(ref)),
+        };
+      },
+    }),
+
+    "rental.extend.preview": operation({
+      input: z.object({ contract: id, endsAt: wallTime }),
+      run: ({ contract: contractId, endsAt }) => {
+        const contract = contracts.need(contractId);
+        checkExtend(contract, endsAt);
+        const { price, total } = extended(contract, endsAt);
+        return {
+          days: price.days,
+          tier: price.tier,
+          total,
+          difference: total - contract.total,
+        };
+      },
+    }),
+    "rental.extend": operation({
+      input: z.object({
+        contract: id,
+        endsAt: wallTime,
+        /** Another total than the list's, with why. */
+        total: kurus.nullable().default(null),
+        manualReason: z.string().trim().max(300).default(""),
+      }),
+      undo: "Kiralama uzatıldı",
+      run: ({ contract: contractId, endsAt, total: asked, manualReason }) => {
+        const contract = contracts.need(contractId);
+        checkExtend(contract, endsAt);
+        if (contract.kind === "long_term" && asked !== null)
+          throw tripError(
+            "INVALID",
+            "Uzun dönemde aylık bedel uzatmayla değişmez.",
+            "total"
+          );
+        if (asked !== null && manualReason === "")
+          throw tripError(
+            "INVALID",
+            "Fiyatı neden değiştirdiğinizi yazın.",
+            "manualReason"
+          );
+        const days = rentalDays(
+          contract.starts_at,
+          endsAt,
+          setting("rental.graceMinutes")
+        );
+        const next =
+          asked === null
+            ? extended(contract, endsAt)
+            : {
+                price: {
+                  ...contract.price,
+                  days,
+                  extras: quoteExtras(world, contract.price.extras, days),
+                },
+                total: asked,
+              };
+        const line = contracts.lastLine(contractId);
+        contracts.lines.update(line.id, line.version, { ends_at: endsAt });
+        contracts.update(contractId, {
+          ends_at: endsAt,
+          extended_from: contract.extended_from ?? contract.ends_at,
+          price_json: JSON.stringify(next.price),
+          total: next.total,
+          ...(asked === null
+            ? {}
+            : { price_manual: true, manual_reason: manualReason }),
+        });
+        if (contract.billing_schedule_id === null) {
+          const [first] = contracts.linesOf(contractId);
+          const { at } = contracts.handoverOf(
+            (first as { id: string }).id,
+            "out"
+          ) as HandoverRow;
+          contracts.setDebt(contract, next.total, at.slice(0, 10));
+        } else {
+          const schedule = services.billingSchedule.getSchedule(
+            contract.billing_schedule_id as never
+          );
+          services.billingSchedule.saveSchedule({
+            id: schedule.id,
+            version: schedule.version,
+            accountId: schedule.accountId,
+            sourceType: schedule.sourceType,
+            sourceId: schedule.sourceId,
+            amount: schedule.amount as Kurus,
+            rule: schedule.rule,
+            startsOn: schedule.startsOn,
+            endsOn: contracts.lastDay(contract.starts_at, endsAt),
+            proration: schedule.proration,
+            description: schedule.description,
+          });
+        }
+        return { total: next.total, difference: next.total - contract.total };
+      },
+    }),
+  });
+};
+
+export { returnOperations };

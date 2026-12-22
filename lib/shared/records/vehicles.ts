@@ -1,3 +1,4 @@
+import { plateKey } from "@handijitcom/domain-vehicle";
 import { defineRecord } from "@handijitcom/engine-kit";
 import type { FieldMap } from "@handijitcom/engine-kit";
 
@@ -242,6 +243,7 @@ const VEHICLE = defineRecord({
   },
   import: {
     key: "plate",
+    fold: { plate: plateKey },
     headers: {
       ...CARD_HEADERS,
       vehicle_class: ["sınıf", "grup", "araç grubu"],
@@ -269,6 +271,12 @@ const VEHICLE = defineRecord({
   },
   print: false,
 });
+
+/** Where an expense paid at once comes out of. */
+const PAID_FROM = Object.freeze([
+  { value: "cash", label: "Kasadan nakit" },
+  { value: "wire_transfer", label: "Bankadan (havale, kart)" },
+] as const);
 
 /**
  * Masraf (`vehicles.expense`): a ledger row. One is added and taken back by a row of its own
@@ -303,7 +311,13 @@ const EXPENSE = defineRecord({
       record: "customer",
       display: "name",
       table: "party_account",
-      help: "Seçilirse tutar tedarikçinin hesabına borcumuz olarak yazılır.",
+      help: "Sonra ödenecek tutar tedarikçinin hesabına borcumuz olarak yazılır.",
+    },
+    paid_from: {
+      kind: "choice",
+      label: "Ödeme",
+      options: PAID_FROM,
+      help: "Boş bırakılırsa sonra ödenir; tedarikçi seçiliyse hesabına yazılır.",
     },
     km: { kind: "integer", label: "Km", min: 0, max: 5_000_000 },
     note: {
@@ -375,6 +389,7 @@ export {
   EXPENSE_KINDS,
   FUELS,
   GEARS,
+  PAID_FROM,
   VEHICLE,
   VEHICLE_CARD_FIELDS,
   VEHICLE_STATE_TONES,

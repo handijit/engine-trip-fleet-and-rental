@@ -1,7 +1,6 @@
 import {
   chargedDays,
   checkDriver,
-  deductibleOwed,
   drivesCar,
   hasDeductible,
   isCoverAllowed,
@@ -139,11 +138,5 @@ describe("the casco deductible", () => {
       true
     );
     expect(hasDeductible({ kind: "kasko", isConsumer: true })).toBe(false);
-  });
-
-  it("is never owed by a consumer, and by no one above the damage", () => {
-    expect(deductibleOwed(cover, 12_000)).toBe(5_000);
-    expect(deductibleOwed(cover, 3_000)).toBe(3_000);
-    expect(deductibleOwed({ ...cover, isConsumer: true }, 12_000)).toBe(0);
   });
 });

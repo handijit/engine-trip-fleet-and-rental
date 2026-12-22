@@ -6,6 +6,14 @@ export {
   TRIP_OPERATIONS,
   TRIP_OUTPUT_CHANNELS,
 } from "./shared/channels";
+export type { PrivacyText, Term, TermsBasis } from "./shared/contract-terms";
+export {
+  GALLERY_PRIVACY,
+  generalTerms,
+  PICKUP_TERMS,
+  RENTAL_PRIVACY,
+  RESERVATION_TERMS,
+} from "./shared/contract-terms";
 export { tripError } from "./shared/errors";
 export {
   LISTING_MARKS,
@@ -29,6 +37,39 @@ export {
   RECORDS,
   SERVICE_RECORDS,
 } from "./shared/records";
+export { omit } from "./shared/omit";
+export {
+  DEPOSIT,
+  DEPOSIT_KIND_OPTIONS,
+  DEPOSIT_STATE_TONES,
+  DEPOSIT_STATES,
+  INVOICE,
+  MOVEMENT_KINDS,
+  PAYMENT,
+  PAYMENT_WAYS,
+} from "./shared/records/billing";
+export {
+  CHARGE_KINDS,
+  CHARGE_STATE_TONES,
+  CHARGE_STATES,
+  CHARGEBACK,
+  ROAD_KINDS,
+} from "./shared/records/charges";
+export {
+  CHANNELS,
+  CONTRACT,
+  CONTRACT_STATE_TONES,
+  CONTRACT_STATES,
+  COVER_KINDS,
+  DRIVER_ROLES,
+  FUEL_POLICIES,
+  KM_LIMIT_MODES,
+  NOTICE_KINDS,
+  RENTAL_KINDS,
+  RESERVATION,
+  RESERVATION_STATUS_TONES,
+  RESERVATION_STATUSES,
+} from "./shared/records/rental";
 export { CUSTOMER, CUSTOMER_KINDS, ID_KINDS } from "./shared/records/party";
 export { EXTRA, EXTRA_PER, PRICE, VEHICLE_CLASS } from "./shared/records/rates";
 export {
@@ -47,6 +88,7 @@ export {
   EXPENSE_KINDS,
   FUELS,
   GEARS,
+  PAID_FROM,
   VEHICLE,
   VEHICLE_STATE_TONES,
   VEHICLE_STATES,

@@ -19,9 +19,17 @@ import {
   VEHICLE_CLASS,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 
+import type { Charges } from "./charges";
+import type { Contracts } from "./contracts";
 import { money } from "./money";
-import { STATEMENT_SOURCES } from "./modules/party";
 import { labelOf, paintText } from "./modules/stock";
+import { registerBillingOutputs } from "./outputs-billing";
+import {
+  registerChargeOutputs,
+  registerPrivacyOutput,
+  registerRentalOutputs,
+} from "./outputs-rental";
+import { STATEMENT_SOURCES } from "./statement";
 import {
   CONSIGNMENT_SLIP,
   PLATE_LABEL,
@@ -40,7 +48,11 @@ const kmText = (value: unknown): string =>
   typeof value === "number" ? `${value.toLocaleString("tr")} km` : "";
 
 /** The engine's printed outputs (engine document section 6.4), each with what it reads. */
-const registerOutputs = (world: TripWorld): void => {
+const registerOutputs = (
+  world: TripWorld,
+  contracts: Contracts,
+  charges: Charges
+): void => {
   const { clock, outputs, program, services, setting } = world;
   const need = (record: string, id: string, message: string) => {
     const row = world.record(record).get(id);
@@ -80,6 +92,12 @@ const registerOutputs = (world: TripWorld): void => {
       excel: (id, params) => accountStatementFile(statementOf(id, params)),
     });
   }
+
+  if (program.isModuleOn("party")) registerPrivacyOutput(world);
+  if (program.isModuleOn("billing")) registerBillingOutputs(world);
+  if (program.isModuleOn("rental")) registerRentalOutputs(world, contracts);
+  if (program.isModuleOn("charges"))
+    registerChargeOutputs(world, contracts, charges);
 
   if (program.isModuleOn("vehicles")) {
     const vehicleOf = (id: string) =>

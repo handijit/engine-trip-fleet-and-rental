@@ -1,7 +1,10 @@
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 
+import { DEPOSIT, INVOICE, PAYMENT } from "./records/billing";
+import { CHARGEBACK } from "./records/charges";
 import { CUSTOMER } from "./records/party";
 import { EXTRA, PRICE, VEHICLE_CLASS } from "./records/rates";
+import { CONTRACT, RESERVATION } from "./records/rental";
 import { STOCK_VEHICLE } from "./records/stock";
 import { EXPENSE, VEHICLE } from "./records/vehicles";
 
@@ -16,7 +19,13 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   EXPENSE,
   EXTRA,
   PRICE,
+  RESERVATION,
+  CONTRACT,
+  CHARGEBACK,
   STOCK_VEHICLE,
+  PAYMENT,
+  DEPOSIT,
+  INVOICE,
 ] as unknown as readonly RecordDefinition[]);
 
 /** Every record, in the order the export and the import list them. */

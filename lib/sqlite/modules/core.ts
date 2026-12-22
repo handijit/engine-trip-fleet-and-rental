@@ -56,10 +56,20 @@ const seasons = z
 /** The rule of a setting's value, by its key; the defaults keep to theirs. */
 const SCHEMAS: Readonly<Partial<Record<string, z.ZodType>>> = {
   "company.licenceNo": z.string().trim().max(40),
+  "company.mersisNo": z
+    .string()
+    .trim()
+    .regex(/^(\d{16})?$/, "MERSİS no 16 hanedir."),
+  "company.roadsidePhone": z.string().trim().max(40),
   "vehicles.docWarnDays": whole(1, 365),
   "rental.graceMinutes": whole(MIN_CONSUMER_GRACE_MINUTES, 1_440),
   "rental.prepMinutes": whole(0, 1_440),
   "rental.dailyKmLimit": whole(0, 10_000),
+  "rental.tankLitres": whole(1, 1_000),
+  "rental.fuelPrice": whole(0, 100_000_000),
+  "rental.checklist": z
+    .array(z.string().trim().min(1, "Maddenin adını yazın.").max(80))
+    .max(20, "En çok 20 madde olabilir."),
   "upkeep.intervalMonths": whole(1, 120),
   "upkeep.intervalKm": whole(100, 1_000_000),
   "rates.seasons": seasons,

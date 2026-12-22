@@ -9,17 +9,13 @@ import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { day, id } from "../input";
+import { day, id, km, wallTime } from "../input";
 import { TRIP_TABLE } from "../schema";
 import type { TripWorld } from "../world";
 
 /** How far ahead a maintenance is shown, in days. */
 const DUE_DAYS = 30;
 
-const wallTime = z
-  .string()
-  .regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/, "Gün ve saati yazın.");
-const km = z.number().int().min(0).max(5_000_000);
 const kurus = z.number().int().min(0).max(100_000_000_000);
 
 const planOf = (view: PlanView) => ({

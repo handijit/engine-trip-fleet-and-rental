@@ -1,0 +1,283 @@
+import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
+import { createSequences } from "@handijitcom/data/sqlite";
+import { uniqueKey } from "@handijitcom/data";
+import type { AccountId } from "@handijitcom/domain-party";
+import type { Kurus } from "@handijitcom/decimal";
+import {
+  cancelCut,
+  checkAvailability,
+  heldUntil,
+  noShowCut,
+  RESERVATION,
+  tripError,
+  TRIP_RECORD_TYPES,
+  VEHICLE,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import type { Contracts } from "../contracts";
+import { id, reason } from "../input";
+import { money } from "../money";
+import { bookedOf, isReservationRegulated } from "../rental-money";
+import { tableRecord } from "../table-record";
+import { plateSql } from "../vehicle-card";
+import type { TripWorld } from "../world";
+import { refuseBusy, tryQuote } from "./plan";
+
+const OPEN = "('pending', 'confirmed')";
+const PLATE = `(SELECT ${plateSql("o.code")} FROM trip_vehicle v JOIN asset_object o ON o.id = v.object_id
+  WHERE v.id = t.vehicle_id)`;
+const CLASS =
+  "(SELECT c.name FROM trip_vehicle_class c WHERE c.id = t.class_id)";
+
+const reservationRecord = (world: TripWorld): RecordService => {
+  const { data, fleet } = world;
+  const sequences = createSequences(data);
+  return tableRecord(data, {
+    table: "reservation",
+    select: `t.code AS code, t.contact_name AS contact_name, NULLIF(t.phone_e164, '') AS phone,
+      t.account_id AS customer, NULLIF(t.contact_id_no, '') AS contact_id_no,
+      NULLIF(t.contact_email, '') AS contact_email,
+      NULLIF(t.additional_driver, '') AS additional_driver, t.class_id AS vehicle_class,
+      t.vehicle_id AS vehicle, t.pickup_at AS pickup_at, t.return_at AS return_at,
+      NULLIF(t.pickup_place, '') AS pickup_place, NULLIF(t.return_place, '') AS return_place,
+      t.channel AS channel, t.status AS status, t.quoted_total AS quoted_total,
+      NULLIF(t.note, '') AS note, t.contact_name || ' · ' || t.code AS title,
+      COALESCE(${PLATE}, ${CLASS}) AS vehicle_name, t.contract_id AS contract,
+      NULLIF(t.cancel_reason, '') AS cancel_reason, t.cancelled_on AS cancelled_on,
+      t.price_json AS price_json, t.status IN ${OPEN} AS is_open,
+      t.status IN ${OPEN} AND t.vehicle_id IS NULL AS is_plate_missing`,
+    booleans: ["is_open", "is_plate_missing"],
+    name: "t.pickup_at",
+    sorts: { code: "t.code", return_at: "t.return_at" },
+    filters: {
+      status: "t.status",
+      open: (value) => ({
+        sql: `(t.status IN ${OPEN}) = ${value === true ? "1" : "0"}`,
+        params: [],
+      }),
+      "plate-missing": (value) => ({
+        sql: `(t.status IN ${OPEN} AND t.vehicle_id IS NULL) = ${value === true ? "1" : "0"}`,
+        params: [],
+      }),
+      "vehicle-class": "t.class_id",
+      customer: "t.account_id",
+    },
+    write: ({ value, previous }) => {
+      if (previous !== null && previous["is_open"] !== true)
+        throw tripError(
+          "WRONG_STATUS",
+          "Sözleşmesi yapılan ya da biten rezervasyon değişmez."
+        );
+      const vehicleClass = value("vehicle_class") as string;
+      const vehicle = value("vehicle") as string | null;
+      const startsAt = value("pickup_at") as string;
+      const endsAt = value("return_at") as string;
+      if (
+        vehicle !== null &&
+        world.record(VEHICLE.id).get(vehicle)?.["vehicle_class"] !==
+          vehicleClass
+      )
+        throw tripError(
+          "INVALID",
+          "Bu plaka seçilen sınıfta değil.",
+          "vehicle"
+        );
+      const customer = value("customer") as string | null;
+      refuseBusy(
+        checkAvailability(
+          {
+            vehicleId: vehicle,
+            startsAt,
+            endsAt,
+            ...(previous === null ? {} : { except: previous.id }),
+          },
+          fleet.planOf(vehicleClass, { startsAt, endsAt })
+        ),
+        vehicle !== null
+      );
+      const quote = tryQuote(world, {
+        vehicleClass,
+        startsAt,
+        endsAt,
+        extras: [],
+      });
+      const code =
+        (previous?.["code"] as string | undefined) ??
+        sequences.next("trip.reservation", { prefix: "RZ-", width: 6 }).text;
+      return {
+        code,
+        code_key: uniqueKey(code),
+        status: previous?.["status"] ?? "pending",
+        account_id: customer,
+        contact_name: value("contact_name"),
+        phone_e164: value("phone"),
+        contact_id_no: value("contact_id_no") ?? "",
+        contact_email: value("contact_email") ?? "",
+        additional_driver: value("additional_driver") ?? "",
+        class_id: vehicleClass,
+        vehicle_id: vehicle,
+        pickup_at: startsAt,
+        return_at: endsAt,
+        pickup_place: value("pickup_place") ?? "",
+        return_place: value("return_place") ?? "",
+        channel: value("channel"),
+        quoted_total: quote?.total ?? null,
+        price_json: JSON.stringify(
+          quote === null
+            ? {}
+            : { days: quote.days, tier: quote.tier, rental: quote.rental }
+        ),
+        note: value("note") ?? "",
+      };
+    },
+    canRemove: (row) => {
+      if (row["is_open"] !== true || paidFor(world, row.id) > 0)
+        throw tripError(
+          "CONFLICT",
+          "Ödemesi alınan ya da biten rezervasyon silinmez; iptal edin."
+        );
+    },
+  });
+};
+
+/** What was taken for a reservation beforehand. */
+const paidFor = (
+  { services: { treasury } }: Pick<TripWorld, "services">,
+  reservation: string
+): number =>
+  treasury
+    .movements({
+      sourceType: TRIP_RECORD_TYPES.reservation,
+      sourceId: reservation,
+      kinds: ["down_payment"],
+      onlyStanding: true,
+    })
+    .rows.reduce((sum, { amount }) => sum + amount, 0);
+
+/** A reservation's end without a rental: what may be kept of what was paid. */
+const reservationOperations = (
+  world: TripWorld,
+  { reservations }: Contracts
+): OperationTable => {
+  const { bridge, clock, operations, services, wallNow } = world;
+  const { ledger } = services.party;
+
+  const needOpen = (reservation: string): RecordServiceRow => {
+    const row = world.record(RESERVATION.id).get(reservation);
+    if (row === null) throw tripError("NOT_FOUND", "Rezervasyon bulunamadı.");
+    if (row["is_open"] !== true)
+      throw tripError("WRONG_STATUS", "Bu rezervasyon zaten kapanmış.");
+    return row;
+  };
+  /** The most that may be kept, by the regulation or of what was paid. */
+  const mostOf = (
+    row: RecordServiceRow,
+    kind: "cancelled" | "no_show"
+  ): number => {
+    const paid = paidFor(world, row.id);
+    if (!isReservationRegulated(world, row)) return paid;
+    const booked = bookedOf(row);
+    return Math.min(
+      paid,
+      kind === "cancelled" ? cancelCut(booked, wallNow()) : noShowCut(booked)
+    );
+  };
+  const end = (
+    kind: "cancelled" | "no_show",
+    {
+      reservation,
+      reason: why,
+      cut,
+    }: { reservation: string; reason: string; cut: number }
+  ): void => {
+    const row = needOpen(reservation);
+    if (
+      kind === "no_show" &&
+      isReservationRegulated(world, row) &&
+      wallNow() < heldUntil(bookedOf(row))
+    )
+      throw tripError(
+        "BLOCKED",
+        "Araç kiracıyı bekleme süresinde; süre dolmadan “Gelmedi” yazılmaz (Kiralama Yön. md. 11/8).",
+        undefined,
+        { reason: "stillHeld", until: heldUntil(bookedOf(row)) }
+      );
+    const most = mostOf(row, kind);
+    if (cut > most)
+      throw tripError(
+        "INVALID",
+        `Kesinti en çok ${money(most)} olabilir.`,
+        "cut"
+      );
+    if (cut > 0)
+      ledger.setSourceDebt({
+        accountId: row["customer"] as AccountId,
+        sourceType: TRIP_RECORD_TYPES.reservation,
+        sourceId: reservation,
+        amount: cut as Kurus,
+        date: clock.today(),
+        dueOn: clock.today(),
+        reference: row["code"] as string,
+      });
+    reservations.update(reservation, row.version, {
+      status: kind,
+      cancel_reason: why,
+      cancelled_on: clock.today(),
+    });
+  };
+  const ending = z.object({
+    reservation: id,
+    reason,
+    cut: z.number().int().min(0).default(0),
+  });
+
+  return {
+    ...bridge(RESERVATION, reservationRecord(world)),
+    ...operationTable(operations, "rental", {
+      "rental.reservation.confirm": operation({
+        input: z.object({ reservation: id }),
+        undo: "Rezervasyon kesinleşti",
+        run: ({ reservation }) => {
+          const { status, version } = needOpen(reservation);
+          if (status !== "pending")
+            throw tripError("WRONG_STATUS", "Rezervasyon zaten kesin.");
+          reservations.update(reservation, version, { status: "confirmed" });
+        },
+      }),
+      // What the dialog of an ending offers: what was paid and what of it may be kept.
+      "rental.reservation.ending": operation({
+        input: z.object({ reservation: id }),
+        run: ({ reservation }) => {
+          const row = needOpen(reservation);
+          return {
+            paid: paidFor(world, reservation),
+            cancel: mostOf(row, "cancelled"),
+            noShow: mostOf(row, "no_show"),
+            heldUntil: isReservationRegulated(world, row)
+              ? heldUntil(bookedOf(row))
+              : null,
+          };
+        },
+      }),
+      "rental.reservation.cancel": operation({
+        input: ending,
+        write: true,
+        run: (input) => {
+          end("cancelled", input);
+        },
+      }),
+      "rental.reservation.noShow": operation({
+        input: ending,
+        write: true,
+        run: (input) => {
+          end("no_show", input);
+        },
+      }),
+    }),
+  };
+};
+
+export { paidFor, reservationOperations };

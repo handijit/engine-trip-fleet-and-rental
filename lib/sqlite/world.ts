@@ -29,6 +29,8 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { createDeposits } from "./deposits";
+import type { Deposits } from "./deposits";
 import { createFleet } from "./fleet";
 import type { Fleet } from "./fleet";
 import { createHooks } from "./hooks";
@@ -64,6 +66,8 @@ type TripWorld = EngineWorld & {
   readonly hooks: TripHooks;
   /** A vehicle's card over its object, its profile and `trip_vehicle`. */
   readonly cards: VehicleCards;
+  /** The deposits held for the rentals. */
+  readonly deposits: Deposits;
   /** The vehicles and what they are booked for, as the pure rules read them. */
   readonly fleet: Fleet;
   /**
@@ -110,7 +114,10 @@ const createWorld = (
   });
   const setting: TripWorld["setting"] = <T>(key: SettingKey) =>
     settings.read(key) as T;
-  const services = createServices(context, clock, hooks);
+  const services = createServices(context, clock, hooks, {
+    // A gallery's e-documents are cut outside the program (engine document section 7.4).
+    hasEInvoice: program.isModuleOn("rental"),
+  });
   registerPlate(engine.db.raw);
   return {
     ...engine,
@@ -130,6 +137,7 @@ const createWorld = (
     hooks,
     services,
     cards: createVehicleCards(data, services),
+    deposits: createDeposits({ clock, data, hooks, services }),
     fleet: createFleet(data, { wallNow, setting }),
     bridge: (definition, service) => {
       records.set(definition.id, service);

@@ -1,0 +1,858 @@
+import type { Row } from "@handijitcom/data";
+import { uniqueKey } from "@handijitcom/data";
+import { createSequences } from "@handijitcom/data/sqlite";
+import type { AccountId } from "@handijitcom/domain-party";
+import type { ObjectId } from "@handijitcom/domain-asset";
+import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
+import {
+  cancelCut,
+  checkAvailability,
+  checkDriver,
+  CONTRACT,
+  CUSTOMER,
+  isCoverAllowed,
+  isShortConsumer,
+  maxDeposit,
+  minDailyKm,
+  rentalDays,
+  RESERVATION,
+  SHORT_RENTAL_DAYS,
+  tripError,
+  TRIP_RECORD_TYPES,
+  VEHICLE,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { addDays } from "@handijitcom/date";
+import { z } from "zod";
+
+import { eligibilityText, isUnderRegulation, rentBasis } from "../contracts";
+import type { ContractPrice, ContractRow, Contracts } from "../contracts";
+import { rentalCompany } from "../company";
+import { day, id, reason, wallTime } from "../input";
+import { money } from "../money";
+import { quoteExtras, quoteRental } from "../quote";
+import { replaceChildren, tableView } from "../table-record";
+import { plateSql } from "../vehicle-card";
+import type { TripWorld } from "../world";
+import {
+  classOf,
+  limitsOf,
+  refuseBusy,
+  suitableClasses,
+  tryQuote,
+} from "./plan";
+
+const QTY = 10_000;
+/** The toll tag is given for nothing (Kiralama Yön. md. 13/6): no extra of its name has a price. */
+const TOLL_TAG = /\b(hgs|ogs|hızlı geçiş)\b/iu;
+
+/** What of a record's debts is open, as SQL over the account's own rows. */
+const openSql = (type: string, column: string): string =>
+  `(SELECT COALESCE(SUM(oi.open_amount), 0) FROM party_movement pm
+    JOIN party_open_item oi ON oi.movement_id = pm.id
+    WHERE pm.source_type = '${type}' AND pm.source_id = ${column} AND pm.side = 'debit')`;
+const OPEN_AMOUNT = `(${openSql(TRIP_RECORD_TYPES.contract, "t.id")}
+  + COALESCE((SELECT SUM(${openSql("billingschedule.accrual", "b.id")}) FROM billingschedule_accrual b
+      WHERE t.billing_schedule_id IS NOT NULL AND b.schedule_id = t.billing_schedule_id), 0)
+  + COALESCE((SELECT SUM(${openSql(TRIP_RECORD_TYPES.chargeback, "h.id")}) FROM trip_rental_line hl
+      JOIN trip_chargeback h ON h.line_id = hl.id WHERE hl.contract_id = t.id), 0))`;
+
+const LAST_VEHICLE = `(SELECT l.vehicle_id FROM trip_rental_line l WHERE l.contract_id = t.id
+  AND l.deleted_at IS NULL ORDER BY l.starts_at DESC, l.created_at DESC LIMIT 1)`;
+const stateSql = (now: string): string => `CASE
+  WHEN t.status = 'open' AND t.ends_at < '${now}' THEN 'overdue'
+  WHEN t.status = 'returned' AND t.settled_at IS NOT NULL THEN 'settled' ELSE t.status END`;
+
+const contractRecord = (world: TripWorld): RecordService => {
+  const { clock, data, wallNow } = world;
+  const state = (): string => stateSql(wallNow());
+  const returnsToday = (): string =>
+    `(t.status = 'open' AND t.ends_at >= '${clock.today()}T00:00' AND t.ends_at < '${addDays(clock.today(), 1)}T00:00')`;
+  const view = tableView(data, {
+    table: "rental_contract",
+    joins: `LEFT JOIN trip_vehicle v ON v.id = ${LAST_VEHICLE}
+      LEFT JOIN asset_object o ON o.id = v.object_id
+      LEFT JOIN vehicle_profile p ON p.object_id = v.object_id AND p.deleted_at IS NULL
+      JOIN party_account a ON a.id = t.account_id JOIN party_contact c ON c.id = a.contact_id`,
+    select:
+      () => `t.code AS code, t.account_id AS customer, c.name AS party_name,
+      v.id AS vehicle, ${plateSql("o.code")} AS plate, TRIM(p.make || ' ' || p.model) AS vehicle_name,
+      t.kind AS contract_kind, t.starts_at AS starts_at, t.ends_at AS ends_at, ${state()} AS state,
+      t.status AS status, t.total AS total, ${OPEN_AMOUNT} AS open_amount,
+      ${returnsToday()} AS returns_today`,
+    booleans: ["returns_today"],
+    search: "t.search || ' ' || c.search || ' ' || v.search",
+    name: "t.starts_at",
+    sorts: { code: "t.code", ends_at: "t.ends_at" },
+    filters: {
+      state: (value) => ({
+        sql: `(${state()}) IN (${(value as string[]).map(() => "?").join(",")})`,
+        params: value as string[],
+      }),
+      "returns-today": (value) => ({
+        sql: `${returnsToday()} = ${value === true ? "1" : "0"}`,
+        params: [],
+      }),
+      customer: "t.account_id",
+      vehicle: (value) => ({
+        sql: `EXISTS (SELECT 1 FROM trip_rental_line l WHERE l.contract_id = t.id
+          AND l.deleted_at IS NULL AND l.vehicle_id IN (${(value as string[]).map(() => "?").join(",")}))`,
+        params: value as string[],
+      }),
+    },
+  });
+  const final = (): never => {
+    throw tripError("WRONG_STATUS", "Kiralama kendi işlemleriyle değişir.");
+  };
+  return { ...view, save: final, remove: final };
+};
+
+/** Who a driver is, as the contract keeps it; what the card lacks is written to the card too. */
+const facts = z
+  .object({
+    id_kind: z.enum(["tckn", "foreign_id", "passport"]),
+    id_no: z.string().trim().max(30),
+    passport_country: z.string().trim().max(60).nullable(),
+    address: z.string().trim().max(500),
+    birth_date: day,
+    licence_no: z.string().trim().max(30),
+    licence_class: z.string().trim().max(30),
+    licence_issued_on: day,
+    licence_valid_until: day.nullable(),
+  })
+  .partial();
+const NEEDED = [
+  ["id_no", "kimlik no"],
+  ["address", "adres"],
+  ["birth_date", "doğum tarihi"],
+  ["licence_no", "ehliyet no"],
+  ["licence_class", "ehliyet sınıfı"],
+  ["licence_issued_on", "ehliyetin veriliş tarihi"],
+] as const;
+
+const contractInput = z
+  .object({
+    id: id.nullable().default(null),
+    version: z.number().int().optional(),
+    reservation: id.nullable().default(null),
+    customer: id,
+    kind: z.enum(["short", "long_term"]).default("short"),
+    isConsumer: z.boolean(),
+    coverKind: z.enum(["kasko", "own_cover"], {
+      error: "Güvencenin türünü seçin.",
+    }),
+    coverDeductible: z.number().int().min(0).default(0),
+    personalAccident: z.boolean().default(false),
+    vehicle: id,
+    /** The class it is priced by, when a higher one is given for the same price. */
+    priceClass: id.nullable().default(null),
+    startsAt: wallTime,
+    endsAt: wallTime,
+    pickupPlace: z.string().trim().max(120).default(""),
+    returnPlace: z.string().trim().max(120).default(""),
+    kmLimitMode: z.enum(["daily", "total", "unlimited"]),
+    kmLimit: z.number().int().min(0).max(1_000_000).nullable().default(null),
+    extraKmPrice: z.number().int().min(0).nullable().default(null),
+    fuelPolicy: z
+      .enum(["same_level", "full_to_full", "prepaid"])
+      .default("same_level"),
+    extras: z
+      .array(z.object({ extra: id, qty: z.number().int().min(1).max(99) }))
+      .max(30)
+      .default([]),
+    /** A price other than the list's, with its reason; a long rental's month. */
+    total: z
+      .number()
+      .int()
+      .min(0)
+      .max(100_000_000_000)
+      .nullable()
+      .default(null),
+    manualReason: z.string().trim().max(300).default(""),
+    specialTerms: z.string().trim().max(4_000).default(""),
+    drivers: z
+      .array(
+        z.object({
+          customer: id,
+          facts: facts.default({}),
+          overrideReason: z.string().trim().max(300).default(""),
+        })
+      )
+      .min(1, "En az bir sürücü yazın.")
+      .max(10),
+  })
+  .refine(({ startsAt, endsAt }) => endsAt > startsAt, {
+    path: ["endsAt"],
+    message: "Dönüş alıştan sonra olmalı.",
+  })
+  .refine(
+    ({ kmLimitMode, kmLimit }) =>
+      kmLimitMode === "unlimited" || kmLimit !== null,
+    { path: ["kmLimit"], message: "Km sınırını yazın." }
+  );
+type ContractInput = z.infer<typeof contractInput>;
+
+/** A contract's writing until the vehicle is given, its page and its two ends. */
+const contractOperations = (
+  world: TripWorld,
+  contracts: Contracts
+): OperationTable => {
+  const {
+    bridge,
+    clock,
+    data,
+    deposits,
+    fleet,
+    operations,
+    services,
+    setting,
+  } = world;
+  const { party } = services;
+  const sequences = createSequences(data);
+
+  /** The price: the list's, the user's own with its reason, or a month's. */
+  const priceOf = (
+    input: ContractInput,
+    vehicleClass: string
+  ): { price: ContractPrice; total: number; isManual: boolean } => {
+    const days = rentalDays(
+      input.startsAt,
+      input.endsAt,
+      setting("rental.graceMinutes")
+    );
+    if (input.kind === "long_term") {
+      if (days <= SHORT_RENTAL_DAYS)
+        throw tripError(
+          "INVALID",
+          "Uzun dönem kiralama en az 30 gündür.",
+          "endsAt"
+        );
+      if (input.total === null || input.total === 0)
+        throw tripError("INVALID", "Aylık bedeli yazın.", "total");
+      return {
+        price: {
+          vehicleClass,
+          days,
+          tier: "Uzun dönem",
+          rental: input.total,
+          extras: quoteExtras(world, input.extras, days),
+        },
+        total: input.total,
+        isManual: false,
+      };
+    }
+    const request = {
+      vehicleClass,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      extras: input.extras,
+    };
+    const quote =
+      input.total === null
+        ? quoteRental(world, request)
+        : tryQuote(world, request);
+    const extras = quote?.extras ?? quoteExtras(world, input.extras, days);
+    const total = input.total ?? (quote?.total as number);
+    const isManual = total !== quote?.total;
+    if (isManual && input.manualReason === "")
+      throw tripError(
+        "INVALID",
+        "Fiyatı neden değiştirdiğinizi yazın.",
+        "manualReason"
+      );
+    return {
+      price: {
+        vehicleClass,
+        days,
+        tier: quote?.tier ?? "",
+        rental: quote?.rental ?? total,
+        extras,
+      },
+      total,
+      isManual,
+    };
+  };
+
+  /** What the regulation asks of a consumer's short rental before it is written. */
+  const checkRegulated = (input: ContractInput, price: ContractPrice): void => {
+    const { days, extras } = price;
+    const least = minDailyKm(days) * (input.kmLimitMode === "total" ? days : 1);
+    if (input.kmLimitMode !== "unlimited" && (input.kmLimit as number) < least)
+      throw tripError(
+        "INVALID",
+        `Km sınırı en az ${least.toLocaleString("tr")} olmalı (Kiralama Yön. md. 13/2).`,
+        "kmLimit"
+      );
+    if (extras.some(({ name, amount }) => amount > 0 && TOLL_TAG.test(name)))
+      throw tripError(
+        "INVALID",
+        "Hızlı geçiş etiketi bedelsiz verilir; fiyatlı ek kalem olarak eklenmez (Kiralama Yön. md. 13/6).",
+        "extras"
+      );
+  };
+
+  const cardOf = (customer: string, field: string): RecordServiceRow => {
+    const row = world.record(CUSTOMER.id).get(customer);
+    if (row === null)
+      throw tripError("NOT_FOUND", "Müşteri bulunamadı.", field);
+    return row;
+  };
+  /** The drivers' rows: each fact from the contract's form, else from the card. */
+  const driverRows = (input: ContractInput, vehicleClass: string): Row[] => {
+    const limits = limitsOf(classOf(world, vehicleClass));
+    const pickupOn = input.startsAt.slice(0, 10);
+    return input.drivers.map((driver, index) => {
+      const at = `drivers.${String(index)}`;
+      const card = cardOf(driver.customer, `${at}.customer`);
+      if (card["kind"] === "company")
+        throw tripError(
+          "INVALID",
+          "Sürücü gerçek kişidir; şirketin sürücüsünü kendi kartıyla ekleyin.",
+          `${at}.customer`
+        );
+      const given = Object.fromEntries(
+        Object.entries(driver.facts).filter(([, value]) => value !== undefined)
+      );
+      const said = (field: string): string | null =>
+        ((Object.hasOwn(given, field) ? given[field] : card[field]) ?? null) as
+          string | null;
+      const missing = NEEDED.find(([field]) => (said(field) ?? "") === "");
+      if (missing !== undefined)
+        throw tripError(
+          "INVALID",
+          `${card["name"] as string}: ${missing[1]} yazılmamış (Kiralama Yön. md. 10/3-b).`,
+          `${at}.${missing[0]}`
+        );
+      const changed = Object.fromEntries(
+        Object.entries(given).filter(([field, value]) => card[field] !== value)
+      );
+      if (Object.keys(changed).length > 0)
+        world
+          .record(CUSTOMER.id)
+          .save({ id: card.id, version: card.version, values: changed }, card);
+      const asked = {
+        birthOn: said("birth_date"),
+        licenceClass: said("licence_class") as string,
+        licenceIssuedOn: said("licence_issued_on"),
+        licenceValidUntil: said("licence_valid_until"),
+      };
+      const answer = checkDriver(asked, limits, pickupOn);
+      const why = `${card["name"] as string}: ${eligibilityText(answer, limits)}`;
+      if (answer.isBlocked)
+        throw tripError(
+          "BLOCKED",
+          `${why}. Bu sürücüye araç verilmez (Kiralama Yön. md. 17/1).`,
+          `${at}.licence_class`,
+          { reason: "licence" }
+        );
+      if (!answer.isEligible && driver.overrideReason === "")
+        throw tripError(
+          "INVALID",
+          `${why}. Yine de eklemek için nedenini yazın.`,
+          `${at}.overrideReason`,
+          {
+            reason: "ineligible",
+            suitable: suitableClasses(world, asked, pickupOn),
+          }
+        );
+      return {
+        contact_id: party.accounts.get(driver.customer as AccountId)
+          ?.contactId as string,
+        role: index === 0 ? "renter" : "additional",
+        id_kind: said("id_kind") ?? "tckn",
+        id_no: said("id_no"),
+        passport_country: said("passport_country") ?? "",
+        address: said("address"),
+        birth_on: asked.birthOn,
+        licence_no: said("licence_no"),
+        licence_class: asked.licenceClass,
+        licence_issued_on: asked.licenceIssuedOn,
+        licence_valid_until: asked.licenceValidUntil,
+        eligible: answer.isEligible,
+        override_reason: answer.isEligible ? "" : driver.overrideReason,
+      };
+    });
+  };
+
+  const save = (input: ContractInput): { id: string; code: string } => {
+    const { startsAt, endsAt, isConsumer } = input;
+    const previous = input.id === null ? null : contracts.need(input.id);
+    if (previous !== null && previous.status !== "draft")
+      throw tripError(
+        "WRONG_STATUS",
+        "Araç teslim edildikten sonra sözleşme değişmez; süreyi “Uzat” ile değiştirin."
+      );
+    cardOf(input.customer, "customer");
+    const cover = {
+      kind: input.coverKind,
+      isConsumer,
+      deductible: input.coverDeductible,
+    };
+    if (!isCoverAllowed(cover))
+      throw tripError(
+        "INVALID",
+        "Muafiyet yalnız kaskolu ticari kiralamada yazılır (Kiralama Yön. md. 16/10).",
+        "coverDeductible"
+      );
+    const vehicle = world.record(VEHICLE.id).get(input.vehicle);
+    if (vehicle === null)
+      throw tripError("NOT_FOUND", "Araç bulunamadı.", "vehicle");
+    const vehicleClass = vehicle["vehicle_class"] as string;
+    const booking =
+      input.reservation === null
+        ? null
+        : world.record(RESERVATION.id).get(input.reservation);
+    if (input.reservation !== null && booking?.["is_open"] !== true)
+      throw tripError(
+        "WRONG_STATUS",
+        "Bu rezervasyon kapanmış ya da sözleşmesi yapılmış."
+      );
+    const line = previous === null ? null : contracts.lastLine(previous.id);
+    const { price, total, isManual } = priceOf(
+      input,
+      input.priceClass ??
+        (booking?.["vehicle_class"] as string | undefined) ??
+        (line?.vehicle_id === input.vehicle
+          ? previous?.price.vehicleClass
+          : undefined) ??
+        vehicleClass
+    );
+    if (
+      input.kind === "short" &&
+      isShortConsumer({ isConsumer, days: price.days })
+    )
+      checkRegulated(input, price);
+
+    // The reservation gives its place up first; a refusal below takes the whole save back.
+    if (booking !== null)
+      contracts.reservations.update(booking.id, booking.version, {
+        status: "converted",
+        account_id: input.customer,
+      });
+    refuseBusy(
+      checkAvailability(
+        {
+          vehicleId: input.vehicle,
+          startsAt,
+          endsAt,
+          ...(line === null ? {} : { except: line.id }),
+        },
+        fleet.planOf(vehicleClass, { startsAt, endsAt })
+      ),
+      true
+    );
+    const drivers = driverRows(input, vehicleClass);
+
+    const code =
+      previous?.code ??
+      sequences.next("trip.contract", { prefix: "KS-", width: 6 }).text;
+    const row = {
+      account_id: input.customer,
+      kind: input.kind,
+      renter_is_consumer: isConsumer,
+      cover_kind: input.coverKind,
+      cover_deductible: input.coverDeductible,
+      personal_accident_cover: input.personalAccident,
+      starts_at: startsAt,
+      ends_at: endsAt,
+      pickup_place: input.pickupPlace,
+      return_place: input.returnPlace,
+      km_limit_mode: input.kmLimitMode,
+      km_limit: input.kmLimitMode === "unlimited" ? null : input.kmLimit,
+      extra_km_price: input.extraKmPrice,
+      fuel_policy: input.fuelPolicy,
+      price_json: JSON.stringify(price),
+      total,
+      price_manual: isManual,
+      manual_reason: isManual ? input.manualReason : "",
+      special_terms: input.specialTerms,
+    };
+    const saved = (
+      previous === null
+        ? contracts.contracts.insert({
+            ...row,
+            code,
+            code_key: uniqueKey(code),
+            status: "draft",
+          })
+        : contracts.contracts.update(previous.id, input.version as number, row)
+    )["id"] as string;
+    const place = {
+      vehicle_id: input.vehicle,
+      starts_at: startsAt,
+      ends_at: endsAt,
+    };
+    if (line === null)
+      contracts.lines.insert({
+        ...place,
+        contract_id: saved,
+        status: "reserved",
+      });
+    else contracts.lines.update(line.id, line.version, place);
+    replaceChildren(
+      data,
+      "rental_driver",
+      { contract_id: saved },
+      ["contact_id"],
+      drivers
+    );
+    replaceChildren(
+      data,
+      "rental_extra",
+      { contract_id: saved },
+      ["product_id"],
+      price.extras.map(({ extra, per, qty, unitPrice }) => ({
+        product_id: extra,
+        per,
+        qty: qty * QTY,
+        unit_price: unitPrice,
+      }))
+    );
+    if (booking !== null)
+      contracts.reservations.update(
+        booking.id,
+        contracts.reservations.require(booking.id)["version"] as number,
+        { contract_id: saved }
+      );
+    return { id: saved, code };
+  };
+
+  /** What was taken before the debt: for the contract and for the reservation it came from. */
+  const reservationOf = (contract: string): Row | undefined =>
+    contracts.reservations.list({
+      where: "contract_id = ?",
+      params: [contract],
+    })[0];
+  const paymentsOf = (contract: ContractRow) => {
+    const refs = [
+      { type: TRIP_RECORD_TYPES.contract, id: contract.id },
+      ...[reservationOf(contract.id)?.["id"] as string | undefined]
+        .filter((each) => each !== undefined)
+        .map((each) => ({ type: TRIP_RECORD_TYPES.reservation, id: each })),
+    ];
+    return refs.flatMap(
+      ({ type, id: record }) =>
+        services.treasury.movements({
+          sourceType: type,
+          sourceId: record,
+          kinds: ["down_payment"],
+          onlyStanding: true,
+        }).rows
+    );
+  };
+
+  const detail = (contractId: string) => {
+    const contract = contracts.need(contractId);
+    const isRegulated = isUnderRegulation(contract);
+    const ref = { type: TRIP_RECORD_TYPES.contract, id: contractId };
+    const { rent, days } = rentBasis(contract);
+    const lines = contracts.linesOf(contractId).map((line) => {
+      const { objectId } = world.cards.keysOf(line.vehicle_id);
+      const card = world.cards.profile(objectId);
+      const shown = (kind: "in" | "out") => {
+        const handover = contracts.handoverOf(line.id, kind);
+        return handover === null
+          ? null
+          : {
+              id: handover.id,
+              at: handover.at,
+              km: handover.km,
+              fuel: handover.fuel_eighths,
+              isClean: handover.clean === 1,
+              note: handover.note,
+              checklist: JSON.parse(handover.checklist_json) as unknown,
+              isSigned: handover.signature !== "",
+              givenAs: handover.given_as,
+            };
+      };
+      return {
+        id: line.id,
+        vehicle: line.vehicle_id,
+        plate: card.plate,
+        title: `${card.make} ${card.model}`.trim(),
+        body: card.bodyType,
+        km: services.assets.meters.last(objectId as ObjectId)?.value ?? null,
+        startsAt: line.starts_at,
+        endsAt: line.ends_at,
+        returnedAt: line.returned_at,
+        status: line.status,
+        swapReason: line.swap_reason,
+        out: shown("out"),
+        in: shown("in"),
+      };
+    });
+    const { vehicle_class: vehicleClass } = world
+      .record(VEHICLE.id)
+      .get((lines.at(-1) as { vehicle: string }).vehicle) as RecordServiceRow;
+    const renter = cardOf(contract.account_id, "customer");
+    const reservation = reservationOf(contractId);
+    return {
+      id: contractId,
+      version: contract.version,
+      code: contract.code,
+      status: contract.status,
+      isSettled: contract.settled_at !== null,
+      isLate: contract.status === "open" && contract.ends_at < world.wallNow(),
+      kind: contract.kind,
+      isConsumer: contract.renter_is_consumer === 1,
+      isRegulated,
+      customer: {
+        id: contract.account_id,
+        name: renter["name"],
+        phone: renter["phone"],
+        isRisky: renter["risky"],
+        riskReason: renter["risk_reason"],
+      },
+      reservation:
+        reservation === undefined
+          ? null
+          : { id: reservation["id"], code: reservation["code"] },
+      coverKind: contract.cover_kind,
+      coverDeductible: contract.cover_deductible,
+      personalAccident: contract.personal_accident_cover === 1,
+      startsAt: contract.starts_at,
+      endsAt: contract.ends_at,
+      pickupPlace: contract.pickup_place,
+      returnPlace: contract.return_place,
+      kmLimitMode: contract.km_limit_mode,
+      kmLimit: contract.km_limit,
+      extraKmPrice: contract.extra_km_price,
+      fuelPolicy: contract.fuel_policy,
+      specialTerms: contract.special_terms,
+      price: contract.price,
+      total: contract.total,
+      isPriceManual: contract.price_manual === 1,
+      manualReason: contract.manual_reason,
+      lines,
+      drivers: contracts.driversOf(contractId).map((driver) => {
+        const account = party.accounts.list({
+          contactId: driver.contact_id as never,
+        }).rows[0]?.id as string;
+        return {
+          ...driver,
+          customer: account,
+          name: cardOf(account, "drivers")["name"],
+        };
+      }),
+      money: {
+        open: contracts.openOf(contracts.debtsOf(contract)),
+        advance: paymentsOf(contract).reduce(
+          (sum, { amount }) => sum + amount,
+          0
+        ),
+        held: deposits.heldOf(ref),
+        depositAsked:
+          classOf(world, vehicleClass as string)["deposit_amount"] ?? 0,
+        depositMost: isRegulated ? maxDeposit(rent, days) : null,
+        deposits: deposits.ofSource(ref),
+      },
+      charges: contracts.chargesOf(contractId).map((charge) => ({
+        id: charge["id"],
+        kind: charge["kind"],
+        status: charge["status"],
+        occurredAt: charge["occurred_at"],
+        amount: (charge["amount"] as number) + (charge["fee_amount"] as number),
+        note: charge["note"],
+        open: contracts.openOf([
+          { type: TRIP_RECORD_TYPES.chargeback, id: charge["id"] as string },
+        ]),
+      })),
+      months:
+        contract.kind === "short"
+          ? []
+          : contracts
+              .rentDebts(contract)
+              .filter(({ type }) => type !== TRIP_RECORD_TYPES.contract)
+              .map(({ id: accrual }) => {
+                const row = services.billingSchedule.getAccrual(
+                  accrual as never
+                );
+                return {
+                  id: accrual,
+                  from: row.periodStart,
+                  to: row.periodEnd,
+                  dueOn: row.dueDate,
+                  amount: row.amount,
+                  open: row.openAmount as number,
+                };
+              }),
+      invoices: contracts
+        .debtsOf(contract)
+        .flatMap((origin) => services.invoices.liveInvoices({ origin }))
+        .filter(
+          (invoice, index, all) =>
+            all.findIndex((other) => other.id === invoice.id) === index
+        )
+        .map((invoice) => ({
+          id: invoice.id,
+          number: invoice.number,
+          date: invoice.date,
+          payable: invoice.totals.payable,
+          isFinal: invoice.finalizedAt !== null,
+        })),
+      notices: contracts.notices
+        .list({
+          where: "contract_id = ?",
+          params: [contractId],
+          orderBy: "created_at, id",
+        })
+        .map((notice) => ({
+          id: notice["id"],
+          kind: notice["kind"],
+          status: notice["status"],
+          doneAt: notice["done_at"],
+          reference: notice["reference"],
+        })),
+      companyMissing: isRegulated ? rentalCompany(world).missing : [],
+    };
+  };
+
+  return {
+    ...bridge(CONTRACT, contractRecord(world)),
+    ...operationTable(operations, "rental", {
+      "rental.contract.save": operation({
+        input: contractInput,
+        undo: "Kiralama kaydedildi",
+        run: save,
+      }),
+      "rental.contract.detail": operation({
+        input: z.object({ contract: id }),
+        run: ({ contract }) => detail(contract),
+      }),
+      // What the wizard shows before anything is saved: the price and the regulation's limits.
+      "rental.contract.preview": operation({
+        input: z.object({
+          vehicleClass: id,
+          startsAt: wallTime,
+          endsAt: wallTime,
+          extras: z
+            .array(z.object({ extra: id, qty: z.number().int().min(1) }))
+            .default([]),
+          isConsumer: z.boolean().default(true),
+        }),
+        run: ({ isConsumer, ...request }) => {
+          const quote = tryQuote(world, request);
+          const days = rentalDays(
+            request.startsAt,
+            request.endsAt,
+            setting("rental.graceMinutes")
+          );
+          const vehicleClass = classOf(world, request.vehicleClass);
+          const isRegulated = isShortConsumer({ isConsumer, days });
+          const kmLimit = (vehicleClass["daily_km_limit"] ??
+            setting("rental.dailyKmLimit")) as number;
+          const deposit = (vehicleClass["deposit_amount"] ?? 0) as number;
+          const most =
+            isRegulated && quote !== null
+              ? maxDeposit(quote.rental, days)
+              : null;
+          return {
+            days,
+            quote,
+            isRegulated,
+            kmLimit: isRegulated
+              ? Math.max(kmLimit, minDailyKm(days))
+              : kmLimit,
+            extraKmPrice: vehicleClass["extra_km_price"],
+            deposit: most === null ? deposit : Math.min(deposit, most),
+            depositMost: most,
+          };
+        },
+      }),
+      "rental.contract.cancel": operation({
+        input: z.object({
+          contract: id,
+          reason,
+          cut: z.number().int().min(0).default(0),
+        }),
+        write: true,
+        run: ({ contract: contractId, reason: why, cut }) => {
+          const contract = contracts.need(contractId);
+          if (contract.status !== "draft")
+            throw tripError(
+              "WRONG_STATUS",
+              "Araç teslim edildikten sonra kiralama iptal edilmez; iade alın."
+            );
+          if (
+            deposits.heldOf({
+              type: TRIP_RECORD_TYPES.contract,
+              id: contractId,
+            }) > 0
+          )
+            throw tripError(
+              "BLOCKED",
+              "Önce tutulan teminatı geri verin.",
+              undefined,
+              { reason: "depositHeld" }
+            );
+          const paid = paymentsOf(contract).reduce(
+            (sum, { amount }) => sum + amount,
+            0
+          );
+          const { rent, days } = rentBasis(contract);
+          const most = isUnderRegulation(contract)
+            ? Math.min(
+                paid,
+                cancelCut(
+                  { pickupAt: contract.starts_at, days, rent },
+                  world.wallNow()
+                )
+              )
+            : paid;
+          if (cut > most)
+            throw tripError(
+              "INVALID",
+              `Kesinti en çok ${money(most)} olabilir.`,
+              "cut"
+            );
+          if (cut > 0) contracts.setDebt(contract, cut, clock.today());
+          const line = contracts.lastLine(contractId);
+          contracts.lines.update(line.id, line.version, {
+            status: "cancelled",
+          });
+          contracts.update(contractId, {
+            status: "cancelled",
+            cancel_reason: why,
+            closed_at: data.now(),
+          });
+        },
+      }),
+      "rental.contract.close": operation({
+        input: z.object({ contract: id }),
+        write: true,
+        run: ({ contract: contractId }) => {
+          const contract = contracts.need(contractId);
+          if (contract.status !== "returned")
+            throw tripError(
+              "WRONG_STATUS",
+              "Yalnız iadesi alınan kiralama kapatılır."
+            );
+          const open = contracts.openOf(contracts.debtsOf(contract));
+          const held = deposits.heldOf({
+            type: TRIP_RECORD_TYPES.contract,
+            id: contractId,
+          });
+          const waiting = [
+            ...(contract.settled_at === null ? ["iade farkları"] : []),
+            ...(open > 0 ? [`${money(open)} borç`] : []),
+            ...(held > 0 ? [`${money(held)} teminat`] : []),
+          ];
+          if (waiting.length > 0)
+            throw tripError(
+              "BLOCKED",
+              `Kapatmadan önce bitirin: ${waiting.join(", ")}.`,
+              undefined,
+              { waiting }
+            );
+          contracts.update(contractId, {
+            status: "closed",
+            closed_at: data.now(),
+          });
+        },
+      }),
+    }),
+  };
+};
+
+export { contractOperations, OPEN_AMOUNT, openSql };

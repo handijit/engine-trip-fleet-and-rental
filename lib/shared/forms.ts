@@ -68,6 +68,7 @@ const FORM_FIELDS = Object.freeze({
     "amount",
     "vat_amount",
     "supplier",
+    "paid_from",
     "km",
     "note",
   ],

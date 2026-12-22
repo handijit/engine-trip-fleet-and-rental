@@ -1,7 +1,9 @@
+import { newId } from "@handijitcom/data";
 import { addDays } from "@handijitcom/date";
+import type { Kurus } from "@handijitcom/decimal";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { ObjectId, ReadingId } from "@handijitcom/domain-asset";
-import { EXPIRY_KINDS, MARK_KINDS } from "@handijitcom/domain-vehicle";
+import { EXPIRY_KINDS } from "@handijitcom/domain-vehicle";
 import type {
   DamageMarkId,
   DamageMarkInput,
@@ -9,6 +11,7 @@ import type {
 } from "@handijitcom/domain-vehicle";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
+  CUSTOMER,
   EXPENSE,
   EXPENSE_KINDS,
   tripError,
@@ -20,7 +23,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { accountName, setPayable } from "../account";
-import { id, reason } from "../input";
+import { damageMark, id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
 import { tableView } from "../table-record";
 import { CARD_JOINS, cardSelect, plateSql, vehicleUse } from "../vehicle-card";
@@ -81,6 +84,14 @@ const vehicleRecord = (world: TripWorld): RecordService => {
   return {
     list: record.list,
     get: record.get,
+    // A file names its vehicles by their plates, however they are written.
+    find: (field, value) => {
+      if (field !== "plate") return undefined;
+      const found = cards.byPlate(value);
+      return found === null || record.get(found.vehicleId) === null
+        ? []
+        : [found.vehicleId];
+    },
     save: ({ id: vehicleId, version, values }, previous) => {
       const value = (field: string): unknown =>
         (Object.hasOwn(values, field) ? values[field] : previous?.[field]) ??
@@ -124,7 +135,7 @@ const EXPENSE_LABEL = `CASE t.kind ${EXPENSE_KINDS.map(
 
 /** The vehicles' expenses: a ledger, each row taken back by a row of its own. */
 const expenseRecord = (world: TripWorld): RecordService => {
-  const { cards, data, services } = world;
+  const { cards, clock, data, services } = world;
   const store = createStore(data, TRIP_TABLE.vehicle_expense);
   const record = tableView(data, {
     table: "vehicle_expense",
@@ -136,6 +147,7 @@ const expenseRecord = (world: TripWorld): RecordService => {
     select: `v.id AS vehicle, t.kind AS expense_kind, t.spent_on AS spent_on,
       t.amount AS amount, NULLIF(t.vat_amount, 0) AS vat_amount,
       t.supplier_account_id AS supplier, ${accountName("t.supplier_account_id")} AS supplier_name,
+      (SELECT m.method FROM treasury_movement m WHERE m.id = t.treasury_movement_id) AS paid_from,
       t.km AS km, NULLIF(t.note, '') AS note,
       t.amount + t.vat_amount AS total, 0 AS is_reversed,
       ${EXPENSE_LABEL} || ' · ' || ${plateSql("o.code")} AS title`,
@@ -170,24 +182,52 @@ const expenseRecord = (world: TripWorld): RecordService => {
       const { objectId } = cards.keysOf(vehicle);
       const amount = values["amount"] as number;
       const vat = (values["vat_amount"] ?? 0) as number;
-      const row = store.insert({
+      const expenseId = newId();
+      const { plate } = cards.profile(objectId);
+      const paidFrom = (values["paid_from"] ?? null) as
+        "cash" | "wire_transfer" | null;
+      const supplier = (values["supplier"] ?? null) as string | null;
+      const payment =
+        paidFrom === null
+          ? null
+          : services.treasury.recordMovement({
+              kind: "expense",
+              accountId: services.treasury.accountFor({ method: paidFrom }).id,
+              amount: (amount + vat) as Kurus,
+              // The till's money goes out today, whenever the expense was made.
+              date: clock.today(),
+              method: paidFrom,
+              ...(supplier === null
+                ? {}
+                : {
+                    partyName: world.record(CUSTOMER.id).get(supplier)?.[
+                      "name"
+                    ] as string,
+                  }),
+              documentRef: plate,
+              description: `Araç masrafı ${plate}`,
+              sourceType: TRIP_RECORD_TYPES.vehicleExpense,
+              sourceId: expenseId,
+            });
+      store.insert({
+        id: expenseId,
         object_id: objectId,
         kind: values["expense_kind"],
         spent_on: values["spent_on"],
         amount,
         vat_amount: vat,
-        supplier_account_id: values["supplier"] ?? null,
+        supplier_account_id: supplier,
         km: values["km"] ?? null,
         note: values["note"] ?? "",
+        treasury_movement_id: payment?.id ?? null,
       });
-      const expenseId = row["id"] as string;
       setPayable(services.party, {
         sourceType: TRIP_RECORD_TYPES.vehicleExpense,
         sourceId: expenseId,
-        accountId: (values["supplier"] ?? null) as string | null,
+        accountId: payment === null ? supplier : null,
         amount: amount + vat,
         date: values["spent_on"] as string,
-        reference: `Araç masrafı ${cards.profile(objectId).plate}`,
+        reference: `Araç masrafı ${plate}`,
       });
       return expenseId;
     },
@@ -222,6 +262,10 @@ const reverseExpense = (
     note: row["note"],
     reverses_id: expenseId,
   });
+  if (row["treasury_movement_id"] !== null)
+    services.treasury.takeBack(row["treasury_movement_id"] as never, {
+      reason: "Araç masrafı geri alındı",
+    });
   // A maintenance taken back was not done: its plan counts from the one before.
   for (const { id: ruleId } of plans.list(row["object_id"] as ObjectId))
     for (const done of plans.completions(ruleId))
@@ -236,20 +280,6 @@ const reverseExpense = (
     reference: "",
   });
 };
-
-const mark = z.object({
-  id: id.nullable().default(null),
-  version: z.number().int().optional(),
-  partCode: z.string().min(1, "Parçayı seçin."),
-  kind: z.enum(MARK_KINDS, { error: "Hasarı ya da boya durumunu seçin." }),
-  size: z.string().nullable().optional(),
-  point: z
-    .object({ view: z.string(), x: z.number(), y: z.number() })
-    .nullable()
-    .optional(),
-  thicknessUm: z.number().int().nullable().optional(),
-  note: z.string().max(500).optional(),
-});
 
 /** `vehicles`: the vehicles, their km, their damage, their expenses and their papers' end days. */
 const vehiclesModule = (world: TripWorld): OperationTable => {
@@ -410,7 +440,7 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
       "vehicles.damage.mark": operation({
         input: z.object({
           vehicle: id,
-          marks: z.array(mark).max(100),
+          marks: z.array(damageMark).max(100),
           removed: z
             .array(z.object({ id, version: z.number().int() }))
             .default([]),

@@ -1,3 +1,4 @@
+import { readCompany } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { createAssetService } from "@handijitcom/domain-asset/sqlite";
 import type { AssetService } from "@handijitcom/domain-asset/sqlite";
@@ -6,8 +7,14 @@ import { BILLING_SCHEDULE_MOVEMENT_KINDS } from "@handijitcom/domain-billing-sch
 import { createBillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import type { BillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
-import { createCommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
-import type { CommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
+import {
+  createCommercialDocumentService,
+  createSalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
+import type {
+  CommercialDocumentService,
+  SalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
 import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
 import type { EmployeeService } from "@handijitcom/domain-employee/sqlite";
 import type { AccountId, Contact } from "@handijitcom/domain-party";
@@ -16,8 +23,15 @@ import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createPricingService } from "@handijitcom/domain-pricing/sqlite";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
-import { createFollowupService } from "@handijitcom/domain-reminder/sqlite";
-import type { FollowupService } from "@handijitcom/domain-reminder/sqlite";
+import {
+  createFollowupService,
+  createSqliteReminderStore,
+  createTaskService,
+} from "@handijitcom/domain-reminder/sqlite";
+import type {
+  FollowupService,
+  TaskService,
+} from "@handijitcom/domain-reminder/sqlite";
 import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import { createVehicleService } from "@handijitcom/domain-vehicle/sqlite";
@@ -26,6 +40,7 @@ import {
   PER_DAY,
   PRICE_DIMENSIONS,
   SETTING_DEFAULTS,
+  TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type {
   CompanyClock,
@@ -47,13 +62,20 @@ import { TRIP_TABLES } from "./schema";
 const CONTACT_REFERENCES = referencesTo(TRIP_TABLES, "party_contact");
 const ACCOUNT_REFERENCES = referencesTo(TRIP_TABLES, "party_account");
 
+/** A wanted vehicle came in: its customer is told. */
+const WANTED_TASK = "trip.wanted_match";
+
 /** The domain packages' services of one open file. */
 type TripServices = {
   readonly party: PartyStore;
   readonly treasury: TreasuryService;
   readonly billingSchedule: BillingScheduleService;
   readonly documents: CommercialDocumentService;
+  /** The rental's and the sale's invoices: numbered, returned and, for a rental, GİB's file. */
+  readonly invoices: SalesInvoices;
   readonly followups: FollowupService;
+  /** The engine's own tasks: a customer to call about a vehicle that came in. */
+  readonly tasks: TaskService;
   readonly employee: EmployeeService;
   readonly products: ProductService;
   readonly pricing: ReturnType<typeof createPricingService>;
@@ -66,7 +88,8 @@ type TripServices = {
 const createServices = (
   { data, events }: EngineContext,
   clock: CompanyClock,
-  hooks: TripHooks
+  hooks: TripHooks,
+  { hasEInvoice }: { readonly hasEInvoice: boolean }
 ): TripServices => {
   const onEvent = events.emit;
   // Whose moments are business facts (a till's day): they read the company's moment, which a
@@ -124,6 +147,19 @@ const createServices = (
     unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
     onEvent,
   });
+  const invoices = createSalesInvoices(documents, {
+    contactOf: (accountId) => {
+      const contact = contactOf(accountId);
+      return { ...contact, phone: contact.phoneE164 };
+    },
+    company: () => readCompany(data),
+    eInvoice: hasEInvoice,
+  });
+  const tasks = createTaskService({
+    store: createSqliteReminderStore({ context: data }),
+    taskKinds: [{ id: WANTED_TASK, singleOpen: true }],
+    now: clock.now,
+  });
   const employee = createEmployeeService(data, {
     contacts: party.contacts,
     onEvent,
@@ -140,6 +176,12 @@ const createServices = (
   const attachments = createAttachmentStore(data);
   const cars = createVehicleService(facts, {
     asset: assets,
+    // A slip that was given to the renter says what it says: its marks no longer change.
+    isDamageFinal: ({ type, id }) =>
+      type === TRIP_RECORD_TYPES.handover &&
+      data.db
+        .prepare("SELECT 1 FROM trip_handover WHERE id = ? AND given_as <> ''")
+        .get(id) !== undefined,
     warnDays: SETTING_DEFAULTS["vehicles.docWarnDays"],
   });
   return {
@@ -147,7 +189,9 @@ const createServices = (
     treasury,
     billingSchedule,
     documents,
+    invoices,
     followups,
+    tasks,
     employee,
     products,
     pricing,
@@ -158,4 +202,4 @@ const createServices = (
 };
 
 export type { TripServices };
-export { createServices };
+export { createServices, WANTED_TASK };
