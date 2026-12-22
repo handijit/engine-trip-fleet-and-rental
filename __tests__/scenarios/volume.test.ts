@@ -2,6 +2,7 @@
 // file of 10,000 lines read over them. Run by hand (`VOLUME=1 npx vitest run volume`).
 import { performance } from "node:perf_hooks";
 
+import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { expect, it } from "vitest";
 
 import { DAY, openTrip } from "../support/trip";
@@ -220,7 +221,11 @@ it.runIf(process.env["VOLUME"] === "1")(
       [
         "stock, searched",
         300,
-        read("stock.vehicle:list", { search: "passat 2021", limit: 100 }),
+        read("stock.vehicle:list", {
+          search: "passat 2021",
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        }),
       ],
       ["customers", 300, read("party.account:list", { limit: 100 })],
       ["a vehicle", 100, () => trip.get("vehicles.vehicle", clio)],
@@ -237,27 +242,46 @@ it.runIf(process.env["VOLUME"] === "1")(
       [
         "rentals, searched",
         300,
-        read("rental.contract:list", { search: "K99" }),
+        read("rental.contract:list", {
+          search: "K99",
+          countLimit: LIST_COUNT_LIMIT,
+        }),
       ],
       [
         "rentals of a city's plates",
         300,
-        read("rental.contract:list", { search: "34", limit: 100 }),
+        read("rental.contract:list", {
+          search: "34",
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        }),
       ],
       [
         "rentals of a plate",
         300,
-        read("rental.contract:list", { search: "34 aa", limit: 100 }),
+        read("rental.contract:list", {
+          search: "34 aa",
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        }),
       ],
       [
         "rentals of a name",
         300,
-        read("rental.contract:list", { search: "çınar demir", limit: 100 }),
+        read("rental.contract:list", {
+          search: "çınar demir",
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        }),
       ],
       [
         "rentals of a model",
         300,
-        read("rental.contract:list", { search: "clio", limit: 100 }),
+        read("rental.contract:list", {
+          search: "clio",
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        }),
       ],
       [
         "charges to pass on, a city's plates",
@@ -266,17 +290,26 @@ it.runIf(process.env["VOLUME"] === "1")(
           filters: { state: ["matched"] },
           search: "34",
           limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
         }),
       ],
       [
         "charges of a city's plates",
         300,
-        read("charges.chargeback:list", { search: "34", limit: 100 }),
+        read("charges.chargeback:list", {
+          search: "34",
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        }),
       ],
       [
         "charges of a name",
         300,
-        read("charges.chargeback:list", { search: "çınar demir", limit: 100 }),
+        read("charges.chargeback:list", {
+          search: "çınar demir",
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        }),
       ],
       [
         "charges to pass on",

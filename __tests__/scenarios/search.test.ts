@@ -38,4 +38,8 @@ it("finds a renter's rentals in the top bar, the newest first, by every word", (
     listed(`veli ${String(plate)}`),
     listed("yok"),
   ]).toEqual([4, 1, 0]);
+  // A list's count stops where its screen asks; the rows still come.
+  expect(
+    rental.list("rental.contract", { search: "demir", limit: 1, countLimit: 2 })
+  ).toMatchObject({ total: 2, isTotalCapped: true, rows: [{}] });
 });

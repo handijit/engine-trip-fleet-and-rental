@@ -31,7 +31,12 @@ import { createContext, useContext, useState } from "react";
 import type { Route } from "./routes";
 
 /** A record list's page as `<record>:list` answers it. */
-type Page<Row> = { readonly rows: readonly Row[]; readonly total: number };
+type Page<Row> = {
+  readonly rows: readonly Row[];
+  readonly total: number;
+  /** The count of a search stopped at its limit: there are more than `total`. */
+  readonly isTotalCapped?: boolean;
+};
 type Named = { readonly id: string; readonly name: string };
 type Option = { readonly value: string; readonly label: string };
 
@@ -439,13 +444,15 @@ const Fact = ({
   </FormGridItem>
 );
 
-/** "12 araç", or how many of them are drawn when the list is longer. */
-const countText = (page: Page<unknown> | null, noun: string): string =>
-  page === null
-    ? ""
-    : page.total > page.rows.length
-      ? `${String(page.total)} ${noun}; ilk ${String(page.rows.length)} gösteriliyor, aramayla daraltın`
-      : `${String(page.total)} ${noun}`;
+/** "12 araç", or how many of them are drawn when the list is longer; "10.000+" where a count stopped. */
+const countText = (page: Page<unknown> | null, noun: string): string => {
+  if (page === null) return "";
+  const { isTotalCapped = false, rows, total } = page;
+  const all = `${total.toLocaleString("tr")}${isTotalCapped ? "+" : ""} ${noun}`;
+  return isTotalCapped || total > rows.length
+    ? `${all}; ilk ${String(rows.length)} gösteriliyor, aramayla daraltın`
+    : all;
+};
 
 export type { Named, Option, Page };
 export {

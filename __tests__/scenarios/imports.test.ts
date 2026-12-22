@@ -62,10 +62,7 @@ describe.each(IMPORT_FILES)("a file of $label", (file) => {
   it("is brought in and taken back as typed text (CSV)", () => {
     bring(typedRow(file));
   });
-  // engine-kit 2.13 refuses a moment with its seconds, which is how Excel's own date cell comes:
-  // this turns red once it takes them, and `fails` goes.
-  const excel = file.channel === "rental.reservation" ? it.fails : it;
-  excel("is brought in and taken back in Excel's dates and numbers", () => {
+  it("is brought in and taken back in Excel's dates and numbers", () => {
     bring(excelRow(file));
   });
 });

@@ -1,6 +1,7 @@
 import { ListPage, WriteButton } from "@handijitcom/app-kit/react";
 import type { ListPageProps } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { DataTable, TableCheckbox, UISize, UIVariant } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -82,6 +83,8 @@ const TabbedList = ({
     if (idOf === undefined)
       return call(`${channel}:list`, {
         ...asked,
+        // Only a search stops counting; a tab's own number stays exact.
+        ...(text === "" ? {} : { countLimit: LIST_COUNT_LIMIT }),
         ...(sort === undefined ? {} : { sort }),
         filters,
       });
