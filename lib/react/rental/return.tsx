@@ -1,10 +1,10 @@
 import {
   Comparison,
   ContentCard,
+  LeaveQuestion,
   Page,
   PatternState,
   useNavigation,
-  useUnsavedWork,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -30,7 +30,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   ChoiceField,
@@ -198,7 +198,12 @@ const ReturnForm = ({
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [isDirty, setDirty] = useState(false);
   const save = useFormSave();
-  useUnsavedWork(isDirty);
+  const [isClosed, setClosed] = useState(false);
+  // Left once the draft is let go of, so that nothing is asked about what was just saved.
+  useEffect(() => {
+    if (isClosed)
+      navigation.replace({ view: "rental", id: rental.id, tab: "account" });
+  }, [isClosed, navigation, rental.id]);
   const change = (next: readonly Item[]): void => {
     setDirty(true);
     setErrors({});
@@ -252,7 +257,7 @@ const ReturnForm = ({
         ? `Farklar kapatıldı: ${moneyText(total) as string} kiracının hesabına yazıldı.`
         : "Farklar kapatıldı."
     );
-    navigation.replace({ view: "rental", id: rental.id, tab: "account" });
+    setClosed(true);
   };
   const hasDamage = items.some(isDamage);
   return (
@@ -279,6 +284,7 @@ const ReturnForm = ({
         </>
       }
     >
+      <LeaveQuestion isDirty={isDirty} />
       {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
       {compared.sides.map((side) => {
         const { added, kept } = side.damage;

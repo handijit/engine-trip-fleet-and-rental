@@ -1,5 +1,9 @@
 import { formatDay, ProgramRefusalError } from "@handijitcom/app-kit";
-import { PatternState, WriteButton } from "@handijitcom/app-kit/react";
+import {
+  PatternState,
+  WriteButton,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { ReverseMovementDialog } from "@handijitcom/domain-treasury/react";
 import type { ReverseMovementDialogProps } from "@handijitcom/domain-treasury/react";
@@ -7,13 +11,7 @@ import {
   MOVEMENT_KINDS,
   PAYMENT_WAYS,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import {
-  FormDialog,
-  FormGrid,
-  formatMoney,
-  toast,
-  UIVariant,
-} from "@handijitcom/ui";
+import { FormGrid, formatMoney, toast, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -76,8 +74,9 @@ const PaymentDialog = ({
     );
   const kind = payment === null ? null : labelIn(MOVEMENT_KINDS, payment.kind);
   return (
-    <FormDialog
+    <WriteFormDialog
       isOpen
+      isWrite={false}
       onClose={onClose}
       title={
         payment === null
@@ -142,7 +141,7 @@ const PaymentDialog = ({
           </FormGrid>
         )}
       </PatternState>
-    </FormDialog>
+    </WriteFormDialog>
   );
 };
 

@@ -2,10 +2,10 @@ import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   ContentCard,
   EditableGrid,
+  LeaveQuestion,
   ListPage,
   TableCard,
   useNavigation,
-  useUnsavedWork,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { GridColumn } from "@handijitcom/app-kit/react";
@@ -178,7 +178,6 @@ const PriceForm = ({
   const [isDirty, setDirty] = useState(false);
   const [dialog, setDialog] = useState<"raise" | "discard" | null>(null);
   const save = useFormSave(["effectiveFrom"]);
-  useUnsavedWork(isDirty);
   const nameOf = (line: PriceLine): string =>
     classes.find(({ id }) => id === line.classId)?.name ?? "";
   const seasonOf = (line: PriceLine): string =>
@@ -242,6 +241,7 @@ const PriceForm = ({
   };
   return (
     <>
+      <LeaveQuestion isDirty={isDirty} />
       <Alert tone={draft === null ? "info" : "warning"}>
         {draft !== null
           ? "Bu bir taslak: yürürlüğe koyana kadar hesapta kullanılmaz."

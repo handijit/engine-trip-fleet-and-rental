@@ -1,6 +1,7 @@
 import {
   ContentCard,
-  useUnsavedWork,
+  LeaveQuestion,
+  useAppKit,
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
@@ -20,6 +21,7 @@ import {
 import {
   Alert,
   Button,
+  ConfirmDialog,
   Field,
   Input,
   toast,
@@ -73,7 +75,8 @@ const DamageForm = ({
   const [drafts, setDrafts] = useState<Drafts>(() => draftsOf(own));
   const [isDirty, setDirty] = useState(false);
   const save = useFormSave();
-  useUnsavedWork(isDirty);
+  const { unsavedWork } = useAppKit().labels;
+  const [isLeaving, setLeaving] = useState(false);
   const submit = async (): Promise<void> => {
     const isDone = await save.run(() =>
       call("vehicles.damage.mark", {
@@ -93,7 +96,14 @@ const DamageForm = ({
       title={title}
       actions={
         <>
-          <Button type="button" variant={UIVariant.SECONDARY} onClick={onClose}>
+          <Button
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={() => {
+              if (isDirty) setLeaving(true);
+              else onClose();
+            }}
+          >
             Vazgeç
           </Button>
           <WriteButton
@@ -108,6 +118,19 @@ const DamageForm = ({
       }
       testId="damage-form"
     >
+      <LeaveQuestion isDirty={isDirty} />
+      {isLeaving && (
+        <ConfirmDialog
+          isOpen
+          variant="warning"
+          title={unsavedWork.title}
+          description={unsavedWork.description}
+          confirmLabel={unsavedWork.confirm}
+          cancelLabel={unsavedWork.cancel}
+          onClose={() => setLeaving(false)}
+          onConfirm={onClose}
+        />
+      )}
       {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
       <DamageEditor
         body={damage.body}
