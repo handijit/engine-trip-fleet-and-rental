@@ -1,0 +1,299 @@
+import { formatPct } from "@handijitcom/app-kit";
+import { TableCard, WriteFormDialog } from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import { NO_SEASON } from "@handijitcom/engine-trip-fleet-and-rental";
+import type { Season } from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  ChipGroup,
+  DataTable,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  PercentInput,
+  Select,
+  toast,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { MoneyField, moneyText, useSave } from "../kit";
+
+type Kind = "percent" | "amount";
+type RaisedRow = {
+  readonly seq: number;
+  readonly label: string;
+  readonly before: number;
+  readonly after: number;
+};
+
+const STEPS = [
+  { value: "100", label: "1 TL" },
+  { value: "500", label: "5 TL" },
+  { value: "1000", label: "10 TL" },
+  { value: "5000", label: "50 TL" },
+];
+
+/** Toplu değiştir: every price, or some classes' and seasons', by a rate or an amount. */
+const RaiseDialog = ({
+  classes,
+  seasons,
+  from,
+  onClose,
+  onRaised,
+}: {
+  readonly classes: readonly { readonly id: string; readonly name: string }[];
+  readonly seasons: readonly Season[];
+  readonly from: string;
+  readonly onClose: () => void;
+  readonly onRaised: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [form, setForm] = useState<{
+    kind: Kind;
+    isLess: boolean;
+    percent: number | null;
+    amount: number | null;
+    step: string;
+    classes: string[];
+    seasons: string[];
+    effectiveFrom: string;
+  }>({
+    kind: "percent",
+    isLess: false,
+    percent: null,
+    amount: null,
+    step: "1000",
+    classes: [],
+    seasons: [],
+    effectiveFrom: from,
+  });
+  const change = (patch: Partial<typeof form>): void =>
+    setForm({ ...form, ...patch });
+  const size = form.kind === "percent" ? form.percent : form.amount;
+  const signed = (size ?? 0) * (form.isLess ? -1 : 1);
+  const input = {
+    change:
+      form.kind === "percent"
+        ? { kind: "percent", percent: signed }
+        : { kind: "amount", amount: signed },
+    step: Number(form.step),
+    classes: form.classes,
+    seasons: form.seasons,
+    effectiveFrom: form.effectiveFrom,
+  };
+  const isReady = signed !== 0 && form.effectiveFrom !== "";
+  const preview = useLoad(
+    async () =>
+      isReady
+        ? call<{ raised: readonly RaisedRow[] }>(
+            "rates.tariff.raisePreview",
+            input
+          )
+        : null,
+    [JSON.stringify(input)]
+  );
+  const raised = isReady ? (preview.data?.raised ?? []) : [];
+  const save = useSave(["effectiveFrom"]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title="Fiyatları toplu değiştir"
+      description="Yeni fiyatlar taslağa yazılır; siz yürürlüğe koyana kadar kullanılmaz."
+      submitLabel="Taslağa yaz"
+      isSubmitting={save.isSaving}
+      isSubmitDisabled={raised.length === 0}
+      submitDisabledReason={
+        isReady ? "Bu seçimle değişen fiyat yok." : "Oranı ya da tutarı yazın."
+      }
+      isDirty={size !== null}
+      error={save.error ?? (isReady ? preview.error : null)}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("rates.tariff.bulkRaise", input)
+        );
+        if (!isDone) return;
+        toast.success(`${String(raised.length)} fiyat taslağa yazıldı.`);
+        onRaised();
+      }}
+      size="standard"
+      testId="raise-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={6}>
+          <Field label="Nasıl?">
+            {({ id }) => (
+              <ChipGroup<Kind>
+                id={id}
+                label="Nasıl?"
+                options={[
+                  { value: "percent", label: "Oranla" },
+                  { value: "amount", label: "Tutarla" },
+                ]}
+                value={form.kind}
+                onChange={(kind) => {
+                  if (kind !== null) change({ kind });
+                }}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Yönü">
+            {({ id }) => (
+              <ChipGroup<"up" | "down">
+                id={id}
+                label="Yönü"
+                options={[
+                  { value: "up", label: "Artır" },
+                  { value: "down", label: "İndir" },
+                ]}
+                value={form.isLess ? "down" : "up"}
+                onChange={(way) => {
+                  if (way !== null) change({ isLess: way === "down" });
+                }}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={6}>
+          {form.kind === "percent" ? (
+            <Field label="Oran" isRequired>
+              {(props) => (
+                <PercentInput
+                  {...props}
+                  value={form.percent}
+                  onChange={(percent) => change({ percent })}
+                />
+              )}
+            </Field>
+          ) : (
+            <MoneyField
+              label="Tutar"
+              isRequired
+              value={form.amount}
+              onChange={(amount) => change({ amount })}
+            />
+          )}
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Yuvarlama" hint="Yeni fiyat bunun katı olur.">
+            {(props) => (
+              <Select<string>
+                {...props}
+                label="Yuvarlama"
+                options={STEPS}
+                value={form.step}
+                onChange={(step) => change({ step })}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {classes.length > 1 && (
+          <FormGridItem span={12}>
+            <Field label="Sınıflar" hint="Hiçbiri seçilmezse hepsi değişir.">
+              {({ id }) => (
+                <ChipGroup<string>
+                  id={id}
+                  label="Sınıflar"
+                  isMultiple
+                  options={classes.map((one) => ({
+                    value: one.id,
+                    label: one.name,
+                  }))}
+                  value={form.classes}
+                  onChange={(chosen) => change({ classes: chosen })}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        {seasons.length > 0 && (
+          <FormGridItem span={12}>
+            <Field label="Sezonlar" hint="Hiçbiri seçilmezse hepsi değişir.">
+              {({ id }) => (
+                <ChipGroup<string>
+                  id={id}
+                  label="Sezonlar"
+                  isMultiple
+                  options={[
+                    { value: NO_SEASON, label: "Sezon dışı" },
+                    ...seasons.map(({ code, name }) => ({
+                      value: code,
+                      label: name,
+                    })),
+                  ]}
+                  value={form.seasons}
+                  onChange={(chosen) => change({ seasons: chosen })}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        <FormGridItem span={6}>
+          <Field
+            label="Geçerli olduğu ilk gün"
+            isRequired
+            error={save.fieldError("effectiveFrom")}
+          >
+            {(props) => (
+              <DateField
+                {...props}
+                value={form.effectiveFrom}
+                onChange={(event) =>
+                  change({ effectiveFrom: event.target.value })
+                }
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
+      {raised.length > 0 && (
+        <TableCard title={`Yeni fiyatlar (${String(raised.length)})`}>
+          <DataTable<RaisedRow>
+            label="Yeni fiyatlar"
+            rows={raised}
+            getRowKey={(row) => String(row.seq)}
+            hasViewportCap
+            columns={[
+              {
+                key: "label",
+                label: "Fiyat",
+                isAlwaysVisible: true,
+                render: (row) => row.label,
+              },
+              {
+                key: "before",
+                label: "Şimdiki",
+                isMoney: true,
+                render: (row) => moneyText(row.before),
+              },
+              {
+                key: "after",
+                label: "Yeni",
+                isMoney: true,
+                render: (row) => moneyText(row.after),
+              },
+              {
+                key: "change",
+                label: "Fark",
+                isNumeric: true,
+                render: (row) =>
+                  row.before === 0
+                    ? "–"
+                    : formatPct(
+                        Math.round(
+                          ((row.after - row.before) * 10_000) / row.before
+                        ) as never
+                      ),
+              },
+            ]}
+          />
+        </TableCard>
+      )}
+    </WriteFormDialog>
+  );
+};
+
+export { RaiseDialog };

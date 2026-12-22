@@ -5,3 +5,21 @@
 @import "@handijitcom/app-kit/program.css";
 @import "@handijitcom/ui/calendar.css";
 @import "@handijitcom/report/styles.css";
+@import "@handijitcom/domain-attachment/styles.css";
+@import "@handijitcom/domain-vehicle/styles.css";
+
+/* A listing's text is copied line by line as it stands. */
+.trip-listing {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A season's last cell: whether it is every year's, and the way to take it out. */
+.trip-season-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hd-space-3);
+  height: 100%;
+}

@@ -1,0 +1,309 @@
+import {
+  ContentCard,
+  useUnsavedWork,
+  WriteButton,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import { formatDay } from "@handijitcom/app-kit";
+import type { DamageMark, VehicleBody } from "@handijitcom/domain-vehicle";
+import {
+  DamageEditor,
+  DamageList,
+  DamageSketch,
+  draftsOf,
+} from "@handijitcom/domain-vehicle/react";
+import {
+  Alert,
+  Button,
+  Field,
+  Input,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { ComponentProps, ReactElement } from "react";
+import { useState } from "react";
+
+import { act, useSave } from "../kit";
+
+type Damage = {
+  readonly body: VehicleBody | null;
+  readonly marks: readonly DamageMark[];
+};
+type Drafts = ComponentProps<typeof DamageEditor>["value"];
+
+/** Krokiyi düzenle: the vehicle's marks on the page itself, saved together. */
+const DamageForm = ({
+  vehicle,
+  title,
+  damage,
+  onClose,
+  onSaved,
+}: {
+  readonly vehicle: string;
+  readonly title: string;
+  readonly damage: Damage;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  // What a delivery or another record found stays as it wrote it; it is only repaired.
+  const own = damage.marks.filter(({ source }) => source.id === vehicle);
+  const known = damage.marks.filter(({ source }) => source.id !== vehicle);
+  const [drafts, setDrafts] = useState<Drafts>(() => draftsOf(own));
+  const [isDirty, setDirty] = useState(false);
+  const save = useSave();
+  useUnsavedWork(isDirty);
+  const submit = async (): Promise<void> => {
+    const isDone = await save.run(() =>
+      call("vehicles.damage.mark", {
+        vehicle,
+        marks: drafts.map(
+          ({
+            id,
+            version,
+            partCode,
+            kind,
+            size,
+            point,
+            thicknessUm,
+            note,
+          }) => ({
+            id,
+            ...(version === undefined ? {} : { version }),
+            partCode,
+            kind,
+            size,
+            point,
+            thicknessUm,
+            note,
+          })
+        ),
+        removed: own
+          .filter((mark) => !drafts.some(({ id }) => id === mark.id))
+          .map(({ id, version }) => ({ id, version })),
+      })
+    );
+    if (!isDone) return;
+    toast.success("Hasar krokisi kaydedildi.");
+    onSaved();
+  };
+  return (
+    <ContentCard
+      title={title}
+      actions={
+        <>
+          <Button variant={UIVariant.SECONDARY} onClick={onClose}>
+            Vazgeç
+          </Button>
+          <WriteButton
+            variant={UIVariant.PRIMARY}
+            isLoading={save.isSaving}
+            onClick={() => void submit()}
+          >
+            Krokiyi kaydet
+          </WriteButton>
+        </>
+      }
+      testId="damage-form"
+    >
+      {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
+      <DamageEditor
+        body={damage.body}
+        known={known}
+        value={drafts}
+        onChange={(value) => {
+          setDirty(true);
+          setDrafts(value);
+        }}
+        withPaint
+      />
+    </ContentCard>
+  );
+};
+
+/** Hasar onarıldı: closed from now on, with what was done. */
+const RepairDialog = ({
+  mark,
+  onClose,
+  onSaved,
+}: {
+  readonly mark: DamageMark;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [note, setNote] = useState("");
+  const save = useSave();
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title="Hasar onarıldı"
+      description="Krokiden kalkar; geçmişte durur."
+      submitLabel="Onarıldı"
+      isSubmitting={save.isSaving}
+      isDirty={note !== ""}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("vehicles.damage.repair", {
+            mark: mark.id,
+            version: mark.version,
+            note,
+          })
+        );
+        if (!isDone) return;
+        toast.success("Hasar onarıldı.");
+        onSaved();
+      }}
+      size="compact"
+      testId="repair-dialog"
+    >
+      <Field label="Ne yapıldı?">
+        {(props) => (
+          <Input
+            {...props}
+            value={note}
+            placeholder="Boyacıda düzeltildi"
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+    </WriteFormDialog>
+  );
+};
+
+/** Hasar: the sketch with today's damage and paint, and what was repaired before. */
+const DamageTab = ({
+  vehicle,
+  round,
+  title = "Hasar",
+  onChanged,
+}: {
+  readonly vehicle: string;
+  readonly round: number;
+  readonly title?: string;
+  readonly onChanged: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [isEditing, setEditing] = useState(false);
+  const [repairing, setRepairing] = useState<DamageMark | null>(null);
+  const load = useLoad(
+    () =>
+      call<Damage>("vehicles.damage.read", {
+        vehicle,
+        withClosed: true,
+      }),
+    [vehicle, round]
+  );
+  const marks = load.data?.marks ?? [];
+  const open = marks.filter(({ closedAt }) => closedAt === null);
+  const repaired = marks.filter(({ closedBy }) => closedBy === "repair");
+  const body = load.data?.body ?? null;
+  const done = (): void => {
+    setEditing(false);
+    setRepairing(null);
+    onChanged();
+  };
+  if (isEditing && load.data !== null)
+    return (
+      <DamageForm
+        vehicle={vehicle}
+        title={title}
+        damage={{ body, marks: open }}
+        onClose={() => setEditing(false)}
+        onSaved={done}
+      />
+    );
+  return (
+    <>
+      <ContentCard
+        title={title}
+        actions={
+          <WriteButton
+            variant={UIVariant.SECONDARY}
+            disabled={load.data === null}
+            onClick={() => setEditing(true)}
+          >
+            Krokiyi düzenle
+          </WriteButton>
+        }
+        testId="damage"
+      >
+        {load.data !== null && (
+          <>
+            <DamageSketch body={body} marks={open} />
+            <DamageList
+              body={body}
+              marks={open}
+              isDrawn
+              detail={(index) =>
+                `${formatDay((open[index] as DamageMark).foundAt)} tarihinde yazıldı`
+              }
+              actions={(index, { sign, part }) => (
+                <WriteButton
+                  variant={UIVariant.SECONDARY}
+                  size={UISize.XSMALL}
+                  aria-label={`${sign} ${part}: onarıldı`}
+                  onClick={() => setRepairing(open[index] as DamageMark)}
+                >
+                  Onarıldı
+                </WriteButton>
+              )}
+            />
+          </>
+        )}
+      </ContentCard>
+      {repaired.length > 0 && (
+        <ContentCard title="Onarılanlar" testId="repaired">
+          <DamageList
+            body={body}
+            marks={repaired}
+            detail={(index) => {
+              const mark = repaired[index] as DamageMark;
+              return [
+                `${formatDay(mark.closedAt)} tarihinde onarıldı`,
+                mark.closeNote,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+            }}
+            actions={(index, { sign, part }) => {
+              const mark = repaired[index] as DamageMark;
+              return (
+                <WriteButton
+                  variant={UIVariant.SECONDARY}
+                  size={UISize.XSMALL}
+                  aria-label={`${sign} ${part}: yeniden aç`}
+                  onClick={() =>
+                    void act(async () => {
+                      await call("vehicles.damage.reopen", {
+                        mark: mark.id,
+                        version: mark.version,
+                      });
+                      toast.success("Hasar yeniden açıldı.");
+                      onChanged();
+                    })
+                  }
+                >
+                  Yeniden aç
+                </WriteButton>
+              );
+            }}
+          />
+        </ContentCard>
+      )}
+      {repairing !== null && (
+        <RepairDialog
+          mark={repairing}
+          onClose={() => setRepairing(null)}
+          onSaved={done}
+        />
+      )}
+    </>
+  );
+};
+
+export { DamageTab };

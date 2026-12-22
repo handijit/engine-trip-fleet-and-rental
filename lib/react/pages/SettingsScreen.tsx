@@ -6,7 +6,7 @@ import {
   LICENSE_SECTION,
   LicenseSettingsSection,
   SampleSettings,
-  useCompanySettings,
+  useEngine,
   useMessageTextSettings,
 } from "@handijitcom/app-kit/program-react";
 import { SettingsPage, useNavigation } from "@handijitcom/app-kit/react";
@@ -18,6 +18,15 @@ import {
 import type { FC } from "react";
 
 import type { Route, SettingsSection } from "../routes";
+import {
+  ClassSettings,
+  ExtraSettings,
+  useFirmSettings,
+  usePriceSettings,
+  useRentalSettings,
+  useStockSettings,
+  useVehicleSettings,
+} from "./settings-sections";
 
 type SettingsScreenProps = {
   readonly bridge: ProgramBridge;
@@ -32,12 +41,57 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   section = "company",
 }) => {
   const navigation = useNavigation<Route>();
-  const company = useCompanySettings();
+  const { has, term } = useEngine();
+  const company = useFirmSettings();
+  const prices = usePriceSettings();
+  const rental = useRentalSettings();
+  const vehicles = useVehicleSettings();
+  const stock = useStockSettings();
   const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
   return (
     <SettingsPage<SettingsSection>
       sections={[
         { id: "company", label: "Firma", ...company },
+        ...(has("rates")
+          ? [
+              {
+                id: "classes" as const,
+                label: term("vehicleClass.plural"),
+                description:
+                  "Kiracının ayırttığı sınıf, sürücü koşulları ve depozitosu.",
+                content: <ClassSettings />,
+              },
+              {
+                id: "prices" as const,
+                label: "Fiyatlar",
+                description:
+                  "Sezonu olan günlerin fiyatı ayrı yazılır; öteki günler sezon dışıdır.",
+                ...prices,
+              },
+              {
+                id: "extras" as const,
+                label: term("extra.plural"),
+                description:
+                  "Ek sürücü, bebek koltuğu gibi kiralamaya eklenenler. Fiyatlar KDV dahildir.",
+                content: <ExtraSettings />,
+              },
+              {
+                id: "rental" as const,
+                label: "Kiralama kuralları",
+                ...rental,
+              },
+            ]
+          : []),
+        { id: "vehicles", label: "Evrak ve bakım", ...vehicles },
+        ...(has("stock")
+          ? [
+              {
+                id: "stock" as const,
+                label: term("stockVehicle.plural"),
+                ...stock,
+              },
+            ]
+          : []),
         ...(MESSAGE_TEXTS.length === 0
           ? []
           : [
