@@ -9,7 +9,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
-import type { SearchHit } from "@handijitcom/app-kit/react";
+import type { GuidedTour, SearchHit } from "@handijitcom/app-kit/react";
 import { createAttachmentClient } from "@handijitcom/domain-attachment";
 import {
   ALL_RECORDS,
@@ -52,12 +52,19 @@ import { RentalPage } from "./rental/page";
 import { ReservationPage } from "./rental/reservation";
 import { ReturnPage } from "./rental/return";
 import type { Route } from "./routes";
+import { toursOf } from "./tours";
 
 type TripProgramProps = {
   readonly program: TripProgramDefinition;
   /** The page's `window.desktop` as a client (`createClient()` of electron/renderer). */
   readonly bridge: ProgramBridge;
+  /**
+   * The guided tours of the program's own main tasks, after the engine's (a module constant): the
+   * engine has the general one and those of the tasks every program shares.
+   */
+  readonly tours?: readonly GuidedTour<Route>[];
 };
+const NO_TOURS: readonly GuidedTour<Route>[] = [];
 
 /** The page of what the search found (`shell.search`). */
 const routeOf = ({ kind, id }: SearchHit): Route | null => {
@@ -132,7 +139,11 @@ const keyOf = (
 ): string => `${String(imports)}:${String(route.isAdding ?? false)}`;
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
-const TripProgram: FC<TripProgramProps> = ({ program, bridge }) => {
+const TripProgram: FC<TripProgramProps> = ({
+  program,
+  bridge,
+  tours: own = NO_TOURS,
+}) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
@@ -164,6 +175,15 @@ const TripProgram: FC<TripProgramProps> = ({ program, bridge }) => {
     [items]
   );
   const help = useMemo(() => helpOf(program.isModuleOn), [program]);
+  const tours = useMemo(
+    () =>
+      toursOf(
+        program,
+        Object.fromEntries(items.map(({ id, label }) => [id, label])),
+        own
+      ),
+    [items, own, program]
+  );
   const hasRental = program.isModuleOn("rental");
   const [command, setCommand] = useState<Command | null>(null);
   const shortcuts = useMemo(
@@ -307,6 +327,7 @@ const TripProgram: FC<TripProgramProps> = ({ program, bridge }) => {
         />
       }
       help={help}
+      tours={tours}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
         <FirstStart

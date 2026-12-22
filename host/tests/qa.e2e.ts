@@ -109,7 +109,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Rezervasyon",
       open: opening("Kiralamalar", /RZ-000001/, /^Rezervasyon/),
-      dialogs: [dialog("Kesinleştir")],
+      dialogs: [more("Ön ödeme al"), more("Plaka ata")],
     },
     {
       name: "Kiralama",
@@ -421,7 +421,15 @@ const allow = [
   /[Tt]anıtım kartı/u,
   /[Aa]raç kartı/u,
   /Fiyat: [\d.]+ TL/u,
+  // The regulation's own word for a consumer's deposit (Kiralama Yön. md. 14/3).
+  /[Kk]art provizyonu/u,
+  // A model's name, no amount.
+  /\b3008\b/u,
 ];
+/** A till's money that went out and a vehicle's loss are signed; neither is an account's debt. */
+const rules = {
+  balanceExempt: ["Kasa ve faturalar", "Rapor: Araç kârlılığı"],
+};
 
 /** Where a tile of Bugün lands: the list its number counts. */
 const TARGETS = {
@@ -442,12 +450,40 @@ test("QA gates", async () => {
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
     allow,
+    rules,
     routes: routes({ hasDialogs: true }),
   });
   const report = await runQa(page, qa, {
     out: join(import.meta.dirname, "../qa-report"),
     checks: ["tour"],
   });
+  await app.close();
+  assertQaPassed(report);
+});
+
+test("QA guided tours", async () => {
+  test.setTimeout(15 * 60_000);
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  const report = await runQa(
+    page,
+    defineQa({
+      app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+      allow,
+      rules,
+      routes: [{ name: "Bugün", open: { menu: "Bugün" } }],
+      viewports: [{ width: 1280, height: 800 }],
+      themes: ["light"],
+      tours: {
+        open: (qaPage: QaPage): Promise<void> =>
+          asPage(qaPage).getByText("Yardım", { exact: true }).first().click(),
+      },
+    }),
+    {
+      out: join(import.meta.dirname, "../qa-report/tours"),
+      checks: ["tours"],
+    }
+  );
   await app.close();
   assertQaPassed(report);
 });
@@ -465,6 +501,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
     const qa = defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
       allow,
+      rules,
       routes: group,
       targets: TARGETS,
       viewports: [{ width: 1280, height: 800 }],
@@ -485,6 +522,7 @@ test("QA gates of the read-only program", async () => {
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
     allow,
+    rules,
     routes: routes({ hasDialogs: false }),
   });
   const report = await runQa(page, qa, {

@@ -355,7 +355,9 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
                       <Fact label="Tutar">
                         {moneyText(row.quoted_total) ?? "Fiyatı yok"}
                       </Fact>
-                      <Fact label="Araç">
+                      <Fact
+                        label={row.vehicle === null ? "Araç sınıfı" : "Araç"}
+                      >
                         <Reference
                           text={row.vehicle_name}
                           onOpen={open("vehicle", row.vehicle)}

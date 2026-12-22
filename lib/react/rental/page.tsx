@@ -295,10 +295,10 @@ const RentalPage = ({
                 label: labelIn(CONTRACT_STATES, state) ?? "",
                 tone: CONTRACT_STATE_TONES[state] ?? "neutral",
               },
+              // Its number is in the path above, the hours and the model in Özet.
               meta: [
-                rental.code,
-                line === undefined ? null : `${line.plate} ${line.title}`,
-                `${wallText(rental.startsAt)} – ${wallText(rental.endsAt)}`,
+                line === undefined ? null : line.plate,
+                `${wallText(rental.startsAt).slice(0, 10)} – ${wallText(rental.endsAt).slice(0, 10)}`,
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -370,7 +370,6 @@ const RentalPage = ({
                       {
                         id: "files",
                         label: "Belgeler",
-                        frame: "cards" as const,
                         content: <FilesTab type={source.type} id={id} />,
                       },
                     ]

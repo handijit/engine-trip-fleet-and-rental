@@ -66,5 +66,7 @@ export const passFirstStart = async (
     .getByText(isSample ? "Örnek veriyle başla" : "Boş başla", { exact: true })
     .click();
   await page.getByRole("button", { name: /Bitir|Başla/ }).click();
+  // The first start offers the general tour, once.
+  await page.getByRole("button", { name: "Sonra", exact: true }).click();
   await page.getByRole("heading", { name: "Bugün" }).first().waitFor();
 };

@@ -113,6 +113,7 @@ const AskDialog = ({
   const { call } = useEngine();
   const [range, setRange] = useState<Range>(firstRange);
   const [reserving, setReserving] = useState<ClassPlace | null>(null);
+  const [isAnswered, setAnswered] = useState(false);
   const isWhole = range.startsAt !== "" && range.endsAt > range.startsAt;
   const answer = useLoad(
     () =>
@@ -141,91 +142,122 @@ const AskDialog = ({
       size="standard"
       testId="ask-dialog"
     >
-      <FormGrid>
-        <RangeFields
-          range={range}
-          onChange={setRange}
-          errorOf={(field) =>
-            field === "endsAt" && !isWhole
-              ? "Dönüş alıştan sonra olmalı."
-              : undefined
-          }
-        />
-        <FormGridItem span={12}>
-          <PatternState
-            isLoading={answer.data === null}
-            error={answer.error}
-            onRetry={answer.reload}
-          >
-            <DataTable<ClassPlace>
-              label="Sınıflar"
-              rows={isWhole ? (answer.data ?? []) : []}
-              getRowKey={(row) => row.id}
-              emptyMessage={
-                isWhole
-                  ? "Henüz araç sınıfı yok; Araçlar › Araç sınıfları'ndan ekleyin."
-                  : "Alış ve dönüşü yazın."
-              }
-              columns={[
-                {
-                  key: "name",
-                  label: "Sınıf",
-                  isAlwaysVisible: true,
-                  render: (row) => row.name,
-                },
-                {
-                  key: "free",
-                  label: "Boş",
-                  isAlwaysVisible: true,
-                  render: (row) =>
-                    row.free === 0
-                      ? "Yok"
-                      : `${String(row.free)} / ${String(row.vehicleCount)}`,
-                },
-                {
-                  key: "total",
-                  label: "Tutar",
-                  isMoney: true,
-                  render: (row) =>
-                    row.total === null
-                      ? "Fiyatı yok"
-                      : `${formatMoney(row.total as never)} (${String(row.days)} gün)`,
-                },
-                {
-                  key: "actions",
-                  srLabel: "İşlemler",
-                  isAlwaysVisible: true,
-                  render: (row) =>
-                    row.free === 0 ? null : (
-                      <span className="trip-row-actions">
-                        <WriteButton
-                          type="button"
-                          variant={UIVariant.SECONDARY}
-                          size={UISize.XSMALL}
-                          aria-label={`${row.name}: rezervasyon yap`}
-                          onClick={() => setReserving(row)}
-                        >
-                          Rezervasyon yap
-                        </WriteButton>
-                        <WriteButton
-                          type="button"
-                          variant={UIVariant.SECONDARY}
-                          size={UISize.XSMALL}
-                          aria-label={`${row.name}: kirala`}
-                          onClick={() =>
-                            onRent({ ...range, vehicleClass: row.id })
-                          }
-                        >
-                          Kirala
-                        </WriteButton>
-                      </span>
-                    ),
-                },
-              ]}
-            />
-          </PatternState>
-        </FormGridItem>
-      </FormGrid>
+      <div
+        // Enter in a day goes on to the answer: said in a line, its first button in hand.
+        onKeyDown={(event) => {
+          if (
+            event.key !== "Enter" ||
+            !(event.target instanceof HTMLInputElement)
+          )
+            return;
+          event.preventDefault();
+          setAnswered(true);
+          event.currentTarget
+            .querySelector<HTMLElement>("table button")
+            ?.focus();
+        }}
+      >
+        <FormGrid>
+          <RangeFields
+            range={range}
+            onChange={setRange}
+            errorOf={(field) =>
+              field === "endsAt" && !isWhole
+                ? "Dönüş alıştan sonra olmalı."
+                : undefined
+            }
+          />
+          {isAnswered && isWhole && answer.data !== null && (
+            <FormGridItem span={12}>
+              <p role="status">
+                {`${String(answer.data.filter(({ free }) => free > 0).length)} sınıfta boş araç var.`}
+              </p>
+            </FormGridItem>
+          )}
+          <FormGridItem span={12}>
+            <PatternState
+              isLoading={answer.data === null}
+              error={answer.error}
+              onRetry={answer.reload}
+            >
+              <DataTable<ClassPlace>
+                label="Sınıflar"
+                rows={isWhole ? (answer.data ?? []) : []}
+                getRowKey={(row) => row.id}
+                emptyMessage={
+                  isWhole
+                    ? "Henüz araç sınıfı yok; Araçlar › Araç sınıfları'ndan ekleyin."
+                    : "Alış ve dönüşü yazın."
+                }
+                columns={[
+                  {
+                    key: "name",
+                    label: "Sınıf",
+                    isAlwaysVisible: true,
+                    render: (row) => row.name,
+                  },
+                  {
+                    key: "free",
+                    label: "Boş",
+                    isAlwaysVisible: true,
+                    render: (row) =>
+                      row.free === 0
+                        ? "Yok"
+                        : `${String(row.free)} / ${String(row.vehicleCount)}`,
+                  },
+                  {
+                    key: "total",
+                    label: "Tutar",
+                    isMoney: true,
+                    render: (row) =>
+                      row.total === null
+                        ? "–"
+                        : formatMoney(row.total as never),
+                  },
+                  {
+                    key: "days",
+                    label: "Süre",
+                    render: (row) =>
+                      row.total === null
+                        ? "Fiyatı yok"
+                        : `${String(row.days)} gün`,
+                  },
+                  {
+                    key: "actions",
+                    srLabel: "İşlemler",
+                    isAlwaysVisible: true,
+                    render: (row) =>
+                      row.free === 0 ? null : (
+                        <span className="trip-row-actions">
+                          <WriteButton
+                            type="button"
+                            variant={UIVariant.SECONDARY}
+                            size={UISize.XSMALL}
+                            aria-label={`${row.name}: rezervasyon yap`}
+                            onClick={() => setReserving(row)}
+                          >
+                            Rezervasyon yap
+                          </WriteButton>
+                          <WriteButton
+                            type="button"
+                            variant={UIVariant.SECONDARY}
+                            size={UISize.XSMALL}
+                            aria-label={`${row.name}: kirala`}
+                            onClick={() =>
+                              onRent({ ...range, vehicleClass: row.id })
+                            }
+                          >
+                            Kirala
+                          </WriteButton>
+                        </span>
+                      ),
+                  },
+                ]}
+              />
+            </PatternState>
+          </FormGridItem>
+        </FormGrid>
+      </div>
     </Modal>
   );
 };

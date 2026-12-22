@@ -305,9 +305,9 @@ const HandoverTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
           <Fact label="Ne zaman">{wallText(slip.at)}</Fact>
           <Fact label="Km">{kmText(slip.km)}</Fact>
           <Fact label="Yakıt">{fuelText(slip.fuel)}</Fact>
-          <Fact label="Belge">
+          <Fact label="İmza">
             {slip.givenAs === "" ? (
-              <StatusBadge tone="warning">İmza bekliyor</StatusBadge>
+              <StatusBadge tone="warning">Bekliyor</StatusBadge>
             ) : (
               <StatusBadge tone="success">
                 {slip.givenAs === "paper"

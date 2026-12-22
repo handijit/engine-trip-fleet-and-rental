@@ -25,6 +25,7 @@ import { createRoadImport, ROAD_FIELDS } from "../charges-import";
 import type { RoadRequest, RoadState } from "../charges-import";
 import { id, reason } from "../input";
 import { draftInvoice } from "../invoicing";
+import { byAccount, has, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { TRIP_TABLE } from "../schema";
@@ -81,11 +82,20 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
     return { line_id: line, status: line === null ? "unmatched" : "matched" };
   };
 
-  const chargeRecord = (): RecordService =>
-    tableRecord(data, {
+  const chargeRecord = (): RecordService => {
+    const text = searchIn([
+      has("t.search"),
+      `t.vehicle_id IN (SELECT sv.id FROM trip_vehicle sv WHERE ${has("sv.search")})`,
+      `t.line_id IN (SELECT sl.id FROM trip_rental_line sl JOIN trip_rental_contract sk ON sk.id = sl.contract_id
+        WHERE ${has("sk.search")})`,
+      `t.line_id IN (SELECT sl.id FROM trip_rental_line sl JOIN trip_rental_contract sk ON sk.id = sl.contract_id
+        WHERE ${byAccount("sk.account_id")})`,
+    ]);
+    const record = tableRecord(data, {
       table: TRIP_TABLE.chargeback,
-      joins: `JOIN trip_vehicle v ON v.id = t.vehicle_id
-        JOIN asset_object o ON o.id = v.object_id
+      // What only the shown rows need is joined so that the count does not read it.
+      joins: `LEFT JOIN trip_vehicle v ON v.id = t.vehicle_id
+        LEFT JOIN asset_object o ON o.id = v.object_id
         LEFT JOIN trip_rental_line l ON l.id = t.line_id
         LEFT JOIN trip_rental_contract k ON k.id = l.contract_id
         LEFT JOIN party_account a ON a.id = k.account_id
@@ -107,12 +117,11 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           NULLIF(t.waive_reason, '') AS waive_reason,
           ${KIND_LABEL} || ' · ' || ${plateSql("o.code")} AS title`;
       },
-      search:
-        "t.search || ' ' || v.search || ' ' || COALESCE(k.search, '') || ' ' || COALESCE(c.search, '')",
       booleans: ["is_matched"],
       name: "t.occurred_at",
       sorts: { due_on: "COALESCE(t.due_on, '9999-12-31')" },
       filters: {
+        ...text.filter,
         state: (value) => {
           const states = stateClauses(clock.today());
           return {
@@ -158,6 +167,8 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           );
       },
     });
+    return { ...record, list: text.list(record.list) };
+  };
 
   /** What a file would do: whose each row is, before anything is written. */
   const previewOf = (asked: RoadRequest) => {
@@ -285,11 +296,11 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
         input: z.object({ charges: z.array(id).max(20_000).optional() }),
         undo: "Kayıtlar eşleştirildi",
         run: ({ charges: asked }) => {
+          const wanted = new Set(asked);
           const rows = store
             .list({ where: `status = 'unmatched' AND kind IN (${ROAD})` })
             .filter(
-              (row) =>
-                asked === undefined || asked.includes(row["id"] as string)
+              (row) => asked === undefined || wanted.has(row["id"] as string)
             );
           let matched = 0;
           for (const row of rows) {

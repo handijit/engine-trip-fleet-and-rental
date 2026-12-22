@@ -18,7 +18,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { act, wallText } from "../kit";
+import { act, dayText, wallText } from "../kit";
 import type { Route } from "../routes";
 
 type RoadFile = "fine" | "toll";
@@ -118,7 +118,9 @@ const ChargesImportPage = (): ReactElement => {
   const data = preview.data;
   const pick = (): void =>
     void act(async () => {
-      const { fileName, sheets, error } = await client.transfer.readSheet();
+      const { fileName, sheets, error } = await client.transfer.readSheet({
+        withTime: true,
+      });
       if (error !== null) throw new Error(error);
       if (fileName === null) return;
       const filled = sheets.find(({ rows }) => rows.length > 1);
@@ -286,7 +288,11 @@ const ChargesImportPage = (): ReactElement => {
                       key: "at",
                       label: "Ne zaman",
                       render: (row) =>
-                        row.at.includes("T") ? wallText(row.at) : row.at || "–",
+                        row.at.includes("T")
+                          ? wallText(row.at)
+                          : (/^\d{4}-\d{2}-\d{2}$/u.test(row.at)
+                              ? dayText(row.at)
+                              : row.at) || "–",
                     },
                     {
                       key: "place",

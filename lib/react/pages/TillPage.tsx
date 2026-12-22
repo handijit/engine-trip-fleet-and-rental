@@ -214,7 +214,7 @@ const TillPage = ({ tab }: { readonly tab?: TillTab }): ReactElement => {
             noun: "teminat",
             placeholder: "Müşteri adı",
             onOpen: (row) => navigation.navigate(depositRoute(row)),
-            hint: "Satıra tıklayınca kiralamanın hesabı açılır",
+            hint: "Satıra tıklayınca kiralama açılır",
             empty: {
               title: "Henüz teminat yok.",
               description: "Teminat kiralamanın sayfasından alınır.",

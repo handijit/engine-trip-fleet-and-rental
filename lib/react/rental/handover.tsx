@@ -24,7 +24,6 @@ import {
   ChipGroup,
   DateField,
   Field,
-  FormGrid,
   FormGridItem,
   toast,
 } from "@handijitcom/ui";
@@ -334,8 +333,7 @@ const HandoverForm = ({
                     setErrors((said) => omit(said, "km"));
                   set({ look });
                 }}
-              />
-              <FormGrid>
+              >
                 <FormGridItem span={6}>
                   <Field
                     label={isBack ? "İade zamanı" : "Teslim zamanı"}
@@ -370,6 +368,8 @@ const HandoverForm = ({
                           set({ isClean: event.target.checked })
                         }
                       />
+                    </FormGridItem>
+                    <FormGridItem span={12}>
                       <Checkbox
                         label="Araç kimse yokken bırakıldı"
                         hint="Süre, bırakıldığı anda biter."
@@ -401,7 +401,7 @@ const HandoverForm = ({
                     )}
                   </>
                 )}
-              </FormGrid>
+              </LookFields>
             </>
           ),
         },

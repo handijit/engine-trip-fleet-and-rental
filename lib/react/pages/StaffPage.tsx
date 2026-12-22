@@ -92,7 +92,7 @@ const StaffPage = ({
             placeholder: "Ad, görev ya da telefon",
             columns: COLUMNS,
             onOpen: setOpened,
-            hint: "Satıra tıklayınca kartı açılır",
+            hint: "Satıra tıklayınca bilgileri açılır",
             empty:
               id === "left"
                 ? {

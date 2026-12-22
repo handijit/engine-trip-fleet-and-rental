@@ -5,7 +5,7 @@ import {
   FormGrid,
   FormGridItem,
 } from "@handijitcom/ui";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { WholeField } from "../kit";
 
@@ -37,6 +37,7 @@ const NO_LOOK: Look = { km: null, isKmSure: false, fuel: null };
 const LookFields = ({
   look,
   onChange,
+  children,
   kmHint,
   errors,
 }: {
@@ -44,6 +45,8 @@ const LookFields = ({
   readonly onChange: (look: Look) => void;
   readonly kmHint?: string | undefined;
   readonly errors: Readonly<Record<string, string | undefined>>;
+  /** More of the same step, in the same grid. */
+  readonly children?: ReactNode;
 }): ReactElement => (
   <FormGrid>
     <FormGridItem span={6}>
@@ -83,6 +86,7 @@ const LookFields = ({
         )}
       </Field>
     </FormGridItem>
+    {children}
   </FormGrid>
 );
 

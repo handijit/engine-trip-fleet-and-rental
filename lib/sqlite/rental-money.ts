@@ -17,7 +17,7 @@ import type { Booked } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import { isUnderRegulation, rentBasis } from "./contracts";
 import type { ContractRow, Contracts } from "./contracts";
-import { invoicedOf, invoiceLine } from "./invoicing";
+import { invoicedCharges, invoicedOf, invoiceLine } from "./invoicing";
 import { money } from "./money";
 import type { MoneySource, PayMethod } from "./money-source";
 import type { TripWorld } from "./world";
@@ -145,31 +145,34 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
   };
 
   // --- The contract ------------------------------------------------------------------------------
-  const chargeLines = (charges: readonly Row[], code: string): LineInput[] =>
-    charges
-      .filter(
-        ({ kind, status }) =>
-          status === "charged" && !NOT_INVOICED.has(kind as string)
-      )
-      .flatMap((row) => {
-        const origin = {
-          type: TRIP_RECORD_TYPES.chargeback,
-          id: row["id"] as string,
-        };
-        const amount =
-          (row["amount"] as number) + (row["fee_amount"] as number);
-        return amount === 0 || invoicedOf(world, origin) > 0
-          ? []
-          : [
-              invoiceLine(
-                [chargeLabel(row["kind"] as string), code, row["note"]]
-                  .filter(Boolean)
-                  .join(" · "),
-                amount,
-                origin
-              ),
-            ];
-      });
+  const chargeLines = (charges: readonly Row[], code: string): LineInput[] => {
+    const asked = charges.filter(
+      ({ kind, status }) =>
+        status === "charged" && !NOT_INVOICED.has(kind as string)
+    );
+    const invoiced = invoicedCharges(
+      world,
+      asked.map(({ id }) => id as string)
+    );
+    return asked.flatMap((row) => {
+      const origin = {
+        type: TRIP_RECORD_TYPES.chargeback,
+        id: row["id"] as string,
+      };
+      const amount = (row["amount"] as number) + (row["fee_amount"] as number);
+      return amount === 0 || invoiced.has(origin.id)
+        ? []
+        : [
+            invoiceLine(
+              [chargeLabel(row["kind"] as string), code, row["note"]]
+                .filter(Boolean)
+                .join(" · "),
+              amount,
+              origin
+            ),
+          ];
+    });
+  };
   const rentLines = (contract: ContractRow): LineInput[] => {
     const origin = { type: TRIP_RECORD_TYPES.contract, id: contract.id };
     const invoiced = invoicedOf(world, origin);

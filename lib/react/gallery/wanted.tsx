@@ -352,14 +352,13 @@ const WantedPanel = ({
                   : formatMoney(vehicle.price as never),
             },
             {
-              key: "tell",
-              title: "Haber ver",
-              label: "",
+              key: "actions",
+              srLabel: "İşlemler",
               isAlwaysVisible: true,
               render: (vehicle) => (
                 <WriteButton
                   type="button"
-                  variant={UIVariant.PRIMARY}
+                  variant={UIVariant.SECONDARY}
                   size={UISize.SMALL}
                   onClick={() => setStep(vehicle)}
                 >
@@ -495,9 +494,8 @@ const WaitingFor = ({
               render: (row) => moneyText(row.budget) ?? "–",
             },
             {
-              key: "tell",
-              title: "Haber ver",
-              label: "",
+              key: "actions",
+              srLabel: "İşlemler",
               isAlwaysVisible: true,
               render: (row) => (
                 <WriteButton

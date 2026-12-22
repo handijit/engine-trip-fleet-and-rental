@@ -38,6 +38,7 @@ import { rentalCompany } from "../company";
 import { day, id, reason, wallTime } from "../input";
 import { money } from "../money";
 import { quoteExtras, quoteRental } from "../quote";
+import { byAccount, byVehicle, has, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import {
@@ -71,6 +72,11 @@ const stateSql = (now: string): string => `CASE
   WHEN t.status = 'returned' AND t.settled_at IS NOT NULL THEN 'settled' ELSE t.status END`;
 
 const contractRecord = (world: TripWorld): RecordService => {
+  const text = searchIn([
+    has("t.search"),
+    byAccount("t.account_id"),
+    byVehicle("t.id"),
+  ]);
   const { clock, data, wallNow } = world;
   const state = (): string => stateSql(wallNow());
   const returnsToday = (): string =>
@@ -80,7 +86,8 @@ const contractRecord = (world: TripWorld): RecordService => {
     joins: `LEFT JOIN trip_vehicle v ON v.id = ${LAST_VEHICLE}
       LEFT JOIN asset_object o ON o.id = v.object_id
       LEFT JOIN vehicle_profile p ON p.object_id = v.object_id AND p.deleted_at IS NULL
-      JOIN party_account a ON a.id = t.account_id JOIN party_contact c ON c.id = a.contact_id`,
+      LEFT JOIN party_account a ON a.id = t.account_id
+      LEFT JOIN party_contact c ON c.id = a.contact_id`,
     select:
       () => `t.code AS code, t.account_id AS customer, c.name AS party_name,
       v.id AS vehicle, ${plateSql("o.code")} AS plate, TRIM(p.make || ' ' || p.model) AS vehicle_name,
@@ -88,10 +95,10 @@ const contractRecord = (world: TripWorld): RecordService => {
       t.status AS status, t.total AS total, ${OPEN_AMOUNT} AS open_amount,
       ${returnsToday()} AS returns_today`,
     booleans: ["returns_today"],
-    search: "t.search || ' ' || c.search || ' ' || v.search",
     name: "t.starts_at",
     sorts: { code: "t.code", ends_at: "t.ends_at" },
     filters: {
+      ...text.filter,
       state: (value) => ({
         sql: `(${state()}) IN (${(value as string[]).map(() => "?").join(",")})`,
         params: value as string[],
@@ -111,7 +118,7 @@ const contractRecord = (world: TripWorld): RecordService => {
   const final = (): never => {
     throw tripError("WRONG_STATUS", "Kiralama kendi işlemleriyle değişir.");
   };
-  return { ...view, save: final, remove: final };
+  return { ...view, list: text.list(view.list), save: final, remove: final };
 };
 
 /** Who a driver is, as the contract keeps it; what the card lacks is written to the card too. */

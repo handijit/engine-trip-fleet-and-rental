@@ -275,6 +275,38 @@ describe("a month's tolls and fines (S04)", () => {
       "2026-12-23T23:59",
     ]);
   });
+
+  it("is found by its renter, its plate and its rental, in one search or alone", () => {
+    const { rental, plate, code } = given();
+    rental.call("charges.import", {
+      file: "toll",
+      headers: HGS,
+      rows: [
+        [plate, "2026-12-23T10:10:00", "Kurtköy", "Gebze", 12.5],
+        // Before the rental: nobody's.
+        [plate, "2026-12-20T10:10:00", "Kurtköy", "Gebze", 12.5],
+      ],
+    });
+    const found = (channel: string, search: string): number =>
+      rental.list(channel, { search }).total;
+    const [city = "", ...rest] = plate.split(" ");
+    for (const [search, tolls, rentals] of [
+      ["veli", 1, 1],
+      [plate, 2, 1],
+      [code, 1, 1],
+      [`${code} KAYA ${rest.join(" ")}`, 1, 1],
+      [`gebze veli ${city}`, 1, 0],
+      ["gebze", 2, 0],
+      ["veli yok", 0, 0],
+      [" - ", 2, 1],
+    ] as const) {
+      expect([search, found(CHARGE, search)]).toEqual([search, tolls]);
+      expect([search, found("rental.contract", search)]).toEqual([
+        search,
+        rentals,
+      ]);
+    }
+  });
 });
 
 describe("a charge written by hand", () => {

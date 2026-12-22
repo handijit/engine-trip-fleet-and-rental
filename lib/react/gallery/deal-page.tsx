@@ -589,7 +589,7 @@ const SharesTab = ({ deal }: { readonly deal: string }): ReactElement => {
     <>
       {data !== null && !data.isWritten && (
         <Alert tone="info">
-          Bugünkü maliyetle hesaplandı; paylar araç teslim edilince hesaplara
+          Bugünkü maliyetle hesaplandı; paylar araç teslim edilince ortaklara
           yazılır.
         </Alert>
       )}

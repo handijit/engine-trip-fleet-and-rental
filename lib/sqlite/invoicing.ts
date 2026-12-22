@@ -5,10 +5,12 @@ import type {
 } from "@handijitcom/domain-commercial-document";
 import type { RecordRef } from "@handijitcom/domain-commercial-document";
 
+import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
+
 import type { SourceRef } from "./money-source";
 import type { TripWorld } from "./world";
 
-const [SALES_INVOICE] = SALES_INVOICE_TYPES;
+const [SALES_INVOICE, SALES_RETURN] = SALES_INVOICE_TYPES;
 /** The general rate (KDV Kanunu md. 28), in hundredths of a percent. */
 const GENERAL_VAT = 2_000;
 /** One, as a document's quantity. */
@@ -47,6 +49,50 @@ const invoicedOf = (
     .filter((line) => line.origin?.id === origin.id)
     .reduce((sum, line) => sum + line.payableAmount, 0);
 
+/**
+ * Which of the charges stand on a live invoice, by the package's own rule (a cancelled invoice and
+ * a line returned whole ask again), each invoice read once however many charges it has.
+ */
+const invoicedCharges = (
+  { data, services: { documents } }: Pick<TripWorld, "data" | "services">,
+  charges: readonly string[]
+): ReadonlySet<string> => {
+  const rows = data.db
+    .prepare(
+      `SELECT DISTINCT l.document_id AS id FROM json_each(?) c
+       CROSS JOIN commercialdocument_line l ON l.origin_type = ? AND l.origin_id = c.value
+         AND l.deleted_at IS NULL`
+    )
+    .all(JSON.stringify(charges), TRIP_RECORD_TYPES.chargeback) as {
+    id: string;
+  }[];
+  return new Set(
+    rows.flatMap(({ id }) => {
+      const { type, status, storedStatus, lines } = documents.get(
+        id
+      ) as CommercialDocument;
+      if (
+        type !== SALES_INVOICE ||
+        status === "cancelled" ||
+        status === "rejected"
+      )
+        return [];
+      const returned =
+        storedStatus === "final"
+          ? new Set(
+              documents
+                .remaining(id, SALES_RETURN)
+                .filter(({ remaining }) => remaining === 0)
+                .map(({ lineId }) => lineId)
+            )
+          : new Set<string>();
+      return lines
+        .filter((line) => !returned.has(line.id))
+        .map((line) => line.origin?.id ?? "");
+    })
+  );
+};
+
 /** A draft of what a record has not been invoiced for; null when nothing is left. */
 const draftInvoice = (
   { clock, deposits, services }: TripWorld,
@@ -64,4 +110,10 @@ const draftInvoice = (
   return { id, version };
 };
 
-export { draftInvoice, invoicedOf, invoiceLine, SALES_INVOICE };
+export {
+  draftInvoice,
+  invoicedCharges,
+  invoicedOf,
+  invoiceLine,
+  SALES_INVOICE,
+};

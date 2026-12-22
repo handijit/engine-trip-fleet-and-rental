@@ -32,6 +32,9 @@ one-line entries; everything a user sees and every rule of the data comes from h
 - A table that keeps files names them to the backup (`defineEngineModule({ files })`);
   `__tests__/scenarios/backup.test.ts` guards it.
 - A form is keyed by its loaded data, never by the counter that asks for the load.
+- The general tour follows the program's own sidebar and the tasks every program shares have theirs
+  (`lib/react/tours.ts`); a program writes the tours of its own tasks and gives them to
+  `TripProgram tours`. "QA guided tours" walks each one: a step without its target fails.
 - The SQL of the first migration may change until 1.0.0; a data file of an older build is then
   thrown away.
 

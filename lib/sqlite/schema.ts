@@ -383,7 +383,12 @@ const TABLES = {
       waive_reason: text,
     },
     unique: [["source_hash"]],
-    index: [["vehicle_id", "occurred_at"], ["status"], ["line_id"]],
+    index: [["vehicle_id", "occurred_at"], ["line_id"]],
+    // The lists of a fleet's hundreds of thousands: counted and paged out of the index.
+    raw: [
+      "CREATE INDEX $_day_idx ON $ (occurred_at, kind) WHERE deleted_at IS NULL",
+      "CREATE INDEX $_state_idx ON $ (status, occurred_at, kind, due_on) WHERE deleted_at IS NULL",
+    ],
     search: ["document_no", "place"],
     checks: ["status <> 'waived' OR waive_reason <> ''"],
   },
