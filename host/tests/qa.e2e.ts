@@ -15,15 +15,30 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { menu, openRow, settings } from "./drive";
+import { menu as press, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
+
+/** Leaves a half-filled screen; it names no screen itself, as "Aç" does not. */
+const LEAVE = "Kaydetmeden devam et";
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
 
+/** A menu item; a screen left with something entered on it asks first. */
+const menu = async (page: Page, item: string): Promise<void> => {
+  await press(page, item);
+  // The question is drawn with the next frame.
+  await page.waitForTimeout(50);
+  const leave = page.getByRole("button", { name: LEAVE });
+  if (await leave.isVisible()) await leave.click();
+};
+
 const section = (name: string) => ({
   name: `Ayarlar: ${name}`,
-  open: (page: QaPage) => settings(asPage(page), name),
+  open: async (page: QaPage) => {
+    await menu(asPage(page), "Ayarlar");
+    await settings(asPage(page), name);
+  },
 });
 
 const click = (page: Page, name: string | RegExp) =>
@@ -514,7 +529,14 @@ test("QA guided tours", async () => {
 // Every button of every screen, a few screens at a time: pressing them changes the data, so each
 // group starts on a sample of its own. What a button does depends on neither theme nor size.
 const GROUP = 5;
-const ALL = routes({ hasDialogs: true });
+// Its menu screens are opened past the question, too; the tour keeps them as the menu's own, which
+// is how qa knows where Back must return to.
+const ALL = routes({ hasDialogs: true }).map((route) => {
+  const { open } = route;
+  return typeof open === "object"
+    ? { ...route, open: (page: QaPage) => menu(asPage(page), open.menu) }
+    : route;
+});
 for (let from = 0; from < ALL.length; from += GROUP) {
   const group = ALL.slice(from, from + GROUP);
   test(`QA buttons: ${group.map(({ name }) => name).join(", ")}`, async () => {
@@ -530,10 +552,15 @@ for (let from = 0; from < ALL.length; from += GROUP) {
       viewports: [{ width: 1280, height: 800 }],
       themes: ["light"],
     });
-    const report = await runQa(page, qa, {
-      out: join(import.meta.dirname, `../qa-report/buttons-${from / GROUP}`),
-      checks: ["buttons"],
-    });
+    const verbs = [...qa.genericVerbs, LEAVE];
+    const report = await runQa(
+      page,
+      { ...qa, genericVerbs: verbs },
+      {
+        out: join(import.meta.dirname, `../qa-report/buttons-${from / GROUP}`),
+        checks: ["buttons"],
+      }
+    );
     await app.close();
     assertQaPassed(report);
   });
