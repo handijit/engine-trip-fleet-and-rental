@@ -7,6 +7,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { openGallery } from "../support/gallery";
+import { DRIVER } from "../support/rental";
 import { attach, DAY, openTrip, tl } from "../support/trip";
 import type { Values } from "../support/trip";
 
@@ -416,6 +417,60 @@ describe("a sale", () => {
     expect(g.text(g.print("profit-statement", deal.id).html)).toContain(
       "Teslim edilmedi"
     );
+  });
+
+  it("waits for the renters of a vehicle that is the fleet's too", () => {
+    const g = openGallery();
+    g.setting("company.mersisNo", "0123456789000015");
+    const buyer = g.customer("Alan Kişi");
+    const man = g.customer("Ali Demir", DRIVER);
+    const clio = g.vehicle(g.vehicleClass("Ekonomi"), { plate: "34 TKS 01" });
+    const vehicle = g.bought({ plate: "34 TKS 01" });
+    g.file(vehicle);
+    const deal = g.open(vehicle, buyer, 900_000);
+    const { id: contract } = g.call<{ id: string }>("rental.contract.save", {
+      customer: man.id,
+      isConsumer: true,
+      coverKind: "kasko",
+      vehicle: clio.id,
+      startsAt: "2026-12-22T12:00",
+      endsAt: "2026-12-26T12:00",
+      kmLimitMode: "unlimited",
+      total: tl(4_000),
+      manualReason: "Anlaşma",
+      drivers: [{ customer: man.id }],
+    });
+    const why = () =>
+      g.answer<Refusal>("deals.deliver", {
+        deal: deal.id,
+        day: DAY,
+        notaryOn: DAY,
+      });
+    expect(why()).toMatchObject({
+      code: "BLOCKED",
+      message: expect.stringContaining("kiralama için ayrılmış") as string,
+    });
+    g.call("rental.handover.out", { contract, km: 90_000, fuel: 8 });
+    expect(why()).toMatchObject({
+      code: "BLOCKED",
+      message: "Araç kirada; önce iadesini alın.",
+    });
+    g.call("rental.handover.in", { contract, km: 90_100, fuel: 8 });
+    const booked = g.add("rental.reservation", {
+      contact_name: "Ali Demir",
+      phone: "0532 111 22 33",
+      vehicle_class: clio["vehicle_class"],
+      vehicle: clio.id,
+      pickup_at: "2026-12-28T12:00",
+      return_at: "2026-12-30T12:00",
+      channel: "phone",
+    });
+    expect(why()).toMatchObject({ code: "BLOCKED" });
+    g.call("rental.reservation.cancel", {
+      reservation: booked.id,
+      reason: "Vazgeçti",
+    });
+    expect(why()).toMatchObject({ ok: true });
   });
 
   it("is delivered on days that can be, with the paper it was bought by", () => {

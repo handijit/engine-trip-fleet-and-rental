@@ -339,6 +339,17 @@ const dealsModule = (
         undefined,
         { reason: "documents", missing }
       );
+    // A vehicle of the fleet may be for sale while it works; its renters come first.
+    const [promise] = world.fleet.promisesOf(vehicle["vehicle"] as string);
+    if (promise !== undefined)
+      throw tripError(
+        "BLOCKED",
+        promise.isOut
+          ? "Araç kirada; önce iadesini alın."
+          : "Araç kiralama için ayrılmış; önce o kiralamaya başka araç verin.",
+        undefined,
+        { reason: "rented" }
+      );
     readKm(vehicle, km);
     // Counted before the vehicle leaves: what it cost until now.
     writeShares(deal, date);

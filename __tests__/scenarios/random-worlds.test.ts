@@ -569,7 +569,13 @@ const INVARIANTS: readonly Invariant<World>[] = [
           status: "available" as const,
         })),
       };
-      const free = classFree(whole, inService);
+      // Nor is one sold since: only a vehicle promised by its plate is held back from a buyer.
+      const sold = all<{ count: number }>(
+        world,
+        "SELECT COUNT(*) AS count FROM trip_vehicle WHERE status = 'sold' AND deleted_at IS NULL AND class_id = ?",
+        world.classId
+      )[0] as { count: number };
+      const free = classFree(whole, inService) + sold.count;
       return free < 0 ? [...twice, `the class is ${String(free)}`] : twice;
     },
   },
@@ -688,6 +694,7 @@ const INVARIANTS: readonly Invariant<World>[] = [
       all<Id>(
         world,
         `SELECT MIN(id) AS id FROM trip_chargeback WHERE source_hash IS NOT NULL
+             AND deleted_at IS NULL
            GROUP BY source_hash HAVING COUNT(*) > 1
          UNION ALL
          SELECT c.id FROM trip_chargeback c JOIN trip_rental_line l ON l.id = c.line_id
@@ -779,7 +786,6 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
     ...(log === undefined ? {} : { log }),
   });
 
-// S13 over what this version has: the fleet, the stock, the expenses, the accounts, the merges.
 describe("S13: random worlds keep section 3.4's promises", () => {
   it("keeps every invariant over 200 seeds", () => {
     expect(
@@ -803,13 +809,29 @@ describe("S13: random worlds keep section 3.4's promises", () => {
         run,
       })
     ).toEqual([]);
+    // A world that only refuses proves nothing: each of these was done somewhere.
     expect([...done].sort()).toEqual([
-      "booked",
+      "billing.collect",
+      "billing.collect.reverse",
+      "charges.charge",
+      "charges.import",
+      "deals.cancel",
+      "deals.deal:save",
+      "deals.deliver",
+      "deals.deliver.reverse",
       "party.duplicates.merge",
       "rates.tariff.save",
+      "rental.contract.cancel",
+      "rental.contract.close",
+      "rental.contract.save",
+      "rental.handover.in",
+      "rental.handover.out",
+      "rental.reservation:save",
+      "rental.return.close",
       "stock.returnToOwner",
       "stock.vehicle:remove",
       "stock.vehicle:save",
+      "undo",
       "upkeep.back",
       "upkeep.send",
       "vehicles.expense.reverse",

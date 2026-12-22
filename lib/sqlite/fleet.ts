@@ -15,6 +15,8 @@ type Fleet = {
   readonly planOf: (classId: string, range: Range) => ClassPlan;
   /** The open rental lines of one vehicle that meet a range. */
   readonly linesOf: (vehicleId: string, range: Range) => readonly Booking[];
+  /** What a vehicle is still promised to from now on: rented out, or booked by its plate. */
+  readonly promisesOf: (vehicleId: string) => readonly Booking[];
 };
 
 /** What a rental line may still take after its planned end: a late one is read until now. */
@@ -23,11 +25,13 @@ const LINE = `SELECT l.id AS id, l.vehicle_id AS vehicleId, l.starts_at AS start
   FROM trip_rental_line l
   WHERE l.deleted_at IS NULL AND l.status IN ('reserved', 'out') AND l.starts_at < ?1
     AND (l.ends_at > ?2 OR l.status = 'out')`;
-const RESERVATION = `SELECT r.id AS id, r.vehicle_id AS vehicleId, r.pickup_at AS startsAt,
+const RESERVED = `SELECT r.id AS id, r.vehicle_id AS vehicleId, r.pickup_at AS startsAt,
     r.return_at AS endsAt, 0 AS isOut
   FROM trip_reservation r
   WHERE r.deleted_at IS NULL AND r.status IN ('pending', 'confirmed') AND r.pickup_at < ?1
-    AND r.return_at > ?2 AND r.class_id = ?3`;
+    AND r.return_at > ?2`;
+const RESERVATION = `${RESERVED} AND r.class_id = ?3`;
+const NO_END = "9999-12-31T23:59";
 
 type BookingRow = Omit<Booking, "isOut"> & { readonly isOut: number };
 
@@ -45,6 +49,13 @@ const createFleet = (
     const prep = setting("rental.prepMinutes");
     return [addMinutes(endsAt, prep), addMinutes(startsAt, -prep)];
   };
+  const linesOf: Fleet["linesOf"] = (vehicleId, { startsAt, endsAt }) =>
+    bookings(
+      `${LINE} AND l.vehicle_id = ?3 ORDER BY l.starts_at`,
+      endsAt,
+      startsAt,
+      vehicleId
+    );
   return {
     planOf: (classId, range) => ({
       vehicles: db
@@ -66,13 +77,16 @@ const createFleet = (
       now: wallNow(),
       prepMinutes: setting("rental.prepMinutes"),
     }),
-    linesOf: (vehicleId, range) =>
-      bookings(
-        `${LINE} AND l.vehicle_id = ?3 ORDER BY l.starts_at`,
-        range.endsAt,
-        range.startsAt,
+    linesOf,
+    promisesOf: (vehicleId) => [
+      ...linesOf(vehicleId, { startsAt: wallNow(), endsAt: NO_END }),
+      ...bookings(
+        `${RESERVED} AND r.vehicle_id = ?3`,
+        NO_END,
+        wallNow(),
         vehicleId
       ),
+    ],
   };
 };
 
