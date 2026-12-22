@@ -186,6 +186,44 @@ describe("a month's tolls and fines (S04)", () => {
     expect(invoices).toHaveLength(1);
   });
 
+  it("is invoiced again once the invoice it stood on is returned whole", () => {
+    const { rental, plate, id } = given();
+    rental.call("charges.import", {
+      file: "toll",
+      headers: HGS,
+      rows: [[plate, "23.12.2026 10:10", "Kurtköy", "Gebze", "12,50"]],
+    });
+    const [toll] = rental.list(CHARGE).rows as [Row];
+    rental.call("charges.charge", { charges: [toll.id] });
+    const issue = (invoice: string): void => {
+      rental.call("billing.invoice.issue", {
+        invoice,
+        version: rental.get("billing.invoice", invoice).version,
+      });
+    };
+    const [drafted] = rental.detail(id).invoices as [{ id: string }];
+    const linesOf = (invoice: string) =>
+      rental
+        .call<{
+          document: { lines: { description: string }[] };
+        }>("billing.invoice.detail", { invoice })
+        .document.lines.map(({ description }) => description);
+    expect(linesOf(drafted.id).join()).toMatch(/HGS|geçiş/iu);
+    issue(drafted.id);
+    const source = rental.contractRef(id);
+    expect(rental.refusal("billing.invoice.draft", { source })).toBe(
+      "CONFLICT"
+    );
+    const returned = rental.call<{ id: string }>("billing.invoice.return", {
+      invoice: drafted.id,
+    });
+    issue(returned.id);
+    const again = rental.call<{ id: string }>("billing.invoice.draft", {
+      source,
+    });
+    expect(linesOf(again.id)).toEqual(linesOf(drafted.id));
+  });
+
   it("reads a file as it is written, and remembers its columns", () => {
     const { rental, plate } = given();
     const headers = ["A", "B", "C", "D"];
