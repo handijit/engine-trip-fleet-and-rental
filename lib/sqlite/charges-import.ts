@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import type {
   ColumnMapping,
   ImportField,
@@ -169,6 +167,10 @@ type RoadImport = {
   readonly remember: (request: RoadRequest, mapping: ColumnMapping) => void;
 };
 
+/** Which column is which field, whatever order they were chosen in. */
+const columnsOf = ({ mapping }: ImportProfileSettings): string =>
+  JSON.stringify(Object.entries(mapping).sort());
+
 /** Reads the road's files: which column is what, whose each row is, and what is in it already. */
 const createRoadImport = ({ cards, data }: TripWorld): RoadImport => {
   const profiles = createImportProfiles(data);
@@ -195,7 +197,7 @@ const createRoadImport = ({ cards, data }: TripWorld): RoadImport => {
         name: PROFILE_NAMES[file],
         settings,
       });
-    else if (!isDeepStrictEqual(profile.settings, settings))
+    else if (columnsOf(profile.settings) !== columnsOf(settings))
       profiles.update(profile.id, profile.version, { settings });
   };
 
