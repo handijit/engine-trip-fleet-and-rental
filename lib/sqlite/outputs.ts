@@ -21,9 +21,14 @@ import {
 
 import type { Charges } from "./charges";
 import type { Contracts } from "./contracts";
+import type { Deals } from "./deals";
 import { money } from "./money";
 import { labelOf, paintText } from "./modules/stock";
 import { registerBillingOutputs } from "./outputs-billing";
+import {
+  registerAppraisalOutput,
+  registerDealOutputs,
+} from "./outputs-gallery";
 import {
   registerChargeOutputs,
   registerPrivacyOutput,
@@ -50,8 +55,15 @@ const kmText = (value: unknown): string =>
 /** The engine's printed outputs (engine document section 6.4), each with what it reads. */
 const registerOutputs = (
   world: TripWorld,
-  contracts: Contracts,
-  charges: Charges
+  {
+    charges,
+    contracts,
+    deals,
+  }: {
+    readonly charges: Charges;
+    readonly contracts: Contracts;
+    readonly deals: Deals;
+  }
 ): void => {
   const { clock, outputs, program, services, setting } = world;
   const need = (record: string, id: string, message: string) => {
@@ -98,6 +110,9 @@ const registerOutputs = (
   if (program.isModuleOn("rental")) registerRentalOutputs(world, contracts);
   if (program.isModuleOn("charges"))
     registerChargeOutputs(world, contracts, charges);
+
+  if (program.isModuleOn("stock")) registerAppraisalOutput(world);
+  if (program.isModuleOn("deals")) registerDealOutputs(world, deals);
 
   if (program.isModuleOn("vehicles")) {
     const vehicleOf = (id: string) =>

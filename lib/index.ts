@@ -76,6 +76,7 @@ export {
   DOCUMENT_CATEGORIES,
   INTEREST_SOURCES,
   PURCHASE_DOCUMENTS,
+  REPORT,
   STOCK_OWNERSHIPS,
   STOCK_STATUS_TONES,
   STOCK_STATUSES,
@@ -94,6 +95,26 @@ export {
   VEHICLE_STATES,
   VEHICLE_STATUSES,
 } from "./shared/records/vehicles";
+export {
+  APPRAISAL,
+  APPRAISAL_PURPOSES,
+  APPRAISAL_STATE_TONES,
+  APPRAISAL_STATES,
+} from "./shared/records/appraisal";
+export {
+  CREDIT_STATUS_TONES,
+  CREDIT_STATUSES,
+  DEAL,
+  DEAL_PAYMENT_WAYS,
+  DEAL_STAGE_TONES,
+  DEAL_STAGES,
+} from "./shared/records/deals";
+export { EMPLOYEE } from "./shared/records/staff";
+export {
+  WANTED,
+  WANTED_STATE_TONES,
+  WANTED_STATES,
+} from "./shared/records/wanted";
 export { TRIP_RECORD_TYPES } from "./shared/types";
 export type { Tone } from "./shared/types";
 export { ENGINE_TERMS } from "./shared/terms";

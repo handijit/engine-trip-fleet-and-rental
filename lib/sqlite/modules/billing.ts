@@ -158,11 +158,13 @@ const billingModule = (world: TripWorld): OperationTable => {
       throw tripError("NOT_FOUND", "Müşteri bulunamadı.", "customer");
     return row;
   };
-  const openOf = (refs: readonly SourceRef[]): number =>
+  const openOf = (refs: readonly SourceRef[], account: string | null): number =>
     refs
       .flatMap(({ type, id: record }) =>
         ledger.sourceDebts({ sourceType: type, sourceId: record })
       )
+      // A consigned vehicle's invoice is its owner's; the sale's debt is the buyer's.
+      .filter(({ movement }) => movement.accountId === account)
       .reduce((sum, { movement }) => sum + movement.openAmount, 0);
 
   // --- Invoices --------------------------------------------------------------------------------
@@ -191,7 +193,10 @@ const billingModule = (world: TripWorld): OperationTable => {
           : deposits.sourceOf(first).reference(first.id),
       open_amount:
         document.type === SALES_INVOICE && document.finalizedAt !== null
-          ? Math.min(openOf(origins), document.totals.payable)
+          ? Math.min(
+              openOf(origins, document.accountId),
+              document.totals.payable
+            )
           : null,
       lacks_e_document:
         document.finalizedAt !== null && document.eDocumentNumber === null,

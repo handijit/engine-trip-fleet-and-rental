@@ -39,7 +39,7 @@ describe("a program with fewer modules", () => {
   });
 
   it("of a rental fleet has no stock to print or to list", () => {
-    const trip = without("stock", "deals", "appraisals", "wanted");
+    const trip = without("stock", "deals", "wanted");
     const clio = trip.vehicle(trip.vehicleClass("Ekonomi"));
     expect(trip.print("plate-label", clio.id).widthMm).toBe(60);
     const refusal = (output: string) =>
@@ -52,11 +52,14 @@ describe("a program with fewer modules", () => {
   it("of nothing but the core has no paper to print", () => {
     const trip = without(
       "party",
+      "staff",
       "billing",
       "vehicles",
       "upkeep",
       "rates",
       "stock",
+      "wanted",
+      "deals",
       "rental",
       "charges"
     );

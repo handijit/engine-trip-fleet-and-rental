@@ -164,8 +164,11 @@ ${SLIP_TERMS.map((term) => `<li>${term}</li>`).join("\n")}
 
 export {
   CONSIGNMENT_SLIP,
+  field,
+  FULL,
   PLATE_LABEL,
   PRICE_CARD,
   SMALL_PLATE_LABEL,
   VEHICLE_CARD,
+  WIDE,
 };

@@ -28,6 +28,7 @@ const STOCK_OWNERSHIPS = Object.freeze([
 const PURCHASE_DOCUMENTS = Object.freeze([
   { value: "notary", label: "Noter satışı" },
   { value: "invoice", label: "Fatura" },
+  { value: "dealer_margin", label: "Galeriden özel matrahlı fatura" },
   { value: "tradein", label: "Takas" },
 ] as const);
 
@@ -39,10 +40,13 @@ const INTEREST_SOURCES = Object.freeze([
   { value: "other", label: "Diğer" },
 ] as const);
 
+/** The expert report's name in a vehicle's file: some vehicles need none (Ticaret Yön. md. 16). */
+const REPORT = "Ekspertiz raporu";
+
 /** The papers of a vehicle's file; the required ones are asked for until they are there. */
 const DOCUMENT_CATEGORIES = Object.freeze([
   { value: "Ruhsat", isRequired: true },
-  { value: "Ekspertiz raporu", isRequired: true },
+  { value: REPORT, isRequired: true },
   { value: "Fotoğraf", isRequired: true },
   { value: "Noter satış sözleşmesi", isRequired: false },
   { value: "Hasar fotoğrafı", isRequired: false },
@@ -132,6 +136,7 @@ const STOCK_VEHICLE = defineRecord({
       kind: "choice",
       label: "Alış belgesi",
       options: PURCHASE_DOCUMENTS,
+      help: "Satış faturasının KDV'si buna göre hesaplanır.",
     },
     shares: {
       kind: "rows",
@@ -213,6 +218,12 @@ const STOCK_VEHICLE = defineRecord({
       maxLength: 4000,
     },
     photo_folder: { kind: "text", label: "Fotoğraf klasörü", maxLength: 300 },
+    appraisal: {
+      kind: "ref",
+      label: "Değerlendirme",
+      record: "appraisal",
+      display: "code",
+    },
     title: { kind: "text", label: "Araç", readOnly: true },
     status: {
       kind: "choice",
@@ -310,6 +321,7 @@ export {
   DOCUMENT_CATEGORIES,
   INTEREST_SOURCES,
   PURCHASE_DOCUMENTS,
+  REPORT,
   STOCK_OWNERSHIPS,
   STOCK_STATUS_TONES,
   STOCK_STATUSES,

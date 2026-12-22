@@ -27,6 +27,15 @@ export {
 } from "./rules/consumer";
 export type { Cover, CoverKind } from "./rules/cover";
 export { hasDeductible, isCoverAllowed } from "./rules/cover";
+export type { DealShare, DealTerms, VehicleAge } from "./rules/deal";
+export {
+  distribute,
+  isReportFresh,
+  MAX_AGE,
+  MAX_KM,
+  outsideRules,
+  specialBase,
+} from "./rules/deal";
 export type {
   DriverFacts,
   DriverLimits,

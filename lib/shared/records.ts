@@ -1,12 +1,16 @@
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 
+import { APPRAISAL } from "./records/appraisal";
 import { DEPOSIT, INVOICE, PAYMENT } from "./records/billing";
 import { CHARGEBACK } from "./records/charges";
+import { DEAL } from "./records/deals";
 import { CUSTOMER } from "./records/party";
 import { EXTRA, PRICE, VEHICLE_CLASS } from "./records/rates";
 import { CONTRACT, RESERVATION } from "./records/rental";
+import { EMPLOYEE } from "./records/staff";
 import { STOCK_VEHICLE } from "./records/stock";
 import { EXPENSE, VEHICLE } from "./records/vehicles";
+import { WANTED } from "./records/wanted";
 
 /** The records engine-kit keeps itself (their tables come from the definition). */
 const RECORDS: readonly RecordDefinition[] = Object.freeze([]);
@@ -22,7 +26,11 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   RESERVATION,
   CONTRACT,
   CHARGEBACK,
+  EMPLOYEE,
+  APPRAISAL,
   STOCK_VEHICLE,
+  WANTED,
+  DEAL,
   PAYMENT,
   DEPOSIT,
   INVOICE,

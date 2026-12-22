@@ -124,7 +124,10 @@ const registerBillingOutputs = (world: TripWorld): void => {
         // An invoice writes no debt of its own: the line is that of the records it is of.
         account:
           document.type === "sales_invoice" &&
-          own.every(({ type }) => hooks.moneySources.has(type))
+          own.every(
+            ({ type, id }) =>
+              hooks.moneySources.get(type)?.account(id) === document.accountId
+          )
             ? debtLine(
                 world,
                 document.accountId as string,

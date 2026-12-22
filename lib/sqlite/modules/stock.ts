@@ -10,6 +10,9 @@ import {
   FUELS,
   GEARS,
   INTEREST_SOURCES,
+  MAX_AGE,
+  MAX_KM,
+  REPORT,
   STOCK_VEHICLE,
   stockSummary,
   tripError,
@@ -26,11 +29,13 @@ import { formatPhone, normalizePhone } from "@handijitcom/tr";
 import { z } from "zod";
 
 import { accountName, setPayable } from "../account";
+import { appraisalOperations } from "../appraisals";
+import type { Appraisals } from "../appraisals";
 import { day, id } from "../input";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { replaceChildren, tableView } from "../table-record";
-import { CARD_JOINS, cardSelect, vehicleUse } from "../vehicle-card";
+import { CARD_JOINS, cardSelect, KM_SQL, vehicleUse } from "../vehicle-card";
 import type { TripWorld } from "../world";
 
 const ACTIVE = "('in_stock', 'reserved')";
@@ -50,10 +55,17 @@ const daysSql = (today: string): string =>
 const REQUIRED = DOCUMENT_CATEGORIES.filter(({ isRequired }) => isRequired).map(
   ({ value }) => value
 );
-const MISSING_FILE = `(t.status IN ${ACTIVE} AND (SELECT COUNT(DISTINCT a.category)
-  FROM attachment_document a WHERE a.entity_type = '${TRIP_RECORD_TYPES.stockVehicle}'
-    AND a.entity_id = t.id AND a.deleted_at IS NULL
-    AND a.category IN (${REQUIRED.map((name) => `'${name}'`).join(", ")})) < ${String(REQUIRED.length)})`;
+/** The papers a stock card has: its own, and those of the appraisal it came from. */
+const FILES = `attachment_document a WHERE a.deleted_at IS NULL AND (
+    (a.entity_type = '${TRIP_RECORD_TYPES.stockVehicle}' AND a.entity_id = t.id)
+    OR (a.entity_type = '${TRIP_RECORD_TYPES.appraisal}' AND a.entity_id = t.appraisal_id))`;
+/** The required papers a stock card lacks, as a JSON list; a report is not asked of an old vehicle. */
+const missingSql = (today: string): string => `(SELECT json_group_array(r.value)
+  FROM json_each('${JSON.stringify(REQUIRED)}') r
+  WHERE NOT (r.value = '${REPORT}' AND (
+      ${today.slice(0, 4)} - COALESCE(p.model_year, 9999) > ${String(MAX_AGE)}
+      OR COALESCE(${KM_SQL}, 0) > ${String(MAX_KM)}))
+    AND NOT EXISTS (SELECT 1 FROM ${FILES} AND a.category = r.value))`;
 
 const TEXTS = [
   "location",
@@ -77,7 +89,11 @@ const labelOf = (
 ): string => options.find((option) => option.value === value)?.label ?? "";
 
 /** The gallery's own account, made the first time a partnership needs its share written. */
-const ownAccount = ({ services, setting, settings }: TripWorld): string => {
+const ownAccount = ({
+  services,
+  setting,
+  settings,
+}: Pick<TripWorld, "services" | "setting" | "settings">): string => {
   const kept = setting<string>("stock.ownAccount");
   if (kept !== "") return kept;
   const { accounts, contacts } = services.party;
@@ -91,11 +107,16 @@ const ownAccount = ({ services, setting, settings }: TripWorld): string => {
   return account;
 };
 
-const stockRecord = (world: TripWorld): RecordService => {
+const stockRecord = (
+  world: TripWorld,
+  appraisals: Appraisals
+): RecordService => {
   const { cards, clock, data, hooks, services, setting } = world;
   const store = createStore(data, TRIP_TABLE.stock_vehicle);
   const vehicles = createStore(data, TRIP_TABLE.vehicle);
   const days = (): string => daysSql(clock.today());
+  const isFileMissing = (): string =>
+    `(t.status IN ${ACTIVE} AND ${missingSql(clock.today())} <> '[]')`;
   const isAging = (): string =>
     `(t.status IN ${ACTIVE} AND ${days()} > ${String(setting("stock.agingDays"))})`;
   const shares = data.db.prepare(
@@ -117,7 +138,7 @@ const stockRecord = (world: TripWorld): RecordService => {
       t.list_price AS list_price, t.min_price AS min_price, t.km_at_intake AS km_at_intake,
       t.status AS status, ${TEXTS.map((name) => `NULLIF(t.${name}, '') AS ${name}`).join(", ")},
       ${COST} AS cost, ${days()} AS stock_days, ${isAging()} AS is_aging,
-      ${MISSING_FILE} AS is_file_missing`,
+      ${isFileMissing()} AS is_file_missing, t.appraisal_id AS appraisal`,
     booleans: ["is_foreign_plate", "is_aging", "is_file_missing"],
     read: (row) => ({
       shares:
@@ -141,7 +162,7 @@ const stockRecord = (world: TripWorld): RecordService => {
         params: [],
       }),
       "file-missing": (value) => ({
-        sql: `${MISSING_FILE} = ${value === true ? "1" : "0"}`,
+        sql: `${isFileMissing()} = ${value === true ? "1" : "0"}`,
         params: [],
       }),
     },
@@ -225,6 +246,7 @@ const stockRecord = (world: TripWorld): RecordService => {
               object_id: objectId,
               status: "in_stock",
               km_at_intake: value("km"),
+              appraisal_id: given("appraisal"),
             })
           : store.update(stockId, version as number, row)
       )["id"] as string;
@@ -264,7 +286,19 @@ const stockRecord = (world: TripWorld): RecordService => {
         date: row.acquired_on as string,
         reference: `Araç alışı ${plate}`,
       });
-      hooks.events.emit({ type: "trip.stock.changed", stockVehicleId: saved });
+      if (stockId === null && given("appraisal") !== null)
+        appraisals.accept(given("appraisal") as string, objectId);
+      // News to who waits for one: a vehicle that came in, or came down to a price they can pay.
+      const before = (previous?.["list_price"] ?? null) as number | null;
+      const now = row.list_price as number | null;
+      if (
+        previous === null ||
+        (now !== null && (before === null || now < before))
+      )
+        hooks.events.emit({
+          type: "trip.stock.changed",
+          stockVehicleId: saved,
+        });
       return saved;
     },
     remove: ({ id: stockId, version }, previous) => {
@@ -272,6 +306,19 @@ const stockRecord = (world: TripWorld): RecordService => {
         throw tripError(
           "WRONG_STATUS",
           "Kaporalı, satılan ya da sahibine dönen araç silinmez."
+        );
+      const appraisal = previous["appraisal"] as string | null;
+      const isTradein =
+        data.db
+          .prepare(
+            `SELECT 1 FROM trip_deal WHERE tradein_appraisal_id = ? AND stage = 'delivered'
+               AND deleted_at IS NULL`
+          )
+          .get(appraisal) !== undefined;
+      if (isTradein)
+        throw tripError(
+          "CONFLICT",
+          "Takasla gelen araç silinmez; yanlışsa satışın teslimini geri alın."
         );
       const objectId = previous["object_id"] as string;
       const { spent } = data.db
@@ -299,6 +346,7 @@ const stockRecord = (world: TripWorld): RecordService => {
         date: previous["acquired_on"] as string,
         reference: "",
       });
+      if (appraisal !== null) appraisals.reopen(appraisal);
       store.remove(stockId, version);
       const keys = { vehicleId: previous["vehicle"] as string, objectId };
       if (
@@ -353,15 +401,29 @@ const csvCell = (text: string): string => {
   return /[";\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
+/** The required papers a stock card lacks, by their names. */
+const missingFile = (
+  { clock, data }: Pick<TripWorld, "clock" | "data">,
+  vehicle: string
+): string[] =>
+  JSON.parse(
+    (
+      data.db
+        .prepare(
+          `SELECT ${missingSql(clock.today())} AS missing FROM trip_stock_vehicle t ${CARD_JOINS} WHERE t.id = ?`
+        )
+        .get(vehicle) as { missing: string }
+    ).missing
+  ) as string[];
+
 /** `stock`: the vehicles for sale, what each costs and earns, its listing, who asked about it. */
-const stockModule = (world: TripWorld): OperationTable => {
+const stockModule = (
+  world: TripWorld,
+  appraisals: Appraisals
+): OperationTable => {
   const { bridge, clock, data, hooks, operations, setting, wallNow } = world;
   const store = createStore(data, TRIP_TABLE.stock_vehicle);
   const interests = createStore(data, TRIP_TABLE.interest);
-  const categories = data.db.prepare(
-    `SELECT DISTINCT category FROM attachment_document
-     WHERE entity_type = ? AND entity_id = ? AND deleted_at IS NULL`
-  );
   const shares = data.db.prepare(
     `SELECT t.account_id AS customer, ${accountName("t.account_id")} AS name,
         t.share_pct AS share, t.invested AS invested
@@ -392,14 +454,6 @@ const stockModule = (world: TripWorld): OperationTable => {
     if (row === null)
       throw tripError("NOT_FOUND", "Stok araç bulunamadı; silinmiş olabilir.");
     return row;
-  };
-  const missingFile = (vehicle: string): string[] => {
-    const kept = categories.all(TRIP_RECORD_TYPES.stockVehicle, vehicle) as {
-      category: string;
-    }[];
-    return REQUIRED.filter(
-      (name) => !kept.some(({ category }) => category === name)
-    );
   };
   const rowsOf = (filters: Readonly<Record<string, never>>, limit = 1_000) =>
     world.record(STOCK_VEHICLE.id).list({
@@ -447,13 +501,14 @@ const stockModule = (world: TripWorld): OperationTable => {
       id: row.id,
       record: row.id,
       title: `${String(row["plate"])} · ${String(row["title"])}`,
-      text: `Belgesi eksik: ${missingFile(row.id).join(", ")}`,
+      text: `Belgesi eksik: ${missingFile(world, row.id).join(", ")}`,
       tone: "danger",
     }))
   );
 
   return {
-    ...bridge(STOCK_VEHICLE, stockRecord(world)),
+    ...bridge(STOCK_VEHICLE, stockRecord(world, appraisals)),
+    ...appraisalOperations(world, appraisals),
     ...operationTable(operations, "stock", {
       "stock.summary": operation({
         input: z.object({ vehicle: id }),
@@ -477,7 +532,7 @@ const stockModule = (world: TripWorld): OperationTable => {
             shares: sharesOf(vehicle),
             missingFile:
               row["status"] === "in_stock" || row["status"] === "reserved"
-                ? missingFile(vehicle)
+                ? missingFile(world, vehicle)
                 : [],
           };
         },
@@ -645,4 +700,14 @@ const paintText = (
     .join(", ");
 };
 
-export { COST, daysSql, EXPENSES, labelOf, paintText, stockModule };
+export {
+  COST,
+  daysSql,
+  EXPENSES,
+  FILES,
+  labelOf,
+  missingFile,
+  ownAccount,
+  paintText,
+  stockModule,
+};

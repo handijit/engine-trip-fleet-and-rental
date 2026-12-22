@@ -54,6 +54,10 @@ const object: Column = {
   sql: "TEXT NOT NULL DEFAULT '{}'",
   spec: { type: "json" },
 };
+const list: Column = {
+  sql: "TEXT NOT NULL DEFAULT '[]'",
+  spec: { type: "json" },
+};
 const optionalId: Column = {
   sql: "TEXT",
   spec: { type: "id", nullable: true },
@@ -510,7 +514,12 @@ const TABLES = {
       purchase_price: optionalScaled("kurus"),
       currency,
       seller_account_id: optionalRef("party_account"),
-      purchase_document: choiceOrEmpty(["notary", "invoice", "tradein"]),
+      purchase_document: choiceOrEmpty([
+        "notary",
+        "invoice",
+        "dealer_margin",
+        "tradein",
+      ]),
       consignor_account_id: optionalRef("party_account"),
       consignor_price: optionalScaled("kurus"),
       commission_pct: {
@@ -574,13 +583,15 @@ const TABLES = {
       model: required,
       model_year: optionalWhole("$ BETWEEN 1900 AND 9999"),
       km: optionalWhole(),
+      body: text,
+      // The sketch's marks: written on the vehicle when it is taken into the stock.
+      findings_json: list,
       asked_price: optionalScaled("kurus"),
       offered_price: optionalScaled("kurus"),
       currency,
       purpose: choice(["purchase", "tradein", "consignment"]),
       valid_until: day,
-      status: choice(["open", "accepted", "rejected", "expired"]),
-      deal_id: optionalRef("trip_deal"),
+      status: choice(["open", "accepted", "rejected"]),
       object_id: optionalRef("asset_object"),
       note: text,
     },
@@ -594,6 +605,9 @@ const TABLES = {
       account_id: ref("party_account"),
       make: text,
       model: text,
+      // The two folded as a card's search is, to be looked for in it.
+      make_key: text,
+      model_key: text,
       year_min: optionalWhole(),
       year_max: optionalWhole(),
       km_max: optionalWhole(),
@@ -607,6 +621,7 @@ const TABLES = {
       close_reason: text,
       expires_on: optionalDay,
     },
+    search: ["make", "model"],
     index: [["status"]],
   },
   // stock
@@ -649,6 +664,11 @@ const TABLES = {
       credit_status: choiceOrEmpty(["applied", "approved", "rejected"]),
       notary_on: optionalDay,
       delivered_on: optionalDay,
+      delivered_at: optionalInstant,
+      km_at_delivery: optionalWhole(),
+      // What was handed over with the vehicle, as the slip says it.
+      handed_items: text,
+      note: text,
       cancel_reason: text,
     },
     search: ["code"],
@@ -674,7 +694,10 @@ const TABLES = {
         spec: { type: "integer", scale: "kurus" },
       },
       currency,
+      // The row a delivery taken back undoes.
+      reverses_id: optionalRef("trip_deal_distribution"),
     },
+    unique: [["reverses_id"]],
     index: [["deal_id"]],
   },
 } satisfies Readonly<Record<string, Table>>;

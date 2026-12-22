@@ -13,6 +13,10 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   "privacy-notice": "Aydınlatma metni",
   "vehicle-card": "Araç kartı",
   "plate-label": "Plaka etiketi",
+  "appraisal-form": "Değerlendirme formu",
+  "sale-protocol": "Araç satışı ön protokolü",
+  "delivery-slip": "Araç teslim tutanağı",
+  "profit-statement": "Kâr ve ortak payı dökümü",
   "price-card": "Taşıt tanıtım kartı",
   "consignment-slip": "Taşıt teslim belgesi",
 });
