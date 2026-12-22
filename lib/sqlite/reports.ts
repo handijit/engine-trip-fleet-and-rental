@@ -20,7 +20,7 @@ import { CARD, choices, TITLE, words } from "./report-parts";
 import { sales, wanted } from "./reports-gallery";
 import { charges, deposits, occupancy, rentalIncome } from "./reports-rental";
 import { plateSql } from "./vehicle-card";
-import { VEHICLE_MONEY } from "./vehicle-money";
+import { MONEY_KINDS, MONTHLY_MONEY } from "./vehicle-money";
 import type { TripWorld } from "./world";
 
 /** Raporlar's headings: the modules that have reports, in order. */
@@ -122,11 +122,13 @@ const profitability = (db: SqlConnection): ReportDefinition => {
     }) as Period;
     const rows = JSON.stringify(
       db
-        .prepare(
-          `SELECT object_id AS object, substr(day, 1, 7) AS month, item, SUM(income) AS income, SUM(expense) AS expense
-           FROM (${VEHICLE_MONEY}) WHERE day >= ? AND day <= ? GROUP BY object_id, substr(day, 1, 7), item`
+        .prepare(MONTHLY_MONEY)
+        .all(
+          ...Array.from({ length: MONEY_KINDS }, () => [
+            from ?? "",
+            to ?? "9",
+          ]).flat()
         )
-        .all(from ?? "", to ?? "9")
     );
     read.set(values, rows);
     return rows;

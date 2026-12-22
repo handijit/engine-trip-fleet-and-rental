@@ -75,46 +75,60 @@ const CHARGE_WITHOUT_VAT = `CASE
   ELSE ${withoutVat(CHARGE_INCOME)} END`;
 const CHARGED = "h.status IN ('charged', 'disputed') AND h.deleted_at IS NULL";
 
+const DEAL_OF_STOCK = `trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id
+  WHERE d.stage = 'delivered' AND d.deleted_at IS NULL`;
 /**
  * What each vehicle brought and cost, entry by entry, without VAT: `object_id, day, item, income,
- * expense`. A sold one's price and purchase are those its sale's profit is counted from. For one
- * vehicle, `ONE_VEHICLE_MONEY`, only its own contracts and charges are read.
+ * expense`, a query a kind. A sold one's price and purchase are those its sale's profit is counted
+ * from. For one vehicle only its own contracts and charges are read.
  */
-const vehicleMoney = (
-  isOne: boolean
-): string => `SELECT s.id AS id, v.object_id AS object_id,
-    s.day AS day, 'Kira' AS item, ${withoutVat("s.amount")} AS income, 0 AS expense
-  FROM (${rentShares(isOne ? OF_VEHICLE : undefined)}) s JOIN trip_vehicle v ON v.id = s.vehicle_id
-  UNION ALL
-  SELECT h.id, v.object_id, substr(h.occurred_at, 1, 10), 'Yansıtma', ${CHARGE_WITHOUT_VAT}, 0
-  FROM trip_chargeback h INDEXED BY trip_chargeback_vehicle_idx JOIN trip_vehicle v ON v.id = h.vehicle_id
-  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${CHARGED}
-  UNION ALL
-  SELECT d.id || ':price', t.object_id, d.delivered_on, 'Satış', d.price, 0
-  FROM trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id
-  WHERE d.stage = 'delivered' AND d.deleted_at IS NULL
-  UNION ALL
-  SELECT d.id || ':cost', t.object_id, d.delivered_on, 'Alış', 0,
-    COALESCE(t.purchase_price, t.consignor_price)
-  FROM trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id
-  WHERE d.stage = 'delivered' AND d.deleted_at IS NULL
-  UNION ALL
-  SELECT e.id, e.object_id, e.spent_on, 'Masraf', 0, e.amount
+const moneyArms = (isOne: boolean): readonly string[] => [
+  `SELECT s.id AS id, v.object_id AS object_id, s.day AS day, 'Kira' AS item,
+    ${withoutVat("s.amount")} AS income, 0 AS expense
+  FROM (${rentShares(isOne ? OF_VEHICLE : undefined)}) s JOIN trip_vehicle v ON v.id = s.vehicle_id`,
+  `SELECT h.id AS id, v.object_id AS object_id, substr(h.occurred_at, 1, 10) AS day,
+    'Yansıtma' AS item, ${CHARGE_WITHOUT_VAT} AS income, 0 AS expense
+  FROM trip_chargeback h INDEXED BY trip_chargeback_vehicle_idx
+  JOIN trip_vehicle v ON v.id = h.vehicle_id
+  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${CHARGED}`,
+  `SELECT d.id || ':price' AS id, t.object_id AS object_id, d.delivered_on AS day, 'Satış' AS item,
+    d.price AS income, 0 AS expense
+  FROM ${DEAL_OF_STOCK}`,
+  `SELECT d.id || ':cost' AS id, t.object_id AS object_id, d.delivered_on AS day, 'Alış' AS item,
+    0 AS income, COALESCE(t.purchase_price, t.consignor_price) AS expense
+  FROM ${DEAL_OF_STOCK}`,
+  `SELECT e.id AS id, e.object_id AS object_id, e.spent_on AS day, 'Masraf' AS item, 0 AS income,
+    e.amount AS expense
   FROM trip_vehicle_expense e
   WHERE e.deleted_at IS NULL AND e.reverses_id IS NULL AND NOT EXISTS (
-    SELECT 1 FROM trip_vehicle_expense r WHERE r.reverses_id = e.id AND r.deleted_at IS NULL)`;
-const VEHICLE_MONEY = vehicleMoney(false);
-/** Binds the vehicle's id `ONE_VEHICLE_BINDS` times. */
-const ONE_VEHICLE_MONEY = vehicleMoney(true);
+    SELECT 1 FROM trip_vehicle_expense r WHERE r.reverses_id = e.id AND r.deleted_at IS NULL)`,
+];
+
+/** One vehicle's money: binds its id `ONE_VEHICLE_BINDS` times. */
+const ONE_VEHICLE_MONEY = moneyArms(true).join(" UNION ALL ");
 const ONE_VEHICLE_BINDS = ONE_VEHICLE_MONEY.split("?").length - 1;
+
+/**
+ * Every vehicle's money added up by month and kind, over the first and last day bound for each of
+ * the `MONEY_KINDS`. Each kind is added up on its own, which sorts far less than all together.
+ */
+const MONTHLY_MONEY = moneyArms(false)
+  .map(
+    (arm) => `SELECT object_id AS object, substr(day, 1, 7) AS month, item,
+      SUM(income) AS income, SUM(expense) AS expense
+    FROM (${arm}) WHERE day >= ? AND day <= ? GROUP BY object_id, substr(day, 1, 7), item`
+  )
+  .join(" UNION ALL ");
+const MONEY_KINDS = moneyArms(false).length;
 
 export {
   CHARGE_INCOME,
   CHARGED,
   LIVE_DEBT,
   minutesSql,
+  MONEY_KINDS,
+  MONTHLY_MONEY,
   ONE_VEHICLE_BINDS,
   ONE_VEHICLE_MONEY,
   RENT_DEBTS,
-  VEHICLE_MONEY,
 };
