@@ -10,6 +10,7 @@ import {
   spanOf,
 } from "@handijitcom/app-kit/records";
 import {
+  stockStepsOf,
   CUSTOMER,
   STOCK_VEHICLE,
 } from "@handijitcom/engine-trip-fleet-and-rental";
@@ -20,50 +21,6 @@ import { useState } from "react";
 import type { Route } from "../routes";
 
 type Values = Readonly<Record<string, unknown>>;
-
-const OWNERSHIP_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  own: [],
-  partnership: ["shares"],
-  consignment: [
-    "consignor",
-    "consignor_price",
-    "commission",
-    "consigned_until",
-    "registration_no",
-    "owner_statement",
-  ],
-};
-
-/** What each step asks; a consigned vehicle is not bought. */
-const stepsOf = (ownership: string) => [
-  {
-    id: "vehicle",
-    label: "Araç bilgisi",
-    fields: ["plate", "vin", "make", "model", "model_year", "km", "body"],
-  },
-  {
-    id: "ownership",
-    label: "Sahiplik",
-    fields: [
-      "ownership",
-      "acquired_on",
-      ...(OWNERSHIP_FIELDS[ownership] ?? []),
-    ],
-  },
-  {
-    id: "price",
-    label:
-      ownership === "consignment" ? "Satış fiyatı" : "Alış ve satış fiyatı",
-    fields: [
-      ...(ownership === "consignment"
-        ? []
-        : ["purchase_price", "purchase_document", "seller"]),
-      "list_price",
-      "min_price",
-      "location",
-    ],
-  },
-];
 
 const FIELDS = STOCK_VEHICLE.fields;
 type FieldName = keyof typeof FIELDS;
@@ -78,7 +35,7 @@ const StockNewPage = (): ReactElement => {
   });
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [index, setIndex] = useState(0);
-  const steps = stepsOf(values["ownership"] as string);
+  const steps = stockStepsOf(values["ownership"] as string);
   const terms = recordTerms(STOCK_VEHICLE, term);
   const optionsOf = async (_record: string, search: string) => {
     const page = await createRecordClient(CUSTOMER, client.answer).list({

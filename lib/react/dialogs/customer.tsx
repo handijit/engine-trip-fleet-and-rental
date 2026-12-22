@@ -1,3 +1,4 @@
+import { FORM_FIELDS } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   DuplicateNotice,
   useNavigation,
@@ -15,16 +16,6 @@ import { useState } from "react";
 import { CustomerField, useSave } from "../kit";
 import type { Named } from "../kit";
 import type { Route } from "../routes";
-
-/** What a new customer is asked for; identity and licence come when a vehicle is rented. */
-const NEW_FIELDS = [
-  "kind",
-  "name",
-  "phone",
-  "email",
-  "tax_number",
-  "address",
-] as const;
 
 type Duplicate = {
   readonly id: string;
@@ -46,7 +37,7 @@ const NewCustomerDialog = ({
   return (
     <ProgramRecordDialog
       record="customer"
-      fields={NEW_FIELDS}
+      fields={FORM_FIELDS.customerNew}
       initial={{ kind }}
       title={`Yeni ${lower("customer")}`}
       onClose={onClose}

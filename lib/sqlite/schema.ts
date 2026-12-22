@@ -209,8 +209,10 @@ const TABLES = {
       status_note: text,
       status_until: optionalWallTime,
       hgs_tag_no: text,
+      // What the vehicle is found by: its plate, chassis number, make, model, year and colour.
+      card_words: text,
     },
-    search: ["hgs_tag_no"],
+    search: ["hgs_tag_no", "card_words"],
     unique: [["object_id"]],
     index: [["class_id", "status"]],
   },

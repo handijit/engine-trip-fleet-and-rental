@@ -1,3 +1,4 @@
+import { FORM_FIELDS } from "@handijitcom/engine-trip-fleet-and-rental";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import { formatDay } from "@handijitcom/app-kit";
 import {
@@ -218,7 +219,7 @@ const TodayPage = (): ReactElement => {
       {isAdding && (
         <ProgramRecordDialog
           record="vehicle"
-          fields={["plate", "make", "model", "model_year", "km"]}
+          fields={FORM_FIELDS.vehicleFirst}
           title={`Yeni ${term("vehicle").toLocaleLowerCase("tr-TR")}`}
           onClose={() => setAdding(false)}
           onSaved={(row) => {

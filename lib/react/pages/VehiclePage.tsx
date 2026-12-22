@@ -12,6 +12,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import {
+  FORM_FIELDS,
   BODIES,
   FUELS,
   GEARS,
@@ -77,24 +78,6 @@ type Reading = {
   readonly isTrusted: boolean;
   readonly isVoided: boolean;
 };
-
-const CARD_FIELDS = [
-  "plate",
-  "is_foreign_plate",
-  "vehicle_class",
-  "make",
-  "model",
-  "model_year",
-  "vin",
-  "color",
-  "body",
-  "fuel",
-  "transmission",
-  "ownership",
-  "status",
-  "hgs_tag_no",
-] as const;
-const PAPER_FIELDS = ["inspection_on", "insurance_on", "casco_on"] as const;
 
 type Plain = "edit" | "papers" | "expense" | "send" | "meter" | "remove";
 type Dialog =
@@ -344,7 +327,11 @@ const Dialogs = ({
         <ProgramRecordDialog
           record="vehicle"
           row={vehicle}
-          fields={dialog.kind === "edit" ? CARD_FIELDS : PAPER_FIELDS}
+          fields={
+            dialog.kind === "edit"
+              ? FORM_FIELDS.vehicleCard
+              : FORM_FIELDS.vehiclePapers
+          }
           title={
             dialog.kind === "edit"
               ? vehicle.plate

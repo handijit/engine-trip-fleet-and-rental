@@ -16,6 +16,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import {
+  FORM_FIELDS,
   CUSTOMER_KINDS,
   ID_KINDS,
 } from "@handijitcom/engine-trip-fleet-and-rental";
@@ -79,29 +80,6 @@ type Account = {
 type StatementLine = Omit<StatementRow, "document"> & {
   readonly label: string;
 };
-
-const CARD_FIELDS = [
-  "kind",
-  "name",
-  "phone",
-  "email",
-  "birth_date",
-  "tax_number",
-  "tax_office",
-  "address",
-  "district",
-  "city",
-  "note",
-] as const;
-const DRIVER_FIELDS = [
-  "id_kind",
-  "id_no",
-  "passport_country",
-  "licence_no",
-  "licence_class",
-  "licence_issued_on",
-  "licence_valid_until",
-] as const;
 
 /** The statement's first range: from the first day of last month up to today. */
 const firstRange = (): StatementRange => {
@@ -267,7 +245,11 @@ const CustomerPage = ({
         <ProgramRecordDialog
           record="customer"
           row={customer}
-          fields={dialog === "edit" ? CARD_FIELDS : DRIVER_FIELDS}
+          fields={
+            dialog === "edit"
+              ? FORM_FIELDS.customerCard
+              : FORM_FIELDS.customerDriver
+          }
           title={
             dialog === "edit"
               ? customer.name

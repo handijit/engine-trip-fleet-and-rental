@@ -1,0 +1,181 @@
+/**
+ * What each form of a record asks, in its order. Kept here, away from the screens, so that a test
+ * holds every name against its record's definition: a form that names a field the record does not
+ * have cannot be drawn.
+ */
+const FORM_FIELDS = Object.freeze({
+  customerNew: [
+    "kind",
+    "name",
+    "phone",
+    "email",
+    "tax_number",
+    "address",
+    "opening_balance",
+  ],
+  customerCard: [
+    "kind",
+    "name",
+    "phone",
+    "email",
+    "birth_date",
+    "tax_number",
+    "tax_office",
+    "address",
+    "district",
+    "city",
+    "opening_balance",
+    "opening_payable",
+  ],
+  customerDriver: [
+    "id_kind",
+    "id_no",
+    "passport_country",
+    "licence_no",
+    "licence_class",
+    "licence_issued_on",
+    "licence_valid_until",
+  ],
+  vehicleNew: [
+    "plate",
+    "vehicle_class",
+    "make",
+    "model",
+    "model_year",
+    "body",
+    "km",
+  ],
+  vehicleCard: [
+    "plate",
+    "is_foreign_plate",
+    "vehicle_class",
+    "make",
+    "model",
+    "model_year",
+    "vin",
+    "color",
+    "body",
+    "fuel",
+    "transmission",
+    "ownership",
+    "status",
+    "hgs_tag_no",
+  ],
+  vehiclePapers: ["inspection_on", "insurance_on", "casco_on"],
+  vehicleExpense: [
+    "expense_kind",
+    "spent_on",
+    "amount",
+    "vat_amount",
+    "supplier",
+    "km",
+    "note",
+  ],
+  stockCard: [
+    "plate",
+    "is_foreign_plate",
+    "make",
+    "model",
+    "trim_level",
+    "model_year",
+    "vin",
+    "color",
+    "body",
+    "fuel",
+    "transmission",
+    "km",
+    "vehicle_kind",
+    "equipment",
+    "location",
+  ],
+  stockTrade: [
+    "ownership",
+    "acquired_on",
+    "purchase_price",
+    "purchase_document",
+    "seller",
+    "shares",
+    "consignor",
+    "consignor_price",
+    "commission",
+    "consigned_until",
+    "registration_no",
+    "owner_statement",
+  ],
+  stockPrice: ["list_price", "min_price"],
+  stockShown: ["damage_record", "restriction", "warranty_left"],
+  stockListing: ["listing_no", "photo_folder", "listing_text"],
+  vehicleFirst: ["plate", "make", "model", "model_year", "km"],
+} as const);
+
+/** The record each form is of. */
+const FORM_RECORDS: Readonly<Record<keyof typeof FORM_FIELDS, string>> =
+  Object.freeze({
+    customerNew: "customer",
+    customerCard: "customer",
+    customerDriver: "customer",
+    vehicleNew: "vehicle",
+    vehicleCard: "vehicle",
+    vehiclePapers: "vehicle",
+    vehicleExpense: "vehicle_expense",
+    stockCard: "stock_vehicle",
+    stockTrade: "stock_vehicle",
+    stockPrice: "stock_vehicle",
+    stockShown: "stock_vehicle",
+    stockListing: "stock_vehicle",
+    vehicleFirst: "vehicle",
+  });
+
+const OWNERSHIP_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  own: [],
+  partnership: ["shares"],
+  consignment: [
+    "consignor",
+    "consignor_price",
+    "commission",
+    "consigned_until",
+    "registration_no",
+    "owner_statement",
+  ],
+};
+
+/** A step of a wizard and what it asks. */
+type FormStep = {
+  readonly id: string;
+  readonly label: string;
+  readonly fields: readonly string[];
+};
+
+/** What each step asks; a consigned vehicle is not bought. */
+const stockStepsOf = (ownership: string): readonly FormStep[] => [
+  {
+    id: "vehicle",
+    label: "Araç bilgisi",
+    fields: ["plate", "vin", "make", "model", "model_year", "km", "body"],
+  },
+  {
+    id: "ownership",
+    label: "Sahiplik",
+    fields: [
+      "ownership",
+      "acquired_on",
+      ...(OWNERSHIP_FIELDS[ownership] ?? []),
+    ],
+  },
+  {
+    id: "price",
+    label:
+      ownership === "consignment" ? "Satış fiyatı" : "Alış ve satış fiyatı",
+    fields: [
+      ...(ownership === "consignment"
+        ? []
+        : ["purchase_price", "purchase_document", "seller"]),
+      "list_price",
+      "min_price",
+      "location",
+    ],
+  },
+];
+
+export type { FormStep };
+export { FORM_FIELDS, FORM_RECORDS, stockStepsOf };

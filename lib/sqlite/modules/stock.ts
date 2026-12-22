@@ -30,12 +30,7 @@ import { day, id } from "../input";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { replaceChildren, tableView } from "../table-record";
-import {
-  CARD_JOINS,
-  CARD_SEARCH,
-  cardSelect,
-  vehicleUse,
-} from "../vehicle-card";
+import { CARD_JOINS, cardSelect, vehicleUse } from "../vehicle-card";
 import type { TripWorld } from "../world";
 
 const ACTIVE = "('in_stock', 'reserved')";
@@ -130,7 +125,7 @@ const stockRecord = (world: TripWorld): RecordService => {
           ? shares.all(row.id, setting<string>("stock.ownAccount"))
           : [],
     }),
-    search: `${CARD_SEARCH} || ' ' || t.search`,
+    search: "v.search || ' ' || t.search",
     name: "o.code_key",
     sorts: {
       title: "p.search",

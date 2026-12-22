@@ -5,7 +5,10 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
-import { EXPENSE_KINDS } from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  FORM_FIELDS,
+  EXPENSE_KINDS,
+} from "@handijitcom/engine-trip-fleet-and-rental";
 import { DataTable, toast, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -40,15 +43,7 @@ const ExpenseDialog = ({
 }): ReactElement => (
   <ProgramRecordDialog
     record="vehicle_expense"
-    fields={[
-      "expense_kind",
-      "spent_on",
-      "amount",
-      "vat_amount",
-      "supplier",
-      "km",
-      "note",
-    ]}
+    fields={FORM_FIELDS.vehicleExpense}
     initial={{ vehicle, spent_on: todayIso() }}
     title={`Masraf ekle · ${plate}`}
     onClose={onClose}

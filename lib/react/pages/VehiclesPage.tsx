@@ -11,6 +11,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
+  FORM_FIELDS,
   VEHICLE_STATE_TONES,
   VEHICLE_STATES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
@@ -82,17 +83,6 @@ const EMPTY: Readonly<
   },
 };
 const TABS = Object.keys(LABELS) as VehiclesTab[];
-
-/** What a new vehicle is asked for; the rest of the card waits on its page. */
-const NEW_FIELDS = [
-  "plate",
-  "vehicle_class",
-  "make",
-  "model",
-  "model_year",
-  "body",
-  "km",
-] as const;
 
 /** Araçlar: the fleet by what each vehicle is doing. */
 const VehiclesPage = ({
@@ -283,7 +273,7 @@ const VehiclesPage = ({
       {isAdding && (
         <ProgramRecordDialog
           record="vehicle"
-          fields={NEW_FIELDS}
+          fields={FORM_FIELDS.vehicleNew}
           title={`Yeni ${lower("vehicle")}`}
           onClose={() => setAdding(false)}
           onSaved={(row) => {

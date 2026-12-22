@@ -13,6 +13,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import {
+  FORM_FIELDS,
   INTEREST_SOURCES,
   PURCHASE_DOCUMENTS,
   STOCK_OWNERSHIPS,
@@ -98,47 +99,12 @@ type Interest = {
   readonly note: string;
 };
 
-const CARD_FIELDS = [
-  "plate",
-  "is_foreign_plate",
-  "make",
-  "model",
-  "trim_level",
-  "model_year",
-  "vin",
-  "color",
-  "body",
-  "fuel",
-  "transmission",
-  "km",
-  "vehicle_kind",
-  "equipment",
-  "location",
-] as const;
-const TRADE_FIELDS = [
-  "ownership",
-  "acquired_on",
-  "purchase_price",
-  "purchase_document",
-  "seller",
-  "shares",
-  "consignor",
-  "consignor_price",
-  "commission",
-  "consigned_until",
-  "registration_no",
-  "owner_statement",
-] as const;
-const PRICE_FIELDS = ["list_price", "min_price"] as const;
-const SHOWN_FIELDS = ["damage_record", "restriction", "warranty_left"] as const;
-const LISTING_FIELDS = ["listing_no", "photo_folder", "listing_text"] as const;
-
 const FORMS = {
-  card: { title: "Araç bilgileri", fields: CARD_FIELDS },
-  trade: { title: "Alış ve sahiplik", fields: TRADE_FIELDS },
-  price: { title: "Fiyat", fields: PRICE_FIELDS },
-  shown: { title: "Tanıtım kartı bilgileri", fields: SHOWN_FIELDS },
-  listing: { title: "İlan", fields: LISTING_FIELDS },
+  card: { title: "Araç bilgileri", fields: FORM_FIELDS.stockCard },
+  trade: { title: "Alış ve sahiplik", fields: FORM_FIELDS.stockTrade },
+  price: { title: "Fiyat", fields: FORM_FIELDS.stockPrice },
+  shown: { title: "Tanıtım kartı bilgileri", fields: FORM_FIELDS.stockShown },
+  listing: { title: "İlan", fields: FORM_FIELDS.stockListing },
 } as const;
 
 type Dialog = keyof typeof FORMS | "expense" | "interest" | "return" | "remove";

@@ -23,13 +23,7 @@ import { accountName, setPayable } from "../account";
 import { id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
 import { tableView } from "../table-record";
-import {
-  CARD_JOINS,
-  CARD_SEARCH,
-  cardSelect,
-  plateSql,
-  vehicleUse,
-} from "../vehicle-card";
+import { CARD_JOINS, cardSelect, plateSql, vehicleUse } from "../vehicle-card";
 import type { TripWorld } from "../world";
 
 /** A date no document ends on: an empty one never comes first. */
@@ -65,7 +59,7 @@ const vehicleRecord = (world: TripWorld): RecordService => {
       NULLIF(t.status_note, '') AS status_note, t.status_until AS status_until,
       ${NEXT_DOCUMENT} AS next_document_on, ${isDue()} AS is_document_due`,
     booleans: ["is_foreign_plate", "is_document_due"],
-    search: `${CARD_SEARCH} || ' ' || t.search`,
+    search: "t.search",
     name: "o.code_key",
     sorts: {
       title: "p.search",
@@ -146,7 +140,7 @@ const expenseRecord = (world: TripWorld): RecordService => {
       t.amount + t.vat_amount AS total, 0 AS is_reversed,
       ${EXPENSE_LABEL} || ' · ' || ${plateSql("o.code")} AS title`,
     booleans: ["is_reversed"],
-    search: CARD_SEARCH,
+    search: "v.search",
     name: "t.spent_on",
     sorts: { total: "t.amount + t.vat_amount" },
     filters: {

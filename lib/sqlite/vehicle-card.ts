@@ -1,11 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { searchText } from "@handijitcom/data";
 import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import type { ObjectId } from "@handijitcom/domain-asset";
-import { formatPlate } from "@handijitcom/domain-vehicle";
+import { formatPlate, plateKey } from "@handijitcom/domain-vehicle";
 import type { Vehicle, VehicleBody } from "@handijitcom/domain-vehicle";
 import { tripError } from "@handijitcom/engine-trip-fleet-and-rental";
 
@@ -52,9 +51,6 @@ const registerPlate = (db: DatabaseSync): void => {
   db.function("trip_plate", { deterministic: true }, (code) =>
     formatPlate(String(code))
   );
-  db.function("trip_plate_words", { deterministic: true }, (code) =>
-    searchText(formatPlate(String(code)))
-  );
 };
 const cardSelect = (vehicle: string): string => `${plateSql("o.code")} AS plate,
   p.plate_kind = 'other' AS is_foreign_plate, p.make AS make, p.model AS model,
@@ -64,14 +60,25 @@ const cardSelect = (vehicle: string): string => `${plateSql("o.code")} AS plate,
   p.inspection_due_on AS inspection_on, p.traffic_insurance_ends_on AS insurance_on,
   p.casco_ends_on AS casco_on, ${KM_SQL} AS km,
   TRIM(p.make || ' ' || p.model || ' ' || COALESCE(p.model_year, '')) AS title`;
-/**
- * The words a card is found by: the registry's (the plate, the chassis number) and the profile's,
- * the plate as it is said too ("34 abc 123") and the chassis number's last six.
- */
-const CARD_SEARCH = `o.search || ' ' || trip_plate_words(o.code) || ' '
-  || lower(substr(COALESCE(o.second_code, ''), -6)) || ' ' || p.search`;
-
 const text = (value: unknown): string => (value ?? "") as string;
+
+/**
+ * The words a card is found by, kept in the vehicle's row so that a search reads one column: the
+ * plate as it is written and as it is said ("34 abc 123"), the chassis number and its last six,
+ * the make, the model, the year and the colour.
+ */
+const cardWords = (value: Value): string => {
+  const vin = text(value("vin"));
+  return [
+    plateKey(text(value("plate"))),
+    formatPlate(text(value("plate"))),
+    vin,
+    vin.slice(-6),
+    ...["make", "model", "model_year", "color"].map((field) =>
+      String(value(field) ?? "")
+    ),
+  ].join(" ");
+};
 
 /** The rows a vehicle cannot be removed from under, each with what the user reads. */
 const USES: readonly (readonly [string, string])[] = [
@@ -149,6 +156,7 @@ const createVehicleCards = (
       const columns = {
         fuel: text(value("fuel")),
         transmission: text(value("transmission")),
+        card_words: cardWords(value),
         ...row,
       };
       const kept = rowOf(objectId);
@@ -191,7 +199,6 @@ const createVehicleCards = (
 export type { Value, VehicleCards, VehicleKeys };
 export {
   CARD_JOINS,
-  CARD_SEARCH,
   cardSelect,
   createVehicleCards,
   KM_SQL,
