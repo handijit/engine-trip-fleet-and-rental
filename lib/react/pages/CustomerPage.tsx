@@ -61,6 +61,7 @@ type Customer = {
   readonly email: string | null;
   readonly tax_number: string | null;
   readonly tax_office: string | null;
+  readonly e_invoice: boolean | null;
   readonly address: string | null;
   readonly district: string | null;
   readonly city: string | null;
@@ -366,7 +367,10 @@ const CustomerPage = ({
           row={customer}
           fields={
             dialog === "edit"
-              ? FORM_FIELDS.customerCard
+              ? // Only a rental's invoice is an e-document.
+                FORM_FIELDS.customerCard.filter(
+                  (field) => field !== "e_invoice" || has("rental")
+                )
               : FORM_FIELDS.customerDriver
           }
           title={
@@ -476,6 +480,7 @@ const SummaryTab = ({
   readonly onEdit: () => void;
   readonly onWrite: () => void;
 }): ReactElement => {
+  const { has } = useEngine();
   const isExpired =
     customer.licence_valid_until !== null &&
     customer.licence_valid_until < todayIso();
@@ -511,6 +516,11 @@ const SummaryTab = ({
           <Fact label="E-posta">{customer.email}</Fact>
           <Fact label="Vergi ya da T.C. kimlik no">{customer.tax_number}</Fact>
           <Fact label="Vergi dairesi">{customer.tax_office}</Fact>
+          {has("rental") && (
+            <Fact label="e-Fatura mükellefi">
+              {customer.e_invoice === true ? "Evet" : "Hayır"}
+            </Fact>
+          )}
           <Fact label="Adres" span={6}>
             {[customer.address, customer.district, customer.city]
               .filter(Boolean)

@@ -42,6 +42,7 @@ import {
   kmText,
   labelIn,
   moneyText,
+  paperDay,
   useOpen,
   wallText,
 } from "../kit";
@@ -61,6 +62,9 @@ type StockVehicle = StockRow & {
   readonly vehicle: string;
   readonly vin: string | null;
   readonly color: string | null;
+  readonly inspection_on: string | null;
+  readonly insurance_on: string | null;
+  readonly casco_on: string | null;
   readonly ownership: string;
   readonly acquired_on: string;
   readonly left_on: string | null;
@@ -596,6 +600,9 @@ const SummaryTab = ({
           )}
           <Fact label="Şasi no">{row.vin}</Fact>
           <Fact label="Renk">{row.color}</Fact>
+          <Fact label="Muayene">{paperDay(row.inspection_on)}</Fact>
+          <Fact label="Trafik sigortası">{paperDay(row.insurance_on)}</Fact>
+          <Fact label="Kasko">{paperDay(row.casco_on)}</Fact>
           <Fact label="Sergi yeri">{row.location}</Fact>
           <Fact label="Donanım" span={12}>
             {row.equipment}

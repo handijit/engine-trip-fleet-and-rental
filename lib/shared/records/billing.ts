@@ -216,7 +216,8 @@ const INVOICE = defineRecord({
   channel: "billing.invoice",
   terms: { one: "invoice", many: "invoice.plural" },
   fields: {
-    ...omit(documentFields(), "account"),
+    // It is due when its record's debt is; what it is for is its reference.
+    ...omit(documentFields(), "account", "due_date", "note"),
     customer: CUSTOMER_REF,
     reference: { kind: "text", label: "Ne için", readOnly: true },
     lacks_e_document: {

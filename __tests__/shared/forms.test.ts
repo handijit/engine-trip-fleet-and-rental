@@ -61,6 +61,47 @@ describe("a form", () => {
     }
   });
 
+  it("asks somewhere everything a record can be given", () => {
+    const asked = new Map<string, string[]>();
+    const ask = (record: string, fields: readonly string[]): void => {
+      asked.set(record, [...(asked.get(record) ?? []), ...fields]);
+    };
+    for (const [form, fields] of Object.entries(FORM_FIELDS))
+      ask(FORM_RECORDS[form as keyof typeof FORM_FIELDS], fields);
+    for (const fields of Object.values(APPRAISAL_STEPS))
+      ask("appraisal", fields);
+    // Given elsewhere than in a form of names.
+    const elsewhere: Readonly<Record<string, readonly string[]>> = {
+      // Its sketch is drawn.
+      appraisal: ["findings"],
+      // "Riskli işaretle" asks why.
+      customer: ["risky", "risk_reason"],
+      // The day it is issued.
+      invoice: ["date"],
+      // The vehicle bought from its appraisal.
+      stock_vehicle: ["appraisal"],
+      // The page it is opened on.
+      vehicle_expense: ["vehicle"],
+    };
+    // Small lists whose form asks the whole record, and the price list, a table of its own.
+    const whole = ["rental_extra_item", "rental_price", "vehicle_class"];
+    const left = ALL_RECORDS.filter(({ id }) => !whole.includes(id))
+      .map(({ id, fields }) => [
+        id,
+        Object.entries(fields)
+          .filter(
+            ([name, field]) =>
+              field.readOnly !== true &&
+              ![...(asked.get(id) ?? []), ...(elsewhere[id] ?? [])].includes(
+                name
+              )
+          )
+          .map(([name]) => name),
+      ])
+      .filter(([, names]) => (names as string[]).length > 0);
+    expect(Object.fromEntries(left)).toEqual({});
+  });
+
   it("of a vehicle bought asks by whose it is", () => {
     for (const ownership of ["own", "partnership", "consignment"])
       expect(

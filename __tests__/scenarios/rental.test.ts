@@ -230,4 +230,34 @@ describe("a commercial renter's account, deposit and invoice (S14)", () => {
     expect(number).toMatch(/^SFT/);
     expect(rental.balance(firm)).toBe(0);
   });
+
+  it("cuts an e-invoice's number for who is registered for it", () => {
+    const rental = openRental();
+    const { call, economy } = rental;
+    rental.prices([[economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+    const firm = rental.customer("Demir Ltd.", {
+      kind: "company",
+      tax_number: "9876543217",
+    });
+    // Marked later, on the card.
+    const card = rental.change("party.account", firm, { e_invoice: true });
+    expect(card["e_invoice"]).toBe(true);
+    const man = rental.driver("Ali Demir");
+    const { id } = rental.save({
+      customer: firm.id,
+      isConsumer: false,
+      drivers: [{ customer: man.id }],
+    });
+    rental.sign(rental.out(id));
+    rental.go("2026-12-26T12:00");
+    rental.sign(rental.back(id, { km: 41_500 }));
+    call("rental.return.close", { contract: id });
+    const [invoice] = rental.detail(id).invoices;
+    expect(
+      call<{ number: string }>("billing.invoice.issue", {
+        invoice: invoice?.id,
+        version: 1,
+      }).number
+    ).toMatch(/^EFT/);
+  });
 });

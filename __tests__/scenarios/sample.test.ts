@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
 import { openTrip } from "../support/trip";
-import type { Trip } from "../support/trip";
+import type { Row, Trip } from "../support/trip";
 
 const without = (...left: readonly string[]) =>
   defineTripProgram({
@@ -173,6 +173,18 @@ describe(
       expect(stock({ status: ["in_stock", "reserved"] })).toBe(25);
       expect(stock({ status: ["reserved"] })).toBe(3);
       expect(count(trip, "stock.appraisal")).toBe(10);
+      // The days a vehicle's papers end are on a gallery's vehicles too.
+      const [vehicle] = trip.list("stock.vehicle").rows as [Row];
+      const change = { inspection_on: "2027-03-01", casco_on: "2027-04-01" };
+      expect(trip.change("stock.vehicle", vehicle, change)).toMatchObject(
+        change
+      );
+      expect(
+        trip.call<{ rows: unknown[] }>("dashboard.report.page", {
+          id: "vehicle-documents",
+          request: { filters: {}, limit: 100 },
+        }).rows.length
+      ).toBeGreaterThan(40);
       expect(count(trip, "wanted.wanted")).toBe(8);
       expect(count(trip, "deals.deal")).toBe(12);
       const missing = trip

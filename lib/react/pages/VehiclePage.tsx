@@ -1,4 +1,4 @@
-import { formatDateTime, formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDateTime, todayIso } from "@handijitcom/app-kit";
 import {
   ContentCard,
   RecordPage,
@@ -49,6 +49,7 @@ import {
   kmText,
   labelIn,
   moneyText,
+  paperDay,
   wallText,
 } from "../kit";
 import { DamageTab } from "../parts/damage";
@@ -480,12 +481,6 @@ const SummaryTab = ({
   readonly onPapers: () => void;
 }): ReactElement => {
   const today = todayIso();
-  const paper = (day: string | null): ReactElement | string | null =>
-    day !== null && day < today ? (
-      <StatusBadge tone="danger">{`${formatDay(day)} · geçti`}</StatusBadge>
-    ) : (
-      dayText(day)
-    );
   return (
     <>
       {vehicle.status_note !== null && (
@@ -518,9 +513,9 @@ const SummaryTab = ({
         testId="papers"
       >
         <FormGrid>
-          <Fact label="Muayene">{paper(vehicle.inspection_on)}</Fact>
-          <Fact label="Trafik sigortası">{paper(vehicle.insurance_on)}</Fact>
-          <Fact label="Kasko">{paper(vehicle.casco_on)}</Fact>
+          <Fact label="Muayene">{paperDay(vehicle.inspection_on)}</Fact>
+          <Fact label="Trafik sigortası">{paperDay(vehicle.insurance_on)}</Fact>
+          <Fact label="Kasko">{paperDay(vehicle.casco_on)}</Fact>
         </FormGrid>
       </ContentCard>
       {plans.length > 0 && (

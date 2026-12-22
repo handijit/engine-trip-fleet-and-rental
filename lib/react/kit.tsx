@@ -2,6 +2,7 @@ import {
   formatDay,
   formatMoney,
   ProgramRefusalError,
+  todayIso,
   totalText,
 } from "@handijitcom/app-kit";
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
@@ -22,6 +23,7 @@ import {
   ReadOnlyValue,
   ScaledInput,
   Select,
+  StatusBadge,
   Textarea,
   toast,
 } from "@handijitcom/ui";
@@ -108,6 +110,13 @@ const kmText = (km: number | null | undefined): string | null =>
   km === null || km === undefined ? null : `${km.toLocaleString("tr")} km`;
 const dayText = (day: string | null | undefined): string | null =>
   day === null || day === undefined ? null : formatDay(day);
+/** The day a vehicle's paper ends, in red once it has passed. */
+const paperDay = (day: string | null): ReactElement | string | null =>
+  day !== null && day < todayIso() ? (
+    <StatusBadge tone="danger">{`${formatDay(day)} · geçti`}</StatusBadge>
+  ) : (
+    dayText(day)
+  );
 const moneyText = (kurus: number | null | undefined): string | null =>
   kurus === null || kurus === undefined ? null : formatMoney(kurus as never);
 
@@ -475,6 +484,7 @@ export {
   MoneyField,
   moneyText,
   NO_CASH,
+  paperDay,
   plusDays,
   refusedFields,
   TextField,

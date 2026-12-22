@@ -176,6 +176,8 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
       acquired_on: day(-days),
       list_price: lira(price * 1.14),
       min_price: lira(price * 1.08),
+      inspection_on: day(index === 9 ? 12 : 60 + index * 19),
+      insurance_on: day(20 + index * 9),
       location: at(["Ön vitrin", "Açık alan", "Depo"], index),
       equipment: "Geri görüş kamerası, ısıtmalı koltuk",
       damage_record: index % 4 === 0 ? "2.450 TL" : "Yok",
