@@ -67,6 +67,27 @@ test("closing takes a backup, and it brings the files back", async () => {
   await expect(other.page.getByText("Yedek geri yüklendi.")).toBeVisible({
     timeout: 30_000,
   });
+  // Ayarlar, open while it was restored, shows the company the backup brought.
+  const settled = other.page;
+  await settled
+    .getByRole("navigation", { name: "Ayar bölümleri" })
+    .getByRole("button", { name: "Firma", exact: true })
+    .click();
+  await expect(
+    settled.getByLabel("Firma adı", { exact: false }).first()
+  ).toHaveValue("Marmara Oto");
+  const sections = await settled
+    .getByRole("navigation", { name: "Ayar bölümleri" })
+    .getByRole("button")
+    .allInnerTexts();
+  expect(sections.length).toBeGreaterThan(5);
+  for (const section of sections) {
+    await settings(settled, section.trim());
+    await expect(
+      settled.getByRole("heading", { name: section.trim() }).first()
+    ).toBeVisible();
+    await expect(settled.getByText(/yüklenemedi|okunamadı/i)).toHaveCount(0);
+  }
   await files(other.page);
   for (const name of Object.keys(papers))
     await expect(

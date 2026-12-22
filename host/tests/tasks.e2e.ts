@@ -10,6 +10,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   answerDialogs,
+  ask,
   button,
   choose,
   dialog,
@@ -246,5 +247,37 @@ test("a fleet and a gallery from the first start on", async () => {
       page.getByRole("heading", { name: "34 ABC 123" }).first()
     ).toBeVisible();
   });
+  await app.close();
+});
+
+test("the known customer is chosen for merging; nothing is saved or merged by the press", async () => {
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Kaya Rent", isSample: false });
+  const names = ["Veli Kaya", "Veli Kaya Oto"];
+  for (const name of names)
+    await ask(page, "party.account:save", { name, phone: "0532 610 44 18" });
+  const all = () =>
+    ask<{ rows: { version: number; name: string }[] }>(
+      page,
+      "party.account:list",
+      { limit: 10 }
+    ).then(({ rows }) =>
+      rows.map(({ name, version }) => `${name} ${String(version)}`).sort()
+    );
+  const before = await all();
+  await menu(page, "Müşteriler");
+  await openRow(page, /Veli Kaya Oto/);
+  await more(page, "Aynı kişiyi birleştir");
+  const box = dialog(page);
+  await box
+    .getByRole("button", { name: /kullan|seç/i })
+    .first()
+    .click();
+  await expect(box).toBeVisible();
+  await expect(field(box, "Birleştirilecek kayıt")).toContainText("Veli Kaya");
+  expect(await all()).toEqual(before);
+  await button(box, "Birleştir").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await all()).toHaveLength(1);
   await app.close();
 });
