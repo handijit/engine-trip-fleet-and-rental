@@ -80,7 +80,9 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
         Aracı, alıcıyı ve fiyatı yazın, Kapora al ile ödemeyi alıp makbuzu ve ön
         protokolü yazdırın. Satış sözleşmesi noterde yapılır; noter gününü
         yazın, ruhsat, fotoğraf ve ekspertiz raporu tamamsa Teslim et&apos;e
-        basın. Kâr ve ortak payları teslimde kendiliğinden dağıtılır.
+        basın. Kâr ve ortak payları teslimde kendiliğinden dağıtılır. Yanlış
+        teslimi Teslimi geri al ile düzeltin; faturası kesildiyse önce iade
+        faturasını kesin.
       </p>
     ),
     keywords: ["satış", "kapora", "noter", "kredi", "takas", "ortak"],

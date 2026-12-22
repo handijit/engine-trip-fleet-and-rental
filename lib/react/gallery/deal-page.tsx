@@ -187,7 +187,10 @@ const DealPage = ({
                         onSelect: invoice,
                       },
                     ]),
-                { ...write("back", "Teslimi geri al"), isDanger: true },
+                // Offered only while it can be done.
+                ...(data.canTakeBack
+                  ? [{ ...write("back", "Teslimi geri al"), isDanger: true }]
+                  : []),
               ]
             : []),
           ...(isOpen

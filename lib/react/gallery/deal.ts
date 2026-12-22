@@ -60,6 +60,8 @@ type DealDetail = {
     }[];
   };
   readonly missing: readonly string[];
+  /** The delivery can be taken back: nothing was built on it since. */
+  readonly canTakeBack: boolean;
   /** Why no expert report is asked for; empty when it is. */
   readonly exemption: string;
   readonly invoices: readonly {

@@ -36,7 +36,7 @@ import { TRIP_TABLE } from "../schema";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { dayText } from "./billing";
-import { labelOf, ownAccount } from "./stock";
+import { EXPENSES, labelOf, ownAccount } from "./stock";
 
 /** The days before the notary's day when Bugün says so. */
 const NOTARY_DAYS = 2;
@@ -384,27 +384,42 @@ const dealsModule = (
       invoice: draftInvoice(world, refOf(dealId))?.id ?? null,
     };
   };
+  /** Why a delivery cannot be taken back; null when it can, and only then its button is shown. */
+  const whyStays = (deal: RecordServiceRow): string | null => {
+    const cut = invoices.liveInvoices({ origin: refOf(deal.id) as never });
+    if (cut.some(({ finalizedAt }) => finalizedAt !== null))
+      return "Satışın faturası kesilmiş; önce iade faturasını kesin.";
+    const vehicle = deals.vehicleOf(deal);
+    const isBack =
+      stock.count({
+        where: `object_id = ? AND created_at >
+          (SELECT sold.created_at FROM trip_stock_vehicle sold WHERE sold.id = ?)`,
+        params: [vehicle["object_id"] as string, vehicle.id],
+      }) > 0;
+    if (isBack)
+      return "Araç yeniden stoğa alınmış; önceki satışın teslimi geri alınmaz.";
+    if (deal["tradein"] === null) return null;
+    const { status, spent } = data.db
+      .prepare(
+        `SELECT t.status, ${EXPENSES} AS spent FROM trip_stock_vehicle t WHERE t.id = ?`
+      )
+      .get(
+        appraisals.need(deal["tradein"] as string)["stock_vehicle"] as string
+      ) as { status: string; spent: number };
+    if (status !== "in_stock")
+      return "Takasla alınan araç kaporalı ya da satılmış; önce o satışı geri alın.";
+    return spent === 0
+      ? null
+      : "Takasla alınan araca masraf yazılmış; önce masrafları geri alın.";
+  };
   const takeBack = (dealId: string, why: string): void => {
     const deal = deals.need(dealId);
     if (deal["stage"] !== "delivered")
       throw tripError("WRONG_STATUS", "Bu satış teslim edilmemiş.");
+    const stays = whyStays(deal);
+    if (stays !== null) throw tripError("BLOCKED", stays);
     const cut = invoices.liveInvoices({ origin: refOf(dealId) as never });
-    if (cut.some(({ finalizedAt }) => finalizedAt !== null))
-      throw tripError(
-        "BLOCKED",
-        "Satışın faturası kesilmiş; önce iade faturasını kesin."
-      );
     const vehicle = deals.vehicleOf(deal);
-    const isBack =
-      stock.count({
-        where: "object_id = ? AND status IN ('in_stock', 'reserved')",
-        params: [vehicle["object_id"] as string],
-      }) > 0;
-    if (isBack)
-      throw tripError(
-        "BLOCKED",
-        "Araç yeniden stoğa alınmış; önceki satışın teslimi geri alınmaz."
-      );
     for (const { id: draft, version } of cut)
       documents.removeDraft(draft, version);
     for (const share of deals.written(dealId)) {
@@ -552,6 +567,7 @@ const dealsModule = (
               })),
             },
             missing: isDelivered ? [] : deals.missing(deal, soldOn),
+            canTakeBack: isDelivered && whyStays(deal) === null,
             exemption: deals.exemption(deal, soldOn),
             invoices: invoices
               .liveInvoices({ origin: refOf(dealId) as never })
