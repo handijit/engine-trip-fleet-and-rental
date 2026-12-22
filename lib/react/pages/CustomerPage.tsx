@@ -290,7 +290,7 @@ const CustomerPage = ({
                       noun="arayış"
                       empty="Aradığı araç yazılmadı."
                       add={{
-                        label: "Arayış ekle",
+                        label: "Yeni arayış",
                         onClick: () => setDialog("wanted"),
                       }}
                       round={round}

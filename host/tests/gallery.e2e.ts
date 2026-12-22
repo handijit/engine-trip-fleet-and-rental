@@ -318,7 +318,7 @@ test("S10: a customer who waits for a vehicle is told once", async () => {
   await person("Bekleyen İki");
   const waits = async (name: string, budget: number): Promise<void> => {
     await menu(page, "Arayışlar");
-    await button(page, "Arayış ekle").first().click();
+    await button(page, "Yeni arayış").first().click();
     const box = dialog(page);
     await pickCard(page, box, "Müşteri", name);
     await field(box, "Marka").fill("Fiat");

@@ -647,7 +647,7 @@ const ChargesPage = ({
             : []),
           {
             id: "add",
-            label: "Tek kayıt ekle",
+            label: "Yeni ceza ya da geçiş",
             isWrite: true,
             onSelect: () => setAdding(true),
           },
@@ -685,7 +685,7 @@ const ChargesPage = ({
         <ProgramRecordDialog
           record="chargeback"
           fields={FORM_FIELDS.charge}
-          title="Ceza ya da geçiş ekle"
+          title="Yeni ceza ya da geçiş"
           onClose={() => setAdding(false)}
           onSaved={(row) => {
             toast.success(

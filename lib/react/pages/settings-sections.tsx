@@ -450,7 +450,7 @@ const ClassSettings = (): ReactElement => {
         key={round}
         record="vehicle_class"
         label={term("vehicleClass.plural")}
-        addLabel={`${term("vehicleClass")} ekle`}
+        addLabel={`Yeni ${lower("vehicleClass")}`}
         emptyMessage={`Henüz ${lower("vehicleClass")} yok.`}
         onChanged={count.reload}
         columns={[
@@ -493,7 +493,7 @@ const ExtraSettings = (): ReactElement => {
     <RecordListSettings<ExtraRow>
       record="rental_extra_item"
       label={term("extra.plural")}
-      addLabel={`${term("extra")} ekle`}
+      addLabel={`Yeni ${lower("extra")}`}
       emptyMessage={`Henüz ${lower("extra")} yok.`}
       columns={[
         {

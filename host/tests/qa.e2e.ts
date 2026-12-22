@@ -174,7 +174,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         await menu(asPage(qaPage), "Araçlar");
         await tab(asPage(qaPage), /^Araç sınıfları/);
       },
-      dialogs: [dialog("Araç sınıfı ekle")],
+      dialogs: [dialog("Yeni araç sınıfı")],
     },
     {
       name: "Araç",
@@ -203,7 +203,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         "İtirazlı",
         "Tümü",
       ],
-      dialogs: [more("Tek kayıt ekle")],
+      dialogs: [more("Yeni ceza ya da geçiş")],
     },
     ...(hasDialogs
       ? [
@@ -316,7 +316,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       open: { menu: "Arayışlar" },
       tabs: ["Eşleşen var", "Açık", "Kapalı"],
       dialogs: [
-        dialog("Arayış ekle"),
+        dialog("Yeni arayış"),
         {
           name: "Eşleşen arayış",
           open: (page: QaPage) => openRow(asPage(page), /Hasan Polat/),
@@ -389,7 +389,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         await menu(asPage(qaPage), "Fiyatlar");
         await tab(asPage(qaPage), /^Ek kalemler/);
       },
-      dialogs: [dialog("Ek kalem ekle")],
+      dialogs: [dialog("Yeni ek kalem")],
     },
     {
       name: "Personel",

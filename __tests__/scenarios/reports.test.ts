@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { openGallery } from "../support/gallery";
 import { openRental } from "../support/rental";
-import { price, tl } from "../support/trip";
+import { SAMPLE } from "../../host/sample";
+import { openTrip, price, tl } from "../support/trip";
 import type { Trip } from "../support/trip";
 
 type Values = Record<string, unknown>;
@@ -321,5 +322,65 @@ describe("the gallery reports", () => {
     ).toEqual([[tl(860_000), tl(810_000), tl(50_000)]]);
     expect(pick(report(g, "wanted"), "matches", "is_sold")).toEqual([[0, 1]]);
     expect(report(g, "stock", { status: null, is_aging: true })).toEqual([]);
+  });
+});
+
+describe("a figure shown twice", () => {
+  it("is the same on the record's page and in the report", () => {
+    const trip = openTrip({ sector: { sample: SAMPLE } });
+    trip.call("sample.load");
+    const byCode = (rows: readonly Values[], key: string) =>
+      new Map(rows.map((row) => [row[key], row]));
+    const all = { limit: 500 };
+
+    const sold = byCode(report(trip, "sales", {}, all), "code");
+    const deals = trip.list("deals.deal", {
+      filters: { stage: ["delivered"] },
+      ...all,
+    }).rows;
+    expect(sold.size).toBe(deals.length);
+    for (const deal of deals) {
+      const { cost, rows } = trip.call<{
+        cost: number;
+        rows: { role: string; amount: number }[];
+      }>("deals.distribution.preview", { deal: deal.id });
+      const line = sold.get(deal["code"]) as Values;
+      const partners = rows
+        .filter(({ role }) => role === "partner")
+        .reduce((sum, { amount }) => sum + amount, 0);
+      expect(line).toMatchObject({ price: deal["price"], cost, partners });
+      expect(line["ours"]).toBe((deal["price"] as number) - cost - partners);
+    }
+
+    const stock = byCode(report(trip, "stock", { status: null }, all), "plate");
+    for (const vehicle of trip.list("stock.vehicle", all).rows)
+      expect(stock.get(vehicle["plate"])).toMatchObject({
+        cost: vehicle["cost"],
+        list_price: vehicle["list_price"],
+      });
+
+    const profits = byCode(report(trip, "vehicle-profit", {}, all), "plate");
+    for (const vehicle of trip.list("vehicles.vehicle", all).rows) {
+      const page = trip.call<Values>("vehicles.profit", {
+        vehicle: vehicle.id,
+        from: "2026-01-01",
+        to: "2026-12-31",
+      });
+      expect(
+        profits.get(vehicle["plate"]) ?? { income: 0, expense: 0, net: 0 }
+      ).toMatchObject({
+        income: page["income"],
+        expense: page["expense"],
+        net: page["net"],
+      });
+    }
+
+    const debts = report(trip, "debtors", { as_of: "2026-12-22" }, all);
+    const owing = trip
+      .list("party.account", all)
+      .rows.filter((row) => (row["balance"] as number) > 0);
+    const balances = (rows: readonly Values[]) =>
+      pick(rows, "code", "balance").toSorted();
+    expect(balances(debts)).toEqual(balances(owing));
   });
 });

@@ -407,7 +407,7 @@ test("S04: a month's tolls out of a file, and a fine", async () => {
   await closed(page);
   await expect(page.getByRole("tab", { name: /^Tahsil/ })).toContainText("47");
 
-  await more(page, "Tek kayıt ekle");
+  await more(page, "Yeni ceza ya da geçiş");
   const box = dialog(page);
   await choose(box, "Tür", /Trafik cezası/);
   await pickCard(page, box, "Plaka", "34 KRL 501");

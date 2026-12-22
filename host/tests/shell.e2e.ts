@@ -135,7 +135,7 @@ test("the program is read-only while its license is not valid", async () => {
   await menu(page, "Satışlar");
   await greyed("Satış aç");
   await menu(page, "Arayışlar");
-  await greyed("Arayış ekle");
+  await greyed("Yeni arayış");
   await menu(page, "Kasa ve faturalar");
   await greyed("Tahsil et");
   await tab(/^Kasa/);
@@ -144,7 +144,7 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Yeni personel");
   await menu(page, "Araçlar");
   await tab(/^Araç sınıfları/);
-  await greyed("Araç sınıfı ekle");
+  await greyed("Yeni araç sınıfı");
   await tab(/^Kurallar/);
   await greyed("Kaydet");
   await menu(page, "Fiyatlar");

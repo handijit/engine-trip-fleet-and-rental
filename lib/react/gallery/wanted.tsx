@@ -177,7 +177,7 @@ const TellDialog = ({
   );
 };
 
-/** Arayış ekle or düzenle. */
+/** Yeni arayış or düzenle. */
 const WantedDialog = ({
   row = null,
   customer = null,
@@ -200,7 +200,7 @@ const WantedDialog = ({
       {...(row === null && customer !== null
         ? { initial: { customer: customer.id } }
         : {})}
-      title={row === null ? "Arayış ekle" : "Arayışı düzenle"}
+      title={row === null ? "Yeni arayış" : "Arayışı düzenle"}
       renderField={{ customer: customerBox(known) }}
       onClose={onClose}
       onSaved={(saved) => {
@@ -407,7 +407,7 @@ const WantedPage = ({
     setOpened(null);
     setRound(round + 1);
   };
-  const add = { label: "Arayış ekle", onClick: () => setAdding(true) };
+  const add = { label: "Yeni arayış", onClick: () => setAdding(true) };
   return (
     <>
       <TabbedList
