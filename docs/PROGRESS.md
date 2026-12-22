@@ -41,16 +41,17 @@ functions with their tests; no screen reaches them yet.
 `VOLUME=1 npx vitest run volume`: 300 vehicles, 100,000 contracts, 20,000 cards of stock, 5,000
 customers. The limits are in the test, held by the middle of three reads.
 
-| Read | Middle | Limit |
-| --- | --- | --- |
-| search: a plate / a name / a phone / a model | 94 / 74 / 65 / 85 ms | 150 ms |
-| calendar, 31 days of every class | 31 ms | 300 ms |
-| vehicles / stock / stock searched / customers | 42 / 40 / 49 / 26 ms | 300 ms |
-| a vehicle | 0.3 ms | 100 ms |
-| today | 270 ms | 1,000 ms |
-| stock report | 55 ms | 2,000 ms |
+| Read                                          | Middle               | Limit    |
+| --------------------------------------------- | -------------------- | -------- |
+| search: a plate / a name / a phone / a model  | 94 / 74 / 65 / 85 ms | 150 ms   |
+| calendar, 31 days of every class              | 31 ms                | 300 ms   |
+| vehicles / stock / stock searched / customers | 42 / 40 / 49 / 26 ms | 300 ms   |
+| a vehicle                                     | 0.3 ms               | 100 ms   |
+| today                                         | 270 ms               | 1,000 ms |
+| stock report                                  | 55 ms                | 2,000 ms |
 
-IMPORT_FIGURE
+1,000 customers imported among 5,000: 64 s. The time is domain-party's and engine-kit's: each row's
+matching lists the cards, and `get` finds a card by an expression no index holds, a scan each.
 
 ## Pitfalls
 
