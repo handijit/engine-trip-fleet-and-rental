@@ -83,7 +83,9 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Dosya ekle");
   await menu(page, "Stok araçlar");
   await greyed("Araç al");
-  await openRow(page, /06 GLR 401/);
+  await openRow(page, /06 GLR 406/);
+  await greyed("Satış aç");
+  await tab(/^Masraflar/);
   await greyed("Masraf ekle");
   await tab(/^İlan/);
   await greyed("Kendim yazayım");
@@ -91,12 +93,62 @@ test("the program is read-only while its license is not valid", async () => {
   await menu(page, "Müşteriler");
   await greyed("Yeni müşteri");
   await openRow(page, /Ayşe Yılmaz/);
-  await greyed("Düzenle");
-  await greyedItems(["Riskli işaretle", "Aynı kişiyi birleştir", "Sil"]);
-  await settings(page, "Araç sınıfları");
+  await greyed("Tahsil et");
+  await greyedItems([
+    "Düzenle",
+    "Ödeme yap",
+    "Riskli işaretle",
+    "Aynı kişiyi birleştir",
+    "Sil",
+  ]);
+  await menu(page, "Kiralamalar");
+  await greyed("Yeni kiralama");
+  await greyedItems(["Rezervasyon yap"]);
+  await openRow(page, /RZ-000001/);
+  await greyed("Sözleşmeye çevir");
+  await greyedItems(["Kesinleştir", "Ön ödeme al", "Gelmedi", "İptal et"]);
+  await menu(page, "Kiralamalar");
+  await tab(/^Kirada/);
+  await openRow(page, /KS-000035/);
+  await greyed("İade al");
+  await greyedItems([
+    "Tahsil et",
+    "Uzat",
+    "Araç değiştir",
+    "Teminat al",
+    "Fatura hazırla",
+  ]);
+  await expect(
+    page.getByRole("button", { name: "Sözleşmeyi yazdır" })
+  ).toBeEnabled();
+  await tab(/^Teslim ve iade/);
+  await greyed("İmzalat");
+  await menu(page, "Ceza ve geçişler");
+  await greyed("Dosya yükle");
+  await tab(/^Kiracıya yansıtılacak/);
+  await greyed("Hepsini yansıt");
+  await menu(page, "Alım ve takas");
+  await greyed("Araç değerlendir");
+  await openRow(page, /DG-000010/);
+  await greyed("Stoğa al");
+  await greyedItems(["Düzenle", "Reddet", "Sil"]);
+  await menu(page, "Satışlar");
+  await greyed("Satış aç");
+  await menu(page, "Arayışlar");
+  await greyed("Arayış ekle");
+  await menu(page, "Kasa ve faturalar");
+  await greyed("Tahsil et");
+  await tab(/^Kasa/);
+  await greyed("Gün sonu");
+  await menu(page, "Personel");
+  await greyed("Yeni personel");
+  await menu(page, "Araçlar");
+  await tab(/^Araç sınıfları/);
   await greyed("Araç sınıfı ekle");
-  await settings(page, "Fiyatlar");
-  await page.getByRole("button", { name: "Fiyat listesini aç" }).click();
+  await tab(/^Kurallar/);
+  await greyed("Kaydet");
+  await menu(page, "Fiyatlar");
   await greyed("Toplu değiştir");
+  await greyed("Yürürlüğe koy");
   await app.close();
 });

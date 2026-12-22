@@ -7,57 +7,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
 
-import { answerDialogs, menu, openRow, settings } from "./drive";
+import {
+  answerDialogs,
+  button,
+  choose,
+  dialog,
+  field,
+  fillDialog,
+  menu,
+  more,
+  openRow,
+  row,
+  settings,
+  tab,
+} from "./drive";
 import { launchHost, passFirstStart } from "./launch";
-
-const button = (page: Page | Locator, name: string | RegExp) =>
-  page.getByRole("button", { name, exact: typeof name === "string" });
-const dialog = (page: Page) => page.getByRole("dialog").last();
-const escaped = (text: string): string => text.replace(/[()?.]/g, "\\$&");
-const field = (scope: Page | Locator, name: string) =>
-  scope
-    .getByLabel(name, { exact: true })
-    .or(
-      scope.getByLabel(
-        new RegExp(`^${escaped(name)}\\s*\\*?\\s*(\\(zorunlu\\))?$`)
-      )
-    )
-    .first();
-
-/** Fills a dialog's text fields by label and submits it. */
-const fillDialog = async (
-  page: Page,
-  fields: Readonly<Record<string, string>>,
-  submit = "Kaydet"
-): Promise<void> => {
-  const box = dialog(page);
-  for (const [label, value] of Object.entries(fields))
-    await field(box, label).fill(value);
-  await button(box, submit).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-};
-
-/** Picks an option of a choice or a searched list. */
-const choose = async (
-  scope: Page | Locator,
-  label: string,
-  option: RegExp
-): Promise<void> => {
-  await field(scope, label).click();
-  const page = "page" in scope ? scope.page() : scope;
-  await page.getByRole("option", { name: option }).first().click();
-};
-
-const tab = (page: Page, name: RegExp) =>
-  page.getByRole("tab", { name }).first().click();
-const row = (page: Page, text: string | RegExp) =>
-  page.getByRole("row", { name: text }).first();
-const more = async (page: Page, name: string): Promise<void> => {
-  await button(page, "Diğer işlemler").click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
-};
 
 const dayFrom = (count: number): string =>
   new Date(Date.now() + count * 86_400_000).toISOString().slice(0, 10);
@@ -70,7 +35,8 @@ test("a fleet and a gallery from the first start on", async () => {
   await passFirstStart(page, { company: "Marmara Oto", isSample: false });
 
   await test.step("the ready classes are added", async () => {
-    await settings(page, "Araç sınıfları");
+    await menu(page, "Araçlar");
+    await tab(page, /^Araç sınıfları/);
     await button(page, "Hazır listeyi ekle").click();
     await expect(row(page, /Ekonomi/)).toContainText("21 yaş");
   });
@@ -159,8 +125,7 @@ test("a fleet and a gallery from the first start on", async () => {
   });
 
   await test.step("the price list is written, put in force and raised", async () => {
-    await settings(page, "Fiyatlar");
-    await button(page, "Fiyat listesini aç").click();
+    await menu(page, "Fiyatlar");
     const grid = page.getByRole("grid", { name: "Fiyat listesi" });
     const cell = (line: RegExp, at: number) =>
       grid.getByRole("row", { name: line }).getByRole("gridcell").nth(at);

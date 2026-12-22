@@ -1,5 +1,6 @@
 // What every host test does: go to a menu item or a settings section, answer the file dialogs.
-import type { ElectronApplication, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 
 /** Answers the system's file dialogs, which no test can click. */
 export const answerDialogs = (
@@ -32,3 +33,81 @@ export const openRow = (page: Page, text: RegExp): Promise<void> =>
     .getByRole("cell")
     .first()
     .click();
+
+export const button = (page: Page | Locator, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: typeof name === "string" });
+export const dialog = (page: Page) => page.getByRole("dialog").last();
+const escaped = (text: string): string => text.replace(/[()?.]/g, "\\$&");
+export const field = (scope: Page | Locator, name: string) =>
+  scope
+    .getByLabel(name, { exact: true })
+    .or(
+      scope.getByLabel(
+        new RegExp(`^${escaped(name)}\\s*\\*?\\s*(\\(zorunlu\\))?$`)
+      )
+    )
+    .first();
+
+/** Fills a dialog's text fields by label and submits it. */
+export const fillDialog = async (
+  page: Page,
+  fields: Readonly<Record<string, string>>,
+  submit = "Kaydet"
+): Promise<void> => {
+  const box = dialog(page);
+  for (const [label, value] of Object.entries(fields))
+    await field(box, label).fill(value);
+  await button(box, submit).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+
+/** Picks an option of a choice or a searched list. */
+export const choose = async (
+  scope: Page | Locator,
+  label: string,
+  option: RegExp
+): Promise<void> => {
+  await field(scope, label).click();
+  const page = "page" in scope ? scope.page() : scope;
+  await page.getByRole("option", { name: option }).first().click();
+};
+
+export const tab = (page: Page, name: RegExp) =>
+  page.getByRole("tab", { name }).first().click();
+export const row = (page: Page, text: string | RegExp) =>
+  page.getByRole("row", { name: text }).first();
+export const more = async (page: Page, name: string): Promise<void> => {
+  await button(page, "Diğer işlemler").click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+};
+
+type Answer = {
+  readonly ok?: boolean;
+  readonly value?: unknown;
+  readonly row?: unknown;
+};
+
+/**
+ * Asks for an operation over the page's own bridge, as a screen does: the cards a scenario needs
+ * before the steps it is about. A refusal fails the test.
+ */
+export const ask = async <T>(
+  page: Page,
+  channel: string,
+  input: object = {}
+): Promise<T> => {
+  const sent = (await page.evaluate(
+    (message) =>
+      (
+        globalThis as unknown as {
+          desktop: { invoke: Record<string, (message: unknown) => unknown> };
+        }
+      ).desktop.invoke["program:invoke"]?.(message),
+    { channel, input }
+  )) as Answer;
+  // The bridge's own envelope holds the operation's answer.
+  const answer = (sent.value ?? sent) as Answer;
+  if (sent.ok === false || answer.ok === false)
+    throw new Error(`${channel}: ${JSON.stringify(sent)}`);
+  return (answer.ok === true ? (answer.row ?? answer.value) : answer) as T;
+};
