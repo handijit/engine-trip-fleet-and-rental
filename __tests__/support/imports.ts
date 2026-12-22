@@ -18,8 +18,9 @@ type ImportFile = {
   /** The kind as "Ne aktarılacak?" names it. */
   readonly label: string;
   readonly channel: string;
-  /** The list it is seen in: its menu item and tab. */
+  /** The list it is seen in: its menu item, and its tab when it is not the first. */
   readonly menu: string;
+  readonly tab?: RegExp;
   readonly headers: readonly string[];
   readonly row: readonly (string | Day | Amount)[];
   /** What the list shows of the row. */
@@ -84,7 +85,8 @@ const IMPORT_FILES: readonly ImportFile[] = [
   {
     label: "Rezervasyonlar",
     channel: "rental.reservation",
-    menu: "Rezervasyonlar",
+    menu: "Kiralamalar",
+    tab: /^Rezervasyon/,
     headers: ["Müşteri", "Cep", "Segment", "Alış tarihi", "Dönüş"],
     row: [
       "Ece Karaca",

@@ -11,7 +11,7 @@ import {
   IMPORT_FILES,
   typedRow,
 } from "../../__tests__/support/imports";
-import { answerDialogs, ask, button, menu, settings } from "./drive";
+import { answerDialogs, ask, button, menu, settings, tab } from "./drive";
 import { openCompany, start, test } from "./scenes";
 
 const WAYS = ["csv", "xlsx"] as const;
@@ -64,6 +64,7 @@ test("a file of every kind is brought in and taken back, from CSV and Excel", as
         await button(page, "Geri al").first().waitFor();
         expect(await kept()).toContainEqual(expect.objectContaining(file.kept));
         await menu(page, file.menu);
+        if (file.tab !== undefined) await tab(page, file.tab);
         // An expense is seen in its vehicle's card, not in a list of its own.
         if (file.channel !== "vehicles.expense")
           await expect(page.getByText(file.seen).first()).toBeVisible();
