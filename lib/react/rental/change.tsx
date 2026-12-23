@@ -12,6 +12,7 @@ import {
   FormGridItem,
   toast,
 } from "@handijitcom/ui";
+import { readAll } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -24,7 +25,6 @@ import {
   TextField,
   wallText,
 } from "../kit";
-import type { Page } from "../kit";
 import { AFTER_RETURN, LookFields, NO_LOOK } from "./look";
 import type { AfterReturn } from "./look";
 import type { Line, Rental } from "./types";
@@ -155,21 +155,16 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
   ]);
   const free = useLoad(
     () =>
-      call<
-        Page<{
-          id: string;
-          plate: string;
-          title: string;
-          vehicle_class_name: string | null;
-          km: number | null;
-        }>
-      >("vehicles.vehicle:list", {
-        filters: { state: ["available"] },
-        limit: 200,
-      }),
+      readAll<{
+        id: string;
+        plate: string;
+        title: string;
+        vehicle_class_name: string | null;
+        km: number | null;
+      }>(call, "vehicles.vehicle", { state: ["available"] }),
     []
   );
-  const rows = (free.data?.rows ?? []).filter(({ id }) => id !== line.vehicle);
+  const rows = (free.data ?? []).filter(({ id }) => id !== line.vehicle);
   const chosen = rows.find(({ id }) => id === vehicle);
   const errorsOf = (side: "from" | "to") => ({
     km: save.fieldError(`${side}.km`),

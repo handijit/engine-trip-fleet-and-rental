@@ -1,9 +1,11 @@
+import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import {
   heldUntil,
   NOTICE_KINDS,
   RESERVATION,
+  TRIP_RECORD_TYPES,
   tripError,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { addDays } from "@handijitcom/date";
@@ -22,10 +24,11 @@ import {
 import { contractOperations } from "../rental/contract";
 import { handoverOperations } from "../rental/handover";
 import { planOperations } from "../rental/plan";
-import { paidFor, reservationOperations } from "../rental/reservations";
+import { reservationOperations } from "../rental/reservations";
 import { returnOperations } from "../rental/return";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
+import { EVERY_ROW } from "../search";
 import { dayText, momentText } from "../day-text";
 
 const LINE = `SELECT l.id AS id, l.contract_id AS contract, l.starts_at AS startsAt,
@@ -77,8 +80,25 @@ const rentalModule = (
       filters: filters as never,
       sort: { field: "pickup_at", direction: "asc" },
       offset: 0,
-      limit: 1_000,
+      limit: EVERY_ROW,
     }).rows;
+
+  /** The reservations that ended with money taken for them: they pile up, those are few. */
+  const paidAndEnded = () =>
+    (
+      data.db
+        .prepare(
+          `SELECT t.id AS id FROM trip_reservation t
+           WHERE t.status IN ('cancelled','no_show') AND t.deleted_at IS NULL AND EXISTS (
+             SELECT 1 FROM treasury_movement m WHERE m.source_type = '${TRIP_RECORD_TYPES.reservation}'
+               AND m.source_id = t.id AND m.kind = 'down_payment' AND m.deleted_at IS NULL
+               AND m.reversal_of IS NULL AND m.reversed_by IS NULL)
+           ORDER BY t.pickup_at, t.id`
+        )
+        .all() as { id: string }[]
+    ).map(({ id: ended }) => {
+      return world.record(RESERVATION.id).get(ended) as RecordServiceRow;
+    });
 
   hooks.todayFigures.push((today) => {
     const now = wallNow();
@@ -164,28 +184,25 @@ const rentalModule = (
         tone: "warning",
       })),
       // What was paid for a reservation that ended goes back within seven days (md. 11).
-      ...reservationsWhere({ status: ["cancelled", "no_show"] }).flatMap(
-        (row): TodayItem[] => {
-          const customer = row["customer"] as string | null;
-          if (
-            customer === null ||
-            paidFor(world, row.id) === 0 ||
-            services.party.ledger.accountSummary(customer as never).balance >= 0
-          )
-            return [];
-          const back = addDays(row["cancelled_on"] as string, 7);
-          return [
-            {
-              group: "refunds",
-              id: `refund:${row.id}`,
-              record: customer,
-              title: row["title"] as string,
-              text: `Ödediği tutar en geç ${dayText(back)} iade edilir`,
-              tone: back < today ? "danger" : "warning",
-            },
-          ];
-        }
-      ),
+      ...paidAndEnded().flatMap((row): TodayItem[] => {
+        const customer = row["customer"] as string | null;
+        if (
+          customer === null ||
+          services.party.ledger.accountSummary(customer as never).balance >= 0
+        )
+          return [];
+        const back = addDays(row["cancelled_on"] as string, 7);
+        return [
+          {
+            group: "refunds",
+            id: `refund:${row.id}`,
+            record: customer,
+            title: row["title"] as string,
+            text: `Ödediği tutar en geç ${dayText(back)} iade edilir`,
+            tone: back < today ? "danger" : "warning",
+          },
+        ];
+      }),
       ...(
         data.db
           .prepare(

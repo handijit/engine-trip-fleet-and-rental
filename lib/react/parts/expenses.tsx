@@ -8,14 +8,14 @@ import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
 import {
   FORM_FIELDS,
   EXPENSE_KINDS,
+  readAll,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { DataTable, toast, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
-import { labelIn, LIST_LIMIT, useOpen } from "../kit";
-import type { Page } from "../kit";
+import { labelIn, useOpen } from "../kit";
 
 type ExpenseRow = {
   readonly id: string;
@@ -71,14 +71,10 @@ const ExpensesTab = ({
   const open = useOpen();
   const [undoing, setUndoing] = useState<ExpenseRow | null>(null);
   const page = useLoad(
-    () =>
-      call<Page<ExpenseRow>>("vehicles.expense:list", {
-        filters: { vehicle: [vehicle] },
-        limit: LIST_LIMIT,
-      }),
+    () => readAll<ExpenseRow>(call, "vehicles.expense", { vehicle: [vehicle] }),
     [vehicle, round]
   );
-  const rows = page.data?.rows ?? [];
+  const rows = page.data ?? [];
   const sum = rows.reduce((total, row) => total + row.total, 0);
   return (
     <>

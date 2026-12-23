@@ -25,6 +25,7 @@ import { TRIP_TABLE } from "../schema";
 import { WANTED_TASK } from "../services";
 import { KM_SQL, plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
+import { EVERY_ROW } from "../search";
 import { labelOf } from "./stock";
 
 /** What a vehicle has to be for a wanted row `t`, whatever it costs. */
@@ -237,7 +238,7 @@ const wantedModule = (world: TripWorld): OperationTable => {
       filters: { "to-tell": true },
       sort: { field: "created_at", direction: "asc" },
       offset: 0,
-      limit: 100,
+      limit: EVERY_ROW,
     });
   hooks.todayFigures.push(() => ({ wantedToTell: waiting().total }));
   hooks.todayItems.push(() =>

@@ -14,7 +14,7 @@ import {
   useLoad,
   useFormSave,
 } from "@handijitcom/app-kit/program-react";
-import { DAY_TIERS } from "@handijitcom/engine-trip-fleet-and-rental";
+import { DAY_TIERS, readAll } from "@handijitcom/engine-trip-fleet-and-rental";
 import type {
   PriceLine,
   Season,
@@ -33,8 +33,7 @@ import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
 import { RaiseDialog } from "../dialogs/raise";
-import { LIST_LIMIT, moneyText } from "../kit";
-import type { Page as RowPage } from "../kit";
+import { moneyText } from "../kit";
 import { Rules } from "../parts/panel";
 import type { PricesTab, Route } from "../routes";
 import { ExtraSettings, useSeasonSettings } from "./settings-sections";
@@ -131,12 +130,9 @@ const PriceList = (): ReactElement => {
   const load = useLoad(async () => {
     const [tariff, classes] = await Promise.all([
       call<Tariff>("rates.tariff.read"),
-      call<RowPage<VehicleClass>>("rates.vehicle-class:list", {
-        filters: { active: true },
-        limit: LIST_LIMIT,
-      }),
+      readAll<VehicleClass>(call, "rates.vehicle-class", { active: true }),
     ]);
-    return { round, tariff, classes: classes.rows };
+    return { round, tariff, classes };
   }, [round]);
   return (
     <>

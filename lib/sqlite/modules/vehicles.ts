@@ -31,6 +31,7 @@ import { damageMark, day, id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
 import { CARD_JOINS, cardSelect, plateSql, vehicleUse } from "../vehicle-card";
 import { ONE_VEHICLE_BINDS, ONE_VEHICLE_MONEY } from "../vehicle-money";
+import { EVERY_ROW } from "../search";
 import type { Named, TripWorld } from "../world";
 
 /** A date no document ends on: an empty one never comes first. */
@@ -364,7 +365,7 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
       filters: {},
       sort: { field: "plate", direction: "asc" },
       offset: 0,
-      limit: 1000,
+      limit: EVERY_ROW,
     });
     const count = (...states: string[]): number =>
       rows.filter((row) => states.includes(row["state"] as string)).length;
@@ -472,7 +473,7 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
         input: z.object({ vehicle: id }),
         run: ({ vehicle }) =>
           assets.meters
-            .history(objectOf(vehicle), { limit: 200 })
+            .history(objectOf(vehicle), { limit: 1_000 })
             .map(
               ({ id: readingId, at, value, note, flag, trusted, voided }) => ({
                 id: readingId,

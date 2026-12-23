@@ -23,6 +23,7 @@ import { eligibilityText } from "../contracts";
 import { day, id, wallTime } from "../input";
 import { quoteRental } from "../quote";
 import { CARD_JOINS, plateSql } from "../vehicle-card";
+import { EVERY_ROW } from "../search";
 import type { TripWorld } from "../world";
 
 /** The most days the calendar shows at once. */
@@ -80,7 +81,7 @@ const suitableClasses = (
       filters: { active: true },
       sort: { field: "name", direction: "asc" },
       offset: 0,
-      limit: 200,
+      limit: EVERY_ROW,
     })
     .rows.filter(
       (row) => checkDriver(driver, limitsOf(row), pickupOn).isEligible
@@ -258,7 +259,7 @@ const planOperations = (world: TripWorld): OperationTable => {
             filters: { active: true },
             sort: { field: "name", direction: "asc" },
             offset: 0,
-            limit: 200,
+            limit: EVERY_ROW,
           })
           .rows.map((row) => {
             const plan = fleet.planOf(row.id, { startsAt, endsAt });

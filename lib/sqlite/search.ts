@@ -6,6 +6,9 @@ import type {
   RecordService,
 } from "@handijitcom/engine-kit";
 
+/** The limit of a list read whole inside the engine: no row may be missing from a count or a search. */
+const EVERY_ROW = 1_000_000;
+
 /** The filter a list's search goes in as. */
 const TEXT = "text";
 
@@ -82,4 +85,4 @@ const searchIn = (
       }),
 });
 
-export { CHARGE_TEXT, CONTRACT_HAS, newestContracts, searchIn };
+export { CHARGE_TEXT, CONTRACT_HAS, EVERY_ROW, newestContracts, searchIn };

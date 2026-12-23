@@ -158,6 +158,14 @@ describe("money", () => {
     expect(
       rental.call<{ total: number }>("treasury.session.list", {}).total
     ).toBe(1);
+    const closedOn = (search: string): number =>
+      rental.call<{ total: number }>("treasury.session.list", {
+        closed: true,
+        search,
+      }).total;
+    expect([closedOn(""), closedOn(".12.2026"), closedOn("2025")]).toEqual([
+      1, 1, 0,
+    ]);
     rental.days(1);
     const { movements } = rental.call<{ movements: string[] }>(
       "billing.collect.reverse",

@@ -18,6 +18,7 @@ import {
   FUEL_POLICIES,
   KM_LIMIT_MODES,
   RENTAL_KINDS,
+  readAll,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
@@ -53,7 +54,6 @@ import {
   wallText,
   WholeField,
 } from "../kit";
-import type { Page } from "../kit";
 import { isBlank } from "../parts/fields";
 import type { RentalStart, Route } from "../routes";
 import { RangeFields } from "./ask";
@@ -188,11 +188,7 @@ const WizardForm = ({
     return free;
   }, [startsAt, endsAt, vehicleClass]);
   const list = useLoad(
-    () =>
-      call<Page<Extra>>("rates.extra:list", {
-        filters: { active: true },
-        limit: 200,
-      }),
+    () => readAll<Extra>(call, "rates.extra", { active: true }),
     []
   );
   const chosen = Object.entries(extras)
@@ -472,13 +468,13 @@ const WizardForm = ({
               onChange={(next) => set({ vehicle: next })}
             />
           </FormGridItem>
-          {(list.data?.rows.length ?? 0) > 0 && (
+          {(list.data?.length ?? 0) > 0 && (
             <FormGridItem span={12}>
               <Field label={term("extra.plural")} error={errors["extras"]}>
                 {() => (
                   <DataTable<Extra>
                     label={term("extra.plural")}
-                    rows={list.data?.rows ?? []}
+                    rows={list.data ?? []}
                     getRowKey={(row) => row.id}
                     columns={[
                       {

@@ -22,6 +22,7 @@ import { accountName } from "./account";
 import { damageMark, id } from "./input";
 import { TRIP_TABLE } from "./schema";
 import { plateSql } from "./vehicle-card";
+import { EVERY_ROW } from "./search";
 import type { TripWorld } from "./world";
 
 /** The days before an offer's end when Bugün says so. */
@@ -187,7 +188,7 @@ const appraisalOperations = (
       filters: filters as never,
       sort: { field: "valid_until", direction: "desc" },
       offset: 0,
-      limit: 100,
+      limit: EVERY_ROW,
     }).rows;
 
   hooks.todayItems.push((today) =>

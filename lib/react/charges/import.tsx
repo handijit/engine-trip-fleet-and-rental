@@ -283,6 +283,13 @@ const ChargesImportPage = (): ReactElement => {
                     yazılmaz.
                   </Alert>
                 )}
+                {data.rows.length <
+                  Object.values(data.counts).reduce(
+                    (sum, count) => sum + count,
+                    0
+                  ) && (
+                  <p>{`İlk ${String(data.rows.length)} satır gösteriliyor; alınacakların hepsi alınır.`}</p>
+                )}
                 <DataTable<Preview["rows"][number]>
                   label="Dosyanın satırları"
                   rows={[...data.rows]}

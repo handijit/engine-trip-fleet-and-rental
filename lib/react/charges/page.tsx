@@ -13,6 +13,7 @@ import {
   CHARGE_STATES,
   FORM_FIELDS,
   TRIP_RECORD_TYPES,
+  readAll,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
@@ -118,8 +119,6 @@ const columns: readonly DataTableColumn<Charge>[] = [
 ];
 
 const MATCHED = { state: ["matched", "late"], matched: true };
-/** The most rows one page of a list answers. */
-const PAGE = 500;
 
 /** Kiracıya yansıt: the rows ticked, or every one that waits; each becomes its renter's debt. */
 const ChargeDialog = ({
@@ -137,21 +136,10 @@ const ChargeDialog = ({
   const { call } = useEngine();
   const [fee, setFee] = useState<number | null>(null);
   const save = useFormSave(["fee"]);
-  const everyId = async (): Promise<string[]> => {
-    const ids: string[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: Page<Charge> & { readonly nextCursor: string | null } =
-        await call("charges.chargeback:list", {
-          filters: MATCHED,
-          limit: PAGE,
-          ...(cursor === null ? {} : { cursor }),
-        });
-      ids.push(...page.rows.map(({ id }) => id));
-      cursor = page.nextCursor;
-    } while (cursor !== null);
-    return ids;
-  };
+  const everyId = async (): Promise<string[]> =>
+    (await readAll<Charge>(call, "charges.chargeback", MATCHED)).map(
+      ({ id }) => id
+    );
   return (
     <WriteFormDialog
       isOpen

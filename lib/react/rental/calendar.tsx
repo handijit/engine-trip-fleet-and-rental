@@ -1,13 +1,15 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { CalendarBoard, Page, useNavigation } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
-import { VEHICLE_STATUSES } from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  VEHICLE_STATUSES,
+  readAll,
+} from "@handijitcom/engine-trip-fleet-and-rental";
 import { Button, ChipGroup, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useLanding, labelIn, plusDays } from "../kit";
-import type { Page as Rows } from "../kit";
 import type { RentalStart, Route } from "../routes";
 import { AskDialog } from "./ask";
 
@@ -75,9 +77,8 @@ const CalendarPage = ({
   const span = spanOf(view, date);
   const classes = useLoad(
     () =>
-      call<Rows<{ id: string; name: string }>>("rates.vehicle-class:list", {
-        filters: { active: true },
-        limit: 200,
+      readAll<{ id: string; name: string }>(call, "rates.vehicle-class", {
+        active: true,
       }),
     []
   );
@@ -86,7 +87,7 @@ const CalendarPage = ({
     [span.from, span.days, vehicleClass]
   );
   const nameOf = (id: string): string =>
-    classes.data?.rows.find((row) => row.id === id)?.name ?? "";
+    classes.data?.find((row) => row.id === id)?.name ?? "";
   const vehicles = load.data?.vehicles ?? [];
   const items = load.data?.items ?? [];
   const waiting = [
@@ -121,12 +122,12 @@ const CalendarPage = ({
           </Button>
         }
         toolbar={
-          (classes.data?.rows.length ?? 0) > 1 ? (
+          (classes.data?.length ?? 0) > 1 ? (
             <ChipGroup<string>
               label="Araç sınıfı"
               options={[
                 { value: "", label: "Tüm sınıflar" },
-                ...(classes.data?.rows ?? []).map(({ id, name }) => ({
+                ...(classes.data ?? []).map(({ id, name }) => ({
                   value: id,
                   label: name,
                 })),

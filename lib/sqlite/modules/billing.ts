@@ -38,6 +38,7 @@ import { DEPOSIT_KINDS, PAY_METHODS } from "../money-source";
 import type { DepositRules, SourceRef } from "../money-source";
 import { dayText } from "../day-text";
 import type { TripWorld } from "../world";
+import { closedSessions } from "../till-days";
 import { TRIP_TABLE } from "../schema";
 
 /** The days before a card's hold ends when Bugün says so. */
@@ -709,10 +710,17 @@ const billingModule = (world: TripWorld): OperationTable => {
       }),
       "treasury.session.list": operation({
         input: z.object({
+          /** Any part of the closing day, as the screens write it. */
+          search: z.string().trim().default(""),
+          /** Only the days counted. */
+          closed: z.boolean().default(false),
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(200).default(50),
         }),
-        run: (page) => treasury.listSessions(page),
+        run: ({ search, closed, ...page }) =>
+          search === "" && !closed
+            ? treasury.listSessions(page)
+            : closedSessions(treasury, search, page),
       }),
     }),
   };

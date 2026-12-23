@@ -37,6 +37,7 @@ import { day, id } from "../input";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { CARD_JOINS, cardSelect, KM_SQL, vehicleUse } from "../vehicle-card";
+import { EVERY_ROW } from "../search";
 import type { TripWorld } from "../world";
 
 const ACTIVE = "('in_stock', 'reserved')";
@@ -456,13 +457,13 @@ const stockModule = (
       throw tripError("NOT_FOUND", "Stok araç bulunamadı; silinmiş olabilir.");
     return row;
   };
-  const rowsOf = (filters: Readonly<Record<string, never>>, limit = 1_000) =>
+  const rowsOf = (filters: Readonly<Record<string, never>>) =>
     world.record(STOCK_VEHICLE.id).list({
       search: "",
       filters,
       sort: { field: "plate", direction: "asc" },
       offset: 0,
-      limit,
+      limit: EVERY_ROW,
     });
   const activeOnly = { status: ["in_stock", "reserved"] } as never;
 
@@ -497,7 +498,7 @@ const stockModule = (
     };
   });
   hooks.todayItems.push(() =>
-    rowsOf({ "file-missing": true } as never, 100).rows.map((row) => ({
+    rowsOf({ "file-missing": true } as never).rows.map((row) => ({
       group: "stock-file",
       id: row.id,
       record: row.id,
@@ -545,7 +546,7 @@ const stockModule = (
       "stock.feed.export": operation({
         input: z.object({ format: z.enum(["csv", "xml"]).default("csv") }),
         run: ({ format }) => {
-          const { rows } = rowsOf({ status: ["in_stock"] } as never, 100_000);
+          const { rows } = rowsOf({ status: ["in_stock"] } as never);
           if (rows.length === 0)
             throw tripError("NOT_FOUND", "Satışta araç yok.");
           const cells = rows.map((row) =>

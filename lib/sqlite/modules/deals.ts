@@ -36,6 +36,7 @@ import { TRIP_TABLE } from "../schema";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { dayText } from "../day-text";
+import { EVERY_ROW } from "../search";
 import { EXPENSES, labelOf, ownAccount } from "./stock";
 
 /** The days before the notary's day when Bugün says so. */
@@ -482,7 +483,7 @@ const dealsModule = (
       filters: { stage: [...stages] },
       sort: { field: "notary_on", direction: "asc" },
       offset: 0,
-      limit: 200,
+      limit: EVERY_ROW,
     }).rows;
   hooks.todayFigures.push(() => ({
     openDeals: store.count({
