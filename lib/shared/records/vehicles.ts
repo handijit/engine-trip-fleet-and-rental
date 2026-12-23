@@ -275,7 +275,7 @@ const VEHICLE = defineRecord({
 /** Where an expense paid at once comes out of. */
 const PAID_FROM = Object.freeze([
   { value: "cash", label: "Kasadan nakit" },
-  { value: "wire_transfer", label: "Bankadan (havale, kart)" },
+  { value: "wire_transfer", label: "Bankadan (havale, banka kartı)" },
 ] as const);
 
 /**

@@ -473,12 +473,15 @@ const TARGETS: Readonly<Record<string, string>> = {
   ),
   // A rental's page is headed by its renter.
   "KS-000034": "Onur Arslan",
+  "KS-000037": "Derya Koç",
   // A free class of Müsaitlik sor starts a rental of it.
   "Ekonomi: kirala": "Yeni kiralama",
   "Orta: kirala": "Yeni kiralama",
   "Üst: kirala": "Yeni kiralama",
   "SUV: kirala": "Yeni kiralama",
   "Ticari: kirala": "Yeni kiralama",
+  // What was appraised is bought on the purchase's own screen.
+  "Stoğa al": "Araç al",
 };
 
 test("QA gates", async () => {
