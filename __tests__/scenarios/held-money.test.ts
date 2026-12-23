@@ -221,6 +221,25 @@ describe("the kapora of another record", () => {
     });
   });
 
+  it("is not on another sale's delivery slip", () => {
+    const g = openGallery();
+    const buyer = g.customer("Alan Kişi", { opening_balance: tl(500) });
+    const vehicle = g.bought();
+    g.file(vehicle);
+    const first = g.open(vehicle, buyer, 900_000);
+    const second = g.open(g.bought(), buyer, 700_000);
+    g.call("billing.collect", {
+      source: { type: "trip.deal", id: second.id },
+      amount: tl(20_000),
+      method: "cash",
+    });
+    g.deliver(first);
+    expect(boxOf(g, "delivery-slip", first.id)).toMatchObject({
+      "Önceki borcunuz": "500,00 TL borçlu",
+      "Bu belge": "900.000,00 TL",
+    });
+  });
+
   it("is a line of its own sale's protocol, which has no account box", () => {
     const g = openGallery();
     const buyer = g.customer("Alan Kişi", { opening_balance: tl(500) });
