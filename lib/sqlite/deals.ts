@@ -198,6 +198,16 @@ const registerDealMoney = (world: TripWorld, deals: Deals): void => {
     invoice: (id) => invoiceOf(deals.need(id)),
   };
   world.hooks.moneySources.set(TRIP_RECORD_TYPES.deal, source);
+  world.hooks.advances.push((buyer) =>
+    (
+      world.data.db
+        .prepare(
+          `SELECT id FROM trip_deal WHERE buyer_account_id = ?
+             AND stage IN ('deposit','credit_pending','notary') AND deleted_at IS NULL`
+        )
+        .all(buyer) as { id: string }[]
+    ).map(({ id }) => [{ type: TRIP_RECORD_TYPES.deal, id }])
+  );
 };
 
 export type { Deals };

@@ -1,6 +1,6 @@
 import type { EventBus } from "@handijitcom/engine-kit";
 
-import type { MoneySource } from "./money-source";
+import type { MoneySource, SourceRef } from "./money-source";
 
 /** What the engine tells its later modules, inside the write's transaction. */
 type TripEvent =
@@ -52,6 +52,11 @@ type TripHooks = {
   readonly maintenance: ((withinDays: number) => readonly MaintenanceDue[])[];
   /** The records money is taken for, by their type (`TRIP_RECORD_TYPES`). */
   readonly moneySources: Map<string, MoneySource>;
+  /**
+   * An account's records that may still hold money paid ahead of their debt, each with all its
+   * money may have been taken for: what no debt has used yet stands on that record's papers alone.
+   */
+  readonly advances: ((account: string) => readonly (readonly SourceRef[])[])[];
   /** Why an account's debts may not be paid in cash; null: nothing against it. */
   readonly cashGuards: ((account: string) => string | null)[];
 };
@@ -63,6 +68,7 @@ const createHooks = (events: EventBus): TripHooks => ({
   papers: { isAsked: true },
   maintenance: [],
   moneySources: new Map(),
+  advances: [],
   cashGuards: [],
 });
 

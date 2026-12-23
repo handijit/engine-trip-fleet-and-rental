@@ -118,15 +118,6 @@ const registerRentalOutputs = (
     return { ...company, name: owner, idNo: ownerNo };
   };
   const accountOf = (contract: ContractRow) => {
-    const own = [
-      ...contracts.debtsOf(contract),
-      ...contracts.reservations
-        .list({ where: "contract_id = ?", params: [contract.id] })
-        .map((row) => ({
-          type: TRIP_RECORD_TYPES.reservation,
-          id: row["id"] as string,
-        })),
-    ];
     const debts = contracts
       .debtsOf(contract)
       .flatMap(({ type, id }) =>
@@ -136,7 +127,7 @@ const registerRentalOutputs = (
       world,
       contract.account_id,
       debts.reduce((sum, { movement }) => sum + movement.amount, 0),
-      own
+      contracts.moneyOf(contract)
     );
   };
   const kmLimitText = ({

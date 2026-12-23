@@ -346,6 +346,25 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
   ] as const)
     hooks.moneySources.set(type, source);
 
+  hooks.advances.push((account) => [
+    ...(
+      data.db
+        .prepare(
+          `SELECT id FROM trip_reservation WHERE account_id = ?
+             AND status IN ('pending','confirmed') AND deleted_at IS NULL`
+        )
+        .all(account) as { id: string }[]
+    ).map(({ id }) => [{ type: TRIP_RECORD_TYPES.reservation, id }]),
+    ...(
+      data.db
+        .prepare(
+          `SELECT id FROM trip_rental_contract WHERE account_id = ?
+             AND status IN ('draft','open') AND deleted_at IS NULL`
+        )
+        .all(account) as { id: string }[]
+    ).map(({ id }) => contracts.moneyOf(contracts.need(id))),
+  ]);
+
   // The oldest debt closes first: cash for the account may be cash for a consumer's rent.
   hooks.cashGuards.push((account) => {
     const isConsumers = ledger
