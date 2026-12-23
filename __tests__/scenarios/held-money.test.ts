@@ -99,7 +99,8 @@ describe("the kapora of another record", () => {
     const { pay, rental, reservation, source } = firmRents();
     pay(reservation(), 2_000);
     expect(boxOf(rental, "down-payment", pay(source, 1_000))).toMatchObject({
-      // Its own 1.000 TL less the 500 owed from before.
+      "Önceki borcunuz": "500,00 TL borçlu",
+      Ödenen: "1.000,00 TL",
       "Toplam alacağınız": "500,00 TL",
     });
   });
@@ -157,7 +158,8 @@ describe("the kapora of another record", () => {
         method: "cash",
       });
     expect(boxOf(g, "sale-protocol", first.id)).toMatchObject({
-      // Its own 50.000 TL less the 500 owed from before.
+      "Önceki borcunuz": "500,00 TL borçlu",
+      Ödenen: "50.000,00 TL",
       "Toplam alacağınız": "49.500,00 TL",
     });
   });
