@@ -49,7 +49,8 @@ const sampleTools = (call: Call, { on, today }: Context): SampleTools => {
           left.day - right.day || left.time.localeCompare(right.time)
       );
       for (const { day, time, work } of inOrder)
-        on(addDays(today, day), work, time);
+        // Without a time today's are done by now, however early the sample is loaded.
+        on(addDays(today, day), work, day === 0 ? undefined : time);
     },
   };
 };
