@@ -185,6 +185,10 @@ const registerDealMoney = (world: TripWorld, deals: Deals): void => {
       const deal = deals.need(id);
       return `${deal["plate"] as string} ${deal["title"] as string} satışı`;
     },
+    advanceFor: (id) => {
+      const deal = deals.need(id);
+      return `${deal["code"] as string} numaralı araç satışı (${deal["plate"] as string} ${deal["title"] as string})`;
+    },
     isAdvance: (id) =>
       !["delivered", "cancelled"].includes(deals.need(id)["stage"] as string),
     checkPayment: (id) => {

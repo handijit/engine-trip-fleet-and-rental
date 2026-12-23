@@ -160,6 +160,8 @@ type Contracts = {
   /** What was charged beside the rent, the oldest first. */
   readonly chargesOf: (contract: string) => Row[];
   readonly debtsOf: (contract: ContractRow) => SourceRef[];
+  /** Where the money taken before the vehicle left stands: the contract and its reservation. */
+  readonly advancesOf: (contract: string) => SourceRef[];
   /** All a contract's money may have been taken for: itself, its debts, its reservation. */
   readonly moneyOf: (contract: ContractRow) => SourceRef[];
   readonly openOf: (refs: readonly SourceRef[]) => number;
@@ -250,15 +252,18 @@ const createContracts = ({
         id: id as string,
       })),
   ];
-  const moneyOf = (contract: ContractRow): SourceRef[] => [
-    ...debtsOf(contract).filter(({ id }) => id !== contract.id),
-    { type: TRIP_RECORD_TYPES.contract, id: contract.id },
+  const advancesOf = (contract: string): SourceRef[] => [
+    { type: TRIP_RECORD_TYPES.contract, id: contract },
     ...reservations
-      .list({ where: "contract_id = ?", params: [contract.id] })
+      .list({ where: "contract_id = ?", params: [contract] })
       .map(({ id }) => ({
         type: TRIP_RECORD_TYPES.reservation,
         id: id as string,
       })),
+  ];
+  const moneyOf = (contract: ContractRow): SourceRef[] => [
+    ...debtsOf(contract).filter(({ id }) => id !== contract.id),
+    ...advancesOf(contract.id),
   ];
   const openOf = (refs: readonly SourceRef[]): number =>
     refs
@@ -294,6 +299,7 @@ const createContracts = ({
     lastDay,
     lastLine,
     linesOf,
+    advancesOf,
     moneyOf,
     need,
     openOf,

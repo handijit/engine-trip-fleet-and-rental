@@ -26,11 +26,7 @@ import { paidFor, reservationOperations } from "../rental/reservations";
 import { returnOperations } from "../rental/return";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
-import { dayText } from "./billing";
-
-/** A moment as the lists say it: `24.12.2026 10:00`. */
-const momentText = (at: string): string =>
-  `${dayText(at.slice(0, 10))} ${at.slice(11)}`;
+import { dayText, momentText } from "../day-text";
 
 const LINE = `SELECT l.id AS id, l.contract_id AS contract, l.starts_at AS startsAt,
     l.ends_at AS endsAt, l.status AS status, t.code AS code, n.name AS name,
@@ -303,4 +299,4 @@ const driverName = (
   contact: string
 ): string => services.party.contacts.get(contact as never)?.name as string;
 
-export { driverName, momentText, rentalModule };
+export { driverName, rentalModule };

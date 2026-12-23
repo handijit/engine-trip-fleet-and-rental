@@ -17,6 +17,7 @@ import type { Booked } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import { isUnderRegulation, rentBasis } from "./contracts";
 import type { ContractRow, Contracts } from "./contracts";
+import { dayText, momentText } from "./day-text";
 import { invoicedCharges, invoicedOf, invoiceLine } from "./invoicing";
 import { money } from "./money";
 import type { MoneySource, PayMethod } from "./money-source";
@@ -85,11 +86,28 @@ const isReservationRegulated = (
   });
 };
 
+/** What a receipt says of a rental: its record, the vehicle and the days. */
+const forDays = (
+  record: string,
+  {
+    vehicle,
+    from,
+    to,
+  }: { readonly vehicle: string; readonly from: string; readonly to: string }
+): string => `${record} (${vehicle}, ${momentText(from)} – ${momentText(to)})`;
+
 /** Tells the till about the records of a rental that money is taken for. */
 const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
   const { data, hooks, services } = world;
   const { ledger } = services.party;
   const customers = () => world.record(CUSTOMER.id);
+
+  const vehicleText = (vehicle: string): string => {
+    const { plate, make, model } = world.cards.profile(
+      world.cards.keysOf(vehicle).objectId
+    );
+    return [plate, make, model].filter(Boolean).join(" ");
+  };
 
   // --- The reservation ---------------------------------------------------------------------------
   const reservationOf = (id: string): RecordServiceRow => {
@@ -130,6 +148,18 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
     account: accountOf,
     reference: (id) => reservationOf(id)["code"] as string,
     subject: (id) => `${reservationOf(id)["code"] as string} rezervasyonu`,
+    advanceFor: (id) => {
+      const row = reservationOf(id);
+      return forDays(`${row["code"] as string} numaralı rezervasyon`, {
+        // The class, until a vehicle is put aside for it.
+        vehicle:
+          row["vehicle"] === null
+            ? (row["vehicle_name"] as string)
+            : vehicleText(row["vehicle"] as string),
+        from: row["pickup_at"] as string,
+        to: row["return_at"] as string,
+      });
+    },
     isAdvance: (id) => reservationOf(id)["is_open"] === true,
     checkPayment: (id, method) => {
       const row = reservationOf(id);
@@ -206,13 +236,11 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
     const origin = { type: ACCRUAL, id };
     const { amount, periodStart, periodEnd, reference } =
       services.billingSchedule.getAccrual(id as never);
-    const dayOf = (on: string | null): string =>
-      (on as string).split("-").reverse().join(".");
     return invoicedOf(world, origin) > 0
       ? []
       : [
           invoiceLine(
-            `Araç kiralama · ${reference} · ${dayOf(periodStart)}–${dayOf(periodEnd)}`,
+            `Araç kiralama · ${reference} · ${dayText(periodStart as string)}–${dayText(periodEnd as string)}`,
             amount,
             origin
           ),
@@ -225,6 +253,15 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
     account: (id) => contracts.need(id).account_id,
     reference: (id) => contracts.need(id).code,
     subject: (id) => `${contracts.need(id).code} kiralaması`,
+    advanceFor: (id) => {
+      const { code, starts_at: from, ends_at: to } = contracts.need(id);
+      return forDays(`${code} numaralı kiralama`, {
+        vehicle: vehicleText(contracts.lastLine(id).vehicle_id),
+        from,
+        to,
+      });
+    },
+    advancesOf: (id) => contracts.advancesOf(id),
     isAdvance: (id) => contracts.need(id).status === "draft",
     checkPayment: (id, method) => {
       if (isUnderRegulation(contracts.need(id))) refuseCash(method);
@@ -326,6 +363,12 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
   const scheduleContract = (id: string): string =>
     services.billingSchedule.getAccrual(id as never).sourceId as string;
   const accrual: MoneySource = {
+    // The first month's invoice is what the money before the vehicle went to.
+    advancesOf: (id) => {
+      const of = scheduleContract(id);
+      const [first] = contracts.rentDebts(contracts.need(of));
+      return first?.id === id ? contracts.advancesOf(of) : [];
+    },
     account: (id) => contract.account(scheduleContract(id)),
     reference: (id) => contract.reference(scheduleContract(id)),
     subject: (id) => contract.subject(scheduleContract(id)),

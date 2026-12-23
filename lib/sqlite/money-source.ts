@@ -45,6 +45,10 @@ type MoneySource = {
   readonly reference: (id: string) => string;
   /** What the money is for, as a receipt says it. */
   readonly subject: (id: string) => string;
+  /** What a down payment's receipt says it was taken for: the record's number and its vehicle. */
+  readonly advanceFor?: (id: string) => string;
+  /** The records whose down payments are this one's too: a contract's reservation. */
+  readonly advancesOf?: (id: string) => readonly SourceRef[];
   /** Whether what is taken now comes before the debt: a down payment. */
   readonly isAdvance: (id: string) => boolean;
   /** Throws when money may not be taken this way. */

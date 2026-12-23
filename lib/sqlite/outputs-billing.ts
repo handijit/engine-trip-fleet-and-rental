@@ -17,13 +17,14 @@ import {
   tripError,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 
-import type { SourceRef } from "./money-source";
+import type { MoneySource, SourceRef } from "./money-source";
 import { debtLine } from "./statement";
 import type { TripWorld } from "./world";
 
 /**
  * Kapora makbuzu (TBK md. 177, 178): the money binds the bargain and comes off the price; it is
- * no forfeit, and the paper never says it is not given back.
+ * no forfeit, and the paper never says it is not given back. It speaks of this money alone: a balance
+ * beside it would read as money the business owes.
  */
 const kapora = (roll: boolean): TemplateDefinition => ({
   key: roll ? "trip.down-payment-roll" : "trip.down-payment",
@@ -33,9 +34,8 @@ const kapora = (roll: boolean): TemplateDefinition => ({
   source: `{{> letterhead}}
 {{#if stamp}}<p class="hd-note"><strong>{{stamp}}</strong></p>{{/if}}
 <p>No: <strong>{{number}}</strong> · Tarih: {{date | day}}</p>
-<p>{{party}} adlı müşteriden, {{description}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
+<p>{{party}} adlı müşteriden, {{subject}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
 <p>Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.</p>
-${ACCOUNT_LINE_PARTIAL}
 <div class="hd-signs"><div><span class="hd-sign__title">Teslim alan: {{company.name}}</span></div></div>
 {{> footer}}`,
 });
@@ -67,15 +67,17 @@ const registerBillingOutputs = (world: TripWorld): void => {
     layouts: { "receipt-80": kapora(true), "A5-landscape": kapora(false) },
     title: title("down-payment"),
     data: (movementId, company) => {
-      const { amount, partyAccountId, sourceId, sourceType } =
-        treasury.getMovement(movementId as never);
+      const { amount, sourceId, sourceType } = treasury.getMovement(
+        movementId as never
+      );
+      const source = hooks.moneySources.get(sourceType as string);
       return {
         ...receiptPrintData(treasury.receiptData(movementId as never), {
           company,
         }),
-        account: debtLine(world, partyAccountId as string, 0, [
-          { type: sourceType as string, id: sourceId as string },
-        ]),
+        subject: (source as Required<MoneySource>).advanceFor(
+          sourceId as string
+        ),
         amount,
       };
     },
@@ -132,7 +134,13 @@ const registerBillingOutputs = (world: TripWorld): void => {
                 world,
                 document.accountId as string,
                 document.totals.payable,
-                own
+                [
+                  ...own,
+                  ...own.flatMap(
+                    ({ type, id }) =>
+                      hooks.moneySources.get(type)?.advancesOf?.(id) ?? []
+                  ),
+                ]
               )
             : null,
       };

@@ -35,7 +35,7 @@ import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
-import { dayText } from "./billing";
+import { dayText } from "../day-text";
 import { EXPENSES, labelOf, ownAccount } from "./stock";
 
 /** The days before the notary's day when Bugün says so. */

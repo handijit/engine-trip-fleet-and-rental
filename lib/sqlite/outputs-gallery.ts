@@ -12,6 +12,7 @@ import {
 
 import type { Deals } from "./deals";
 import { labelOf, paintText } from "./modules/stock";
+import { dayText } from "./day-text";
 import { debtLine } from "./statement";
 import {
   APPRAISAL_FORM,
@@ -27,7 +28,6 @@ const ROLES: Readonly<Record<string, string>> = {
   commission: "Komisyon",
   gallery: "Galerinin payı",
 };
-const dayText = (on: string): string => on.split("-").reverse().join(".");
 const kmText = (value: unknown): string =>
   typeof value === "number" ? value.toLocaleString("tr") : "";
 

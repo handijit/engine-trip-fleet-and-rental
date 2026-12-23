@@ -36,6 +36,7 @@ import { day, id, kurus, nothing, reason } from "../input";
 import { draftInvoice, SALES_INVOICE } from "../invoicing";
 import { DEPOSIT_KINDS, PAY_METHODS } from "../money-source";
 import type { DepositRules, SourceRef } from "../money-source";
+import { dayText } from "../day-text";
 import type { TripWorld } from "../world";
 import { TRIP_TABLE } from "../schema";
 
@@ -717,7 +718,4 @@ const billingModule = (world: TripWorld): OperationTable => {
   };
 };
 
-/** A day as the lists of Bugün say it: `24.12.2026`. */
-const dayText = (date: string): string => date.split("-").reverse().join(".");
-
-export { billingModule, depositStateSql, dayText };
+export { billingModule, depositStateSql };

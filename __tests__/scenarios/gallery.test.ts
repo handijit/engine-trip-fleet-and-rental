@@ -89,7 +89,7 @@ describe("S07: a vehicle bought after an appraisal and sold", () => {
     });
     expect(paper.output).toBe("down-payment");
     expect(g.text(g.print("down-payment", paper.id).html)).toContain(
-      "34 ABC 123 Fiat Egea 2021 satışı"
+      "SD-000001 numaralı araç satışı (34 ABC 123 Fiat Egea 2021) için"
     );
     expect(g.detail(deal)).toMatchObject({
       money: { advance: tl(50_000), open: 0 },

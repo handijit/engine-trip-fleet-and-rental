@@ -39,7 +39,7 @@ const firmRents = () => {
       drivers: [{ customer: man.id }],
       ...values,
     }).id;
-  const reservation = () => {
+  const reservation = (more: Values = {}) => {
     const { id } = rental.add("rental.reservation", {
       contact_name: "Demir Ltd.",
       phone: "0532 111 22 33",
@@ -48,6 +48,7 @@ const firmRents = () => {
       pickup_at: "2027-01-10T12:00",
       return_at: "2027-01-12T12:00",
       channel: "phone",
+      ...more,
     });
     return { type: "trip.reservation", id };
   };
@@ -95,14 +96,92 @@ describe("the kapora of another record", () => {
     }
   );
 
-  it("leaves the receipt of this one's alone", () => {
-    const { pay, rental, reservation, source } = firmRents();
-    pay(reservation(), 2_000);
-    expect(boxOf(rental, "down-payment", pay(source, 1_000))).toMatchObject({
+  it("has a receipt that speaks of its own money and record alone", () => {
+    const { id, pay, rental, reservation, source } = firmRents();
+    const said = (receipt: string): string => {
+      expect(boxOf(rental, "down-payment", receipt)).toEqual({});
+      const text = rental.text(rental.print("down-payment", receipt).html);
+      expect(text).not.toMatch(/borcunuz|alacağınız|Bu belge/u);
+      return text;
+    };
+    const booked = reservation();
+    const { code } = rental.get("rental.reservation", booked.id);
+    expect(said(pay(booked, 2_000))).toContain(
+      `Demir Ltd. adlı müşteriden, ${String(code)} numaralı rezervasyon (Ekonomi, 10.01.2027 12:00 – 12.01.2027 12:00) için 2.000,00 TL`
+    );
+    // A vehicle already put aside is named itself.
+    expect(
+      said(
+        pay(
+          reservation({
+            vehicle: rental.clio.id,
+            pickup_at: "2027-01-20T12:00",
+            return_at: "2027-01-22T12:00",
+          }),
+          500
+        )
+      )
+    ).toContain("numaralı rezervasyon (34 KRL 101 Renault Clio, 20.01.2027");
+    expect(said(pay(source, 1_000))).toContain(
+      `${rental.detail(id).code} numaralı kiralama (34 KRL 101 Renault Clio, 22.12.2026 12:00 – 26.12.2026 12:00) için 1.000,00 TL`
+    );
+  });
+
+  it("is what was paid of the contract and the invoice its own reservation became", () => {
+    const { contract, invoiceOf, pay, rental, reservation } = firmRents();
+    const booked = reservation();
+    pay(booked, 2_000);
+    const second = rental.vehicle(rental.economy, { km: 40_000 });
+    const id = contract({ reservation: booked.id, vehicle: second.id });
+    rental.sign(rental.out(id));
+    const said = {
       "Önceki borcunuz": "500,00 TL borçlu",
-      Ödenen: "1.000,00 TL",
-      "Toplam alacağınız": "500,00 TL",
+      "Bu belge": "4.000,00 TL",
+      Ödenen: "2.000,00 TL",
+      "Toplam borcunuz": "2.500,00 TL borçlu",
+    };
+    expect(boxOf(rental, "rental-contract", id)).toEqual(said);
+    const invoice = invoiceOf(rental.contractRef(id));
+    expect(boxOf(rental, "invoice", invoice)).toEqual(said);
+  });
+
+  it("is paid for the first month of a long rental, and for no later one", () => {
+    const { contract, pay, rental, reservation } = firmRents();
+    const booked = reservation();
+    pay(booked, 2_000);
+    const second = rental.vehicle(rental.economy, { km: 40_000 });
+    const id = contract({
+      kind: "long_term",
+      endsAt: "2027-12-22T12:00",
+      reservation: booked.id,
+      total: tl(20_000),
+      vehicle: second.id,
     });
+    rental.sign(rental.out(id));
+    rental.go("2027-01-23T12:00");
+    rental.trip.restart();
+    rental.call("rental.longTerm.accrue");
+    const boxes = rental
+      .detail(id)
+      .invoices.map(({ id: invoice }) => boxOf(rental, "invoice", invoice))
+      .toSorted((one, other) =>
+        String(one["Toplam borcunuz"]).localeCompare(
+          String(other["Toplam borcunuz"])
+        )
+      );
+    expect(boxes).toEqual([
+      {
+        "Önceki borcunuz": "500,00 TL borçlu",
+        "Bu belge": "20.000,00 TL",
+        Ödenen: "2.000,00 TL",
+        "Toplam borcunuz": "18.500,00 TL borçlu",
+      },
+      {
+        "Önceki borcunuz": "18.500,00 TL borçlu",
+        "Bu belge": "20.000,00 TL",
+        "Toplam borcunuz": "38.500,00 TL borçlu",
+      },
+    ]);
   });
 
   it("counts for what its own rental used of it", () => {
