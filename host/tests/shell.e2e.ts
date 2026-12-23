@@ -1,7 +1,7 @@
 // The parts every program shares, driven in the built host as a user does.
 import { expect, test } from "@playwright/test";
 
-import { menu, openRow, settings } from "./drive";
+import { button, dialog, menu, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
@@ -154,5 +154,22 @@ test("the program is read-only while its license is not valid", async () => {
   await menu(page, "Fiyatlar");
   await greyed("Toplu değiştir");
   await greyed("Yürürlüğe koy");
+  await app.close();
+});
+
+// Not every record has a ready text that fits; the message is then the user's own.
+test("a customer no ready text fits is written to in the user's own words", async () => {
+  const { app, page } = await launchHost();
+  const broken: string[] = [];
+  page.on("pageerror", ({ message }) => broken.push(message));
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  await menu(page, "Müşteriler");
+  await openRow(page, /05\d\d/);
+  await page.getByRole("button", { name: "Mesaj yaz" }).first().click();
+  const message = dialog(page).getByRole("textbox", { name: "Mesaj" });
+  await expect(message).toHaveValue("");
+  await message.fill("Aracınız hazır.");
+  await expect(button(dialog(page), "WhatsApp'ı aç")).toBeEnabled();
+  expect(broken).toEqual([]);
   await app.close();
 });
