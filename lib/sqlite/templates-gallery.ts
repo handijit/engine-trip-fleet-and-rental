@@ -111,16 +111,16 @@ const PROFIT_STATEMENT: TemplateDefinition = {
 <table class="hd-table">
 <tbody>
 {{#each lines as line}}
-<tr><td>{{line.label}}</td><td class="hd-num">{{line.amount | money}}</td></tr>
+<tr><td>{{line.label}}</td><td class="num">{{line.amount | money}}</td></tr>
 {{/each}}
 </tbody>
 </table>
 <div class="hd-section">DAĞITIM</div>
 <table class="hd-table">
-<thead><tr><th>Kime</th><th>Ne</th><th class="hd-num">Tutar</th></tr></thead>
+<thead><tr><th>Kime</th><th>Ne</th><th class="num">Tutar</th></tr></thead>
 <tbody>
 {{#each shares as share}}
-<tr><td>{{share.name}}</td><td>{{share.role}}</td><td class="hd-num">{{share.amount | money}}</td></tr>
+<tr><td>{{share.name}}</td><td>{{share.role}}</td><td class="num">{{share.amount | money}}</td></tr>
 {{/each}}
 </tbody>
 </table>
