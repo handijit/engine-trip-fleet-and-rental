@@ -1,8 +1,8 @@
 // Lists longer than a page: nothing is left out of a sum, a choice or the day's work in silence.
+import { readAll } from "@handijitcom/app-kit/program-react";
 import { randomUUID } from "node:crypto";
 
 import { addDays } from "@handijitcom/date";
-import { readAll } from "@handijitcom/engine-trip-fleet-and-rental";
 import { expect, it } from "vitest";
 
 import { closedSessions } from "../../lib/sqlite/till-days";
@@ -141,8 +141,8 @@ it("adds up every expense of a vehicle", async () => {
   const rows = await readAll<{ total: number }>(
     (channel, input) =>
       Promise.resolve(g.call(channel as never, input as never)),
-    "vehicles.expense",
-    { vehicle: [stock["vehicle"]] }
+    "vehicles.expense:list",
+    { filters: { vehicle: [stock["vehicle"]] } }
   );
   expect(rows).toHaveLength(1_101);
   expect(rows.reduce((sum, { total }) => sum + total, 0)).toBe(tl(11_010));

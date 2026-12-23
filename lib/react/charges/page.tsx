@@ -1,10 +1,11 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
-  useEngine,
-  useLoad,
-  useFormSave,
+  readAll,
   ReasonDialog,
+  useEngine,
+  useFormSave,
+  useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { useNavigation, WriteButton } from "@handijitcom/app-kit/react";
 import {
@@ -13,7 +14,6 @@ import {
   CHARGE_STATES,
   FORM_FIELDS,
   TRIP_RECORD_TYPES,
-  readAll,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
@@ -137,9 +137,11 @@ const ChargeDialog = ({
   const [fee, setFee] = useState<number | null>(null);
   const save = useFormSave(["fee"]);
   const everyId = async (): Promise<string[]> =>
-    (await readAll<Charge>(call, "charges.chargeback", MATCHED)).map(
-      ({ id }) => id
-    );
+    (
+      await readAll<Charge>(call, "charges.chargeback:list", {
+        filters: MATCHED,
+      })
+    ).map(({ id }) => id);
   return (
     <WriteFormDialog
       isOpen

@@ -1,8 +1,9 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
+  readAll,
   useEngine,
-  useLoad,
   useFormSave,
+  useLoad,
 } from "@handijitcom/app-kit/program-react";
 import {
   Alert,
@@ -12,7 +13,6 @@ import {
   FormGridItem,
   toast,
 } from "@handijitcom/ui";
-import { readAll } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -161,7 +161,7 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
         title: string;
         vehicle_class_name: string | null;
         km: number | null;
-      }>(call, "vehicles.vehicle", { state: ["available"] }),
+      }>(call, "vehicles.vehicle:list", { filters: { state: ["available"] } }),
     []
   );
   const rows = (free.data ?? []).filter(({ id }) => id !== line.vehicle);

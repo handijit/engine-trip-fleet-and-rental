@@ -10,11 +10,12 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { GridColumn } from "@handijitcom/app-kit/react";
 import {
+  readAll,
   useEngine,
-  useLoad,
   useFormSave,
+  useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { DAY_TIERS, readAll } from "@handijitcom/engine-trip-fleet-and-rental";
+import { DAY_TIERS } from "@handijitcom/engine-trip-fleet-and-rental";
 import type {
   PriceLine,
   Season,
@@ -130,7 +131,9 @@ const PriceList = (): ReactElement => {
   const load = useLoad(async () => {
     const [tariff, classes] = await Promise.all([
       call<Tariff>("rates.tariff.read"),
-      readAll<VehicleClass>(call, "rates.vehicle-class", { active: true }),
+      readAll<VehicleClass>(call, "rates.vehicle-class:list", {
+        filters: { active: true },
+      }),
     ]);
     return { round, tariff, classes };
   }, [round]);

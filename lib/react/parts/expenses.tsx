@@ -1,6 +1,7 @@
 import { Reference, TableCard, WriteButton } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
+  readAll,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
@@ -8,7 +9,6 @@ import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
 import {
   FORM_FIELDS,
   EXPENSE_KINDS,
-  readAll,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { DataTable, toast, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -71,7 +71,10 @@ const ExpensesTab = ({
   const open = useOpen();
   const [undoing, setUndoing] = useState<ExpenseRow | null>(null);
   const page = useLoad(
-    () => readAll<ExpenseRow>(call, "vehicles.expense", { vehicle: [vehicle] }),
+    () =>
+      readAll<ExpenseRow>(call, "vehicles.expense:list", {
+        filters: { vehicle: [vehicle] },
+      }),
     [vehicle, round]
   );
   const rows = page.data ?? [];

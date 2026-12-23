@@ -6,9 +6,10 @@ import {
   useOnScreen,
 } from "@handijitcom/app-kit/react";
 import {
+  readAll,
   useEngine,
-  useLoad,
   useFormSave,
+  useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { createRecordClient, rowOf } from "@handijitcom/app-kit/records";
 import {
@@ -18,7 +19,6 @@ import {
   FUEL_POLICIES,
   KM_LIMIT_MODES,
   RENTAL_KINDS,
-  readAll,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
@@ -188,7 +188,8 @@ const WizardForm = ({
     return free;
   }, [startsAt, endsAt, vehicleClass]);
   const list = useLoad(
-    () => readAll<Extra>(call, "rates.extra", { active: true }),
+    () =>
+      readAll<Extra>(call, "rates.extra:list", { filters: { active: true } }),
     []
   );
   const chosen = Object.entries(extras)

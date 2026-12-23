@@ -1,10 +1,11 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { CalendarBoard, Page, useNavigation } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
-  VEHICLE_STATUSES,
   readAll,
-} from "@handijitcom/engine-trip-fleet-and-rental";
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { VEHICLE_STATUSES } from "@handijitcom/engine-trip-fleet-and-rental";
 import { Button, ChipGroup, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -77,8 +78,10 @@ const CalendarPage = ({
   const span = spanOf(view, date);
   const classes = useLoad(
     () =>
-      readAll<{ id: string; name: string }>(call, "rates.vehicle-class", {
-        active: true,
+      readAll<{ id: string; name: string }>(call, "rates.vehicle-class:list", {
+        filters: {
+          active: true,
+        },
       }),
     []
   );
