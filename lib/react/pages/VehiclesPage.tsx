@@ -175,7 +175,7 @@ const VehiclesPage = ({
 }): ReactElement => {
   const { call, has, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const [isAdding, setAdding] = useState(false);
   const [sending, setSending] = useState<VehicleRow | null>(null);
   const [round, setRound] = useState(0);
@@ -262,7 +262,7 @@ const VehiclesPage = ({
           onClose={() => setAdding(false)}
           onSaved={(row) => {
             setAdding(false);
-            landing.navigate({ view: "vehicle", id: String(row.id) });
+            land({ view: "vehicle", id: String(row.id) });
           }}
         />
       )}

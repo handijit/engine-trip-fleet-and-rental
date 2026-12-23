@@ -43,3 +43,34 @@ it("finds a renter's rentals in the top bar, the newest first, by every word", (
     rental.list("rental.contract", { search: "demir", limit: 1, countLimit: 2 })
   ).toMatchObject({ total: 2, isTotalCapped: true, rows: [{}] });
 });
+
+it("finds a renter's rentals by the phone, however it is typed", () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+  const ali = rental.customer("Ali Demir", { phone: "0555 678 43 21" });
+  const { code } = rental.save({
+    customer: ali.id,
+    drivers: [{ customer: rental.driver("Veli Demir").id }],
+  });
+  for (const search of [
+    "0555 678 43 21",
+    "05556784321",
+    "+90 555 678 43 21",
+    "555 678 43 21",
+    "678 43 21",
+    "4321",
+    "ali 0555 678",
+  ]) {
+    expect(
+      rental.list("rental.contract", { search }).rows,
+      search
+    ).toMatchObject([{ code }]);
+    expect(
+      rental.call<{ title: string }[]>("shell.search", { text: search }),
+      search
+    ).toContainEqual(
+      expect.objectContaining({ title: expect.stringContaining(String(code)) })
+    );
+  }
+  expect(rental.list("rental.contract", { search: "0555 111" }).total).toBe(0);
+});

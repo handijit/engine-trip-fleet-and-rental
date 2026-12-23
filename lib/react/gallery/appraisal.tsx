@@ -6,6 +6,7 @@ import {
   TableCard,
   useNavigation,
   Wizard,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import {
   useEngine,
@@ -277,7 +278,8 @@ const AppraisalForm = ({
 }): ReactElement => {
   const { call, client } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
+  const isHere = useOnScreen();
   const [values, setValues] = useState<Values>(
     () =>
       row ?? {
@@ -343,7 +345,7 @@ const AppraisalForm = ({
         ["findings"],
         APPRAISAL_STEPS.price,
       ].findIndex((names) => names.some((name) => found[name] !== undefined));
-      if (at < 0 || !landing.isHere()) throw cause;
+      if (at < 0 || !isHere()) throw cause;
       setErrors(found);
       setIndex(at);
       return;
@@ -352,10 +354,11 @@ const AppraisalForm = ({
       await call("stock.appraisal.reject", { appraisal: id, note: why });
       toast.success("Değerlendirme reddedildi.");
     } else toast.success("Değerlendirme kaydedildi.");
-    landing.replace(
+    land(
       decision === "buy"
         ? { view: "stock-new", appraisal: id }
-        : { view: "appraisal", id }
+        : { view: "appraisal", id },
+      "replace"
     );
   };
   const body = (values["body"] ?? null) as VehicleBody | null;
@@ -510,7 +513,7 @@ const AppraisalPage = ({
 }): ReactElement => {
   const { call, has, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const open = useOpen();
   const [dialog, setDialog] = useState<"reject" | "remove" | null>(null);
   const [round, setRound] = useState(0);
@@ -704,7 +707,7 @@ const AppraisalPage = ({
           onConfirm={async () => {
             await call("stock.appraisal:remove", { id, version: row.version });
             toast.success("Değerlendirme silindi.");
-            landing.navigate({ view: "appraisals" });
+            land({ view: "appraisals" });
           }}
         />
       )}

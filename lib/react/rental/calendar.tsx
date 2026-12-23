@@ -66,7 +66,7 @@ const CalendarPage = ({
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const today = todayIso();
   const [date, setDate] = useState(today);
   const [view, setView] = useState<View>("twoWeeks");
@@ -215,7 +215,7 @@ const CalendarPage = ({
       {isAsking && (
         <AskDialog
           onClose={() => setAsking(false)}
-          onReserved={(id) => landing.navigate({ view: "reservation", id })}
+          onReserved={(id) => land({ view: "reservation", id })}
           onRent={rent}
         />
       )}

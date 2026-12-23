@@ -368,7 +368,7 @@ const Dialogs = ({
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const landing = useLanding();
+  const land = useLanding();
   const shared = { vehicle: about, onClose, onSaved: onChanged };
   switch (dialog.kind) {
     case "edit":
@@ -454,7 +454,7 @@ const Dialogs = ({
               id: vehicle.id,
               version: vehicle.version,
             });
-            landing.navigate({ view: "vehicles" });
+            land({ view: "vehicles" });
             toast.success(`${vehicle.plate} silindi.`);
           }}
         />

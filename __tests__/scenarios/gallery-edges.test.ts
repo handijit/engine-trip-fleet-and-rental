@@ -528,10 +528,9 @@ describe("a sale", () => {
     ]);
     expect(linesOf(cut)).toMatchObject([{ specialVatBase: 0, vatAmount: 0 }]);
     // The vehicle came back: that sale stands.
-    const [first] = g.list("deals.deal", { search: "SD-000001" }).rows;
     g.bought({ plate: vehicle["plate"] });
     expect(
-      g.refusal("deals.deliver.reverse", { deal: first?.id, reason: "x" })
+      g.refusal("deals.deliver.reverse", { deal: deal.id, reason: "x" })
     ).toBe("BLOCKED");
   });
 

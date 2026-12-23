@@ -103,15 +103,6 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
     const { delivered_at: at, stage } = deals.need(id);
     return (at as string | null) ?? stage === "cancelled";
   };
-  /** Until the delivery the price is no debt: the line says what was taken before it. */
-  const accountOf = (deal: RecordServiceRow) =>
-    debtLine(
-      world,
-      deal["buyer"] as string,
-      deal["stage"] === "delivered" ? (deal["price"] as number) : 0,
-      [{ type: TRIP_RECORD_TYPES.deal, id: deal.id }]
-    );
-
   outputs.register({
     code: "sale-protocol",
     layouts: { A4: SALE_PROTOCOL },
@@ -175,7 +166,6 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
           deal,
           (deal["notary_on"] as string | null) ?? clock.today()
         ),
-        account: accountOf(deal),
       };
     },
   });
@@ -206,7 +196,12 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
         deliveredOn: deal["delivered_on"],
         km: kmText(deal["km_at_delivery"]),
         handed: deal["handed_items"],
-        account: accountOf(deal),
+        account: debtLine(
+          world,
+          deal["buyer"] as string,
+          deal["price"] as number,
+          [{ type: TRIP_RECORD_TYPES.deal, id: deal.id }]
+        ),
       };
     },
   });

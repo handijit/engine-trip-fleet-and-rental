@@ -221,7 +221,7 @@ describe("the kapora of another record", () => {
     });
   });
 
-  it("is not on another sale's protocol", () => {
+  it("is a line of its own sale's protocol, which has no account box", () => {
     const g = openGallery();
     const buyer = g.customer("Alan Kişi", { opening_balance: tl(500) });
     const [first, second] = [900_000, 700_000].map((lira) =>
@@ -236,11 +236,14 @@ describe("the kapora of another record", () => {
         amount: tl(lira),
         method: "cash",
       });
-    expect(boxOf(g, "sale-protocol", first.id)).toMatchObject({
-      "Önceki borcunuz": "500,00 TL borçlu",
-      Ödenen: "50.000,00 TL",
-      "Toplam alacağınız": "49.500,00 TL",
-    });
+    expect(boxOf(g, "sale-protocol", first.id)).toEqual({});
+    const paper = g
+      .print("sale-protocol", first.id)
+      .html.replaceAll(/<[^>]+>/gu, " ")
+      .replaceAll(/\s+/gu, " ");
+    expect(paper).toContain("Satış bedeli 900.000,00 TL");
+    expect(paper).toContain("Alınan kapora 50.000,00 TL");
+    expect(paper).toContain("Kalan 850.000,00 TL");
   });
 });
 

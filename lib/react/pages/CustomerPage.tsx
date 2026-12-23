@@ -125,7 +125,7 @@ const CustomerPage = ({
 }): ReactElement => {
   const { call, has, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [wanted, setWanted] = useState<Wanted | null>(null);
   // What the tabs read again after an act.
@@ -408,9 +408,7 @@ const CustomerPage = ({
         <NewDealDialog
           start={{ buyer: named }}
           onClose={close}
-          onSaved={(deal) =>
-            landing.navigate({ view: "deal", id: deal, isNew: true })
-          }
+          onSaved={(deal) => land({ view: "deal", id: deal, isNew: true })}
         />
       ) : dialog === "merge" ? (
         <MergeDialog
@@ -446,7 +444,7 @@ const CustomerPage = ({
               "party.account:remove",
               { id, version: customer.version }
             );
-            landing.navigate({ view: "customers" });
+            land({ view: "customers" });
             toast.success(`${customer.name} silindi.`, {
               action: {
                 label: "Geri al",

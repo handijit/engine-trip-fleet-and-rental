@@ -65,11 +65,21 @@ describe(
       expect(count(trip, "rental.reservation")).toBe(5);
       expect(count(trip, "charges.chargeback")).toBe(13);
       expect(count(trip, "charges.chargeback", { state: ["matched"] })).toBe(9);
-      // A renter has one vehicle at a time.
-      const out = trip
-        .list("rental.contract", { limit: 100 })
-        .rows.filter(({ state }) => state !== "closed");
-      expect(new Set(out.map((row) => row["customer"])).size).toBe(12);
+      // Neither a renter nor a vehicle is in two rentals at a time, past ones included.
+      const rentals = trip.list("rental.contract", { limit: 100 }).rows;
+      const overlaps = rentals.flatMap((one) =>
+        rentals
+          .filter(
+            (other) =>
+              other.id !== one.id &&
+              (other["customer"] === one["customer"] ||
+                other["vehicle"] === one["vehicle"]) &&
+              String(other["starts_at"]) < String(one["ends_at"]) &&
+              String(one["starts_at"]) < String(other["ends_at"])
+          )
+          .map((other) => [one["plate"], other["plate"], one["party_name"]])
+      );
+      expect(overlaps).toEqual([]);
       // A deposit is of its rental's day, not of the day the sample was loaded.
       const days = trip
         .list("billing.deposit", { limit: 100 })

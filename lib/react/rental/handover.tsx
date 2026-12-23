@@ -5,6 +5,7 @@ import {
   useNavigation,
   Wizard,
   WriteFormDialog,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import type { PhotoItem } from "@handijitcom/app-kit/react";
 import {
@@ -188,7 +189,8 @@ const HandoverForm = ({
   const { call, print } = useEngine();
   const files = useAttachments();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
+  const isHere = useOnScreen();
   const isBack = kind === "in";
   const [index, setIndex] = useState(0);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
@@ -249,8 +251,7 @@ const HandoverForm = ({
       const at = Object.keys(refused ?? {})
         .map((field) => STEP_OF[field.split(".")[0] as string])
         .find((step) => step !== undefined);
-      if (refused === null || at === undefined || !landing.isHere())
-        throw cause;
+      if (refused === null || at === undefined || !isHere()) throw cause;
       setErrors(refused);
       setIndex(at);
       return;
@@ -281,10 +282,11 @@ const HandoverForm = ({
         },
       }
     );
-    landing.replace(
+    land(
       isBack
         ? { view: "return", id: rental.id }
-        : { view: "rental", id: rental.id }
+        : { view: "rental", id: rental.id },
+      "replace"
     );
   };
   return (

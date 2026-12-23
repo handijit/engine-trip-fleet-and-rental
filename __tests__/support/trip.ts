@@ -62,7 +62,7 @@ const openTrip = (options: TestWorldOptions = {}) => {
   const customer = (name: string, more: Values = {}): Row =>
     add("party.account", {
       name,
-      phone: `0532 ${String(1_000_000 + ++count).replace(/^(\d{3})(\d{2})(\d{2})$/, "$1 $2 $3")}`,
+      phone: `0532 ${String(1_550_000 + ++count).replace(/^(\d{3})(\d{2})(\d{2})$/, "$1 $2 $3")}`,
       ...more,
     });
   const vehicleClass = (name: string, more: Values = {}): Row =>

@@ -23,10 +23,10 @@ const SALE_PROTOCOL: TemplateDefinition = {
 <p><strong>Alıcı adayı:</strong> {{buyer.name}}, {{buyer.idNo | default:"–"}}, {{buyer.address | default:"–"}}, {{buyer.phone | phone | default:"–"}}</p>
 <p><strong>Araç:</strong> {{vehicle.plate}}, {{vehicle.title}}, şasi {{vehicle.vin | default:"–"}}, {{vehicle.km | default:"–"}}</p>
 <div class="hd-boxes hd-boxes--3">
-${field("Konuşulan bedel", "{{price | money}}", " hd-field--key")}
+${field("Satış bedeli", "{{price | money}}", " hd-field--key")}
 ${field("Ödeme yolu", "{{paymentWay}}")}
 ${field("Takas", '{{tradein | default:"Yok"}}')}
-${field("Kapora", "{{paid | money}}")}
+${field("Alınan kapora", "{{paid | money}}")}
 ${field("Kalan", "{{left | money}}")}
 ${field("Öngörülen noter günü", '{{notaryOn | day | default:"–"}}')}
 </div>
@@ -42,7 +42,6 @@ ${field("Öngörülen noter günü", '{{notaryOn | day | default:"–"}}')}
 <li>Motor, şanzıman ve elektrik sistemi, satıştan sonra 3 ay ya da 5.000 kilometre işletmenin garantisindedir. Alıcının 6502 sayılı Kanundan doğan hakları saklıdır.</li>
 {{/if}}
 </ol>
-${ACCOUNT_LINE_PARTIAL}
 ${signs("İşletme", "Alıcı adayı")}
 {{> footer}}`,
 };

@@ -3,6 +3,7 @@ import {
   useNavigation,
   Wizard,
   WriteButton,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import {
   useEngine,
@@ -129,7 +130,8 @@ const WizardForm = ({
 }): ReactElement => {
   const { call, client, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
+  const isHere = useOnScreen();
   const [draft, setDraft] = useState(initial);
   const [index, setIndex] = useState(0);
   // What the limits said of each driver, by its key.
@@ -302,18 +304,20 @@ const WizardForm = ({
         }
       );
       toast.success(`${code} kaydedildi.`);
-      landing.replace({
-        view: "rental",
-        id,
-        isNew: draft.id === null && (preview.data?.deposit ?? 0) > 0,
-      });
+      land(
+        {
+          view: "rental",
+          id,
+          isNew: draft.id === null && (preview.data?.deposit ?? 0) > 0,
+        },
+        "replace"
+      );
     } catch (cause) {
       const refused = refusedFields(cause);
       const at = Object.keys(refused ?? {})
         .map((field) => STEP_OF[field.split(".")[0] as string])
         .find((step) => step !== undefined);
-      if (refused === null || at === undefined || !landing.isHere())
-        throw cause;
+      if (refused === null || at === undefined || !isHere()) throw cause;
       setErrors(refused);
       setIndex(at);
     }

@@ -133,7 +133,7 @@ const NewCustomerDialog = ({
 }): ReactElement => {
   const { call, lower } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   return (
     <ProgramRecordDialog
       record="customer"
@@ -144,7 +144,7 @@ const NewCustomerDialog = ({
       onSaved={(row) => {
         const id = String(row.id);
         onClose();
-        landing.navigate({ view: "customer", id });
+        land({ view: "customer", id });
         void call<readonly Duplicate[]>("party.duplicates.find", {
           name: String(row["name"]),
           phone: String(row["phone"]),

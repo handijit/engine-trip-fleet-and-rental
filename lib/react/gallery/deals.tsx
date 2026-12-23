@@ -100,7 +100,7 @@ const DealsPage = ({
 }): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const [isAdding, setAdding] = useState(isAsked);
   const [asked, setAsked] = useState<{
     readonly deal: Deal;
@@ -208,7 +208,7 @@ const DealsPage = ({
       {isAdding && (
         <NewDealDialog
           onClose={() => setAdding(false)}
-          onSaved={(id) => landing.navigate({ view: "deal", id, isNew: true })}
+          onSaved={(id) => land({ view: "deal", id, isNew: true })}
         />
       )}
       {asked === null ? null : asked.step === "credit" ? (

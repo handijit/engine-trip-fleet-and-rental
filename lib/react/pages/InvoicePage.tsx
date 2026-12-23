@@ -36,7 +36,7 @@ const routeOf = ([first]: readonly SourceRef[]): Route | null =>
 const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, has, print, saveFile, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   // An act of the program's own (issued) draws the page anew.
   const [round, setRound] = useState(0);
   const read = {
@@ -143,7 +143,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
               "billing.invoice.return",
               { invoice: invoice.id }
             );
-            landing.navigate({ view: "invoice", id: draft });
+            land({ view: "invoice", id: draft });
           }}
         />
       )}
@@ -178,7 +178,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                       version: invoice.version,
                     });
                     toast.success("Fatura taslağı silindi.");
-                    landing.navigate(
+                    land(
                       routeOf(invoice.origins) ?? {
                         view: "till",
                         tab: "invoices",

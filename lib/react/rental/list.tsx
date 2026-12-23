@@ -186,10 +186,10 @@ const RentalRules = (): ReactElement => (
 const RentalsPage = ({ tab }: { readonly tab?: RentalsTab }): ReactElement => {
   const { term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const [dialog, setDialog] = useState<"ask" | "reserve" | null>(null);
   const openReservation = (id: string): void =>
-    landing.navigate({ view: "reservation", id });
+    land({ view: "reservation", id });
   const reserve = {
     label: "Rezervasyon yap",
     onClick: () => setDialog("reserve"),

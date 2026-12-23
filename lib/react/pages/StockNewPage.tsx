@@ -3,6 +3,7 @@ import {
   PatternState,
   useNavigation,
   Wizard,
+  useOnScreen,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
@@ -41,7 +42,8 @@ const StockForm = ({
 }): ReactElement => {
   const { client } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
+  const isHere = useOnScreen();
   const [values, setValues] = useState<Values>(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [index, setIndex] = useState(0);
@@ -65,7 +67,7 @@ const StockForm = ({
       toast.success(`${String(row["plate"])} stoğa girdi.`, {
         description: "Fotoğraf ve ruhsatını Belgeler sekmesine ekleyin.",
       });
-      landing.replace({ view: "stock-vehicle", id: row.id, tab: "files" });
+      land({ view: "stock-vehicle", id: row.id, tab: "files" }, "replace");
     } catch (cause) {
       if (!(cause instanceof RecordRefusal)) throw cause;
       const found: Errors = Object.fromEntries(
@@ -78,7 +80,7 @@ const StockForm = ({
       const at = steps.findIndex(({ fields }) =>
         fields.some((field) => found[field] !== undefined)
       );
-      if (at < 0 || !landing.isHere()) throw cause;
+      if (at < 0 || !isHere()) throw cause;
       setIndex(at);
     }
   };

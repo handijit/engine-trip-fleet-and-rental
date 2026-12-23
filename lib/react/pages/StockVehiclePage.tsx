@@ -134,7 +134,7 @@ const StockVehiclePage = ({
 }): ReactElement => {
   const { call, has, print, term } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
@@ -375,9 +375,7 @@ const StockVehiclePage = ({
             },
           }}
           onClose={close}
-          onSaved={(saved) =>
-            landing.navigate({ view: "deal", id: saved, isNew: true })
-          }
+          onSaved={(saved) => land({ view: "deal", id: saved, isNew: true })}
         />
       ) : dialog === "interest" ? (
         <InterestDialog vehicle={row} onClose={close} onSaved={changed} />
@@ -391,7 +389,7 @@ const StockVehiclePage = ({
           onClose={close}
           onConfirm={async () => {
             await call("stock.vehicle:remove", { id, version: row.version });
-            landing.navigate({ view: "stock" });
+            land({ view: "stock" });
             toast.success(`${row.plate} silindi.`);
           }}
         />

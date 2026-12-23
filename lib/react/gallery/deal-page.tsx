@@ -95,7 +95,7 @@ const DealPage = ({
 }): ReactElement => {
   const { call, has, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(isNew ? "collect" : null);
   const [round, setRound] = useState(0);
   const load = useLoad(
@@ -122,7 +122,7 @@ const DealPage = ({
         (await call<{ id: string }>("billing.invoice.draft", {
           source: dealSource(id),
         }));
-      landing.navigate({ view: "invoice", id: draft.id });
+      land({ view: "invoice", id: draft.id });
     });
   const stepOf = ({
     deal: { credit_status, notary_on, payment_way, stage },
@@ -309,7 +309,7 @@ const DealPage = ({
           onDone={() => {
             changed();
             // What the sale left and to whom is what is looked at next.
-            landing.replace({ view: "deal", id, tab: "shares" });
+            land({ view: "deal", id, tab: "shares" }, "replace");
           }}
         />
       ) : dialog === "edit" ? (

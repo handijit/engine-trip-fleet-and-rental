@@ -131,7 +131,7 @@ const RentalPage = ({
 }): ReactElement => {
   const { call, has, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(isNew ? "deposit" : null);
   const [round, setRound] = useState(0);
   const load = useLoad(
@@ -241,7 +241,7 @@ const RentalPage = ({
                     "billing.invoice.draft",
                     { source: { type: TRIP_RECORD_TYPES.contract, id } }
                   );
-                  landing.navigate({ view: "invoice", id: invoice });
+                  land({ view: "invoice", id: invoice });
                 })
             ),
           ]

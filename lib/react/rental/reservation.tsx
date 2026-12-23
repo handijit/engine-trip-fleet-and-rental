@@ -211,7 +211,7 @@ type Dialog =
 const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const landing = useLanding();
+  const land = useLanding();
   const open = useOpen();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
@@ -459,7 +459,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
               version: row.version,
             });
             toast.success("Rezervasyon silindi.");
-            landing.navigate({ view: "rentals", tab: "reservations" });
+            land({ view: "rentals", tab: "reservations" });
           }}
         />
       ) : (
