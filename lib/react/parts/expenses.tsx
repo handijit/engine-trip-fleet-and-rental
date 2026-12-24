@@ -1,14 +1,21 @@
-import { Reference, TableCard, WriteButton } from "@handijitcom/app-kit/react";
 import {
-  ProgramRecordDialog,
+  Reference,
+  TableCard,
+  WriteButton,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
+import {
   readAll,
   useEngine,
+  useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import { createRecordClient } from "@handijitcom/app-kit/records";
 import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
 import {
-  FORM_FIELDS,
+  EXPENSE,
   EXPENSE_KINDS,
+  FORM_FIELDS,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { DataTable, toast, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -16,6 +23,9 @@ import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
 import { labelIn, useOpen } from "../kit";
+import { useExpenseEnd } from "./expense-end";
+import { RecordFields } from "./fields";
+import type { Values } from "./fields";
 import { readOnlyAs } from "./record-table";
 
 type ExpenseRow = {
@@ -30,7 +40,12 @@ type ExpenseRow = {
   readonly total: number;
 };
 
-/** Masraf ekle: what was spent on this vehicle. */
+/** What is asked before the amount and its VAT. */
+const FIRST_FIELDS = FORM_FIELDS.vehicleExpense.filter(
+  (name) => name !== "amount" && name !== "vat_amount"
+);
+
+/** Masraf ekle: what was spent on this vehicle; the amount and its VAT stand at the end. */
 const ExpenseDialog = ({
   vehicle,
   plate,
@@ -41,19 +56,62 @@ const ExpenseDialog = ({
   readonly plate: string;
   readonly onClose: () => void;
   readonly onSaved: () => void;
-}): ReactElement => (
-  <ProgramRecordDialog
-    record="vehicle_expense"
-    fields={FORM_FIELDS.vehicleExpense}
-    initial={{ vehicle, spent_on: todayIso() }}
-    title={`Masraf ekle · ${plate}`}
-    onClose={onClose}
-    onSaved={() => {
+}): ReactElement => {
+  const { client } = useEngine();
+  const [values, setValues] = useState<Values>({ spent_on: todayIso() });
+  const [isDirty, setIsDirty] = useState(false);
+  const save = useFormSave(FORM_FIELDS.vehicleExpense);
+  const end = useExpenseEnd({
+    kind: (values["expense_kind"] ?? null) as string | null,
+    isRequired: true,
+    errorOf: (field) =>
+      save.fieldError(field === "vat" ? "vat_amount" : "amount"),
+    save: async (amount, vat) => {
+      const isDone = await save.run(() =>
+        createRecordClient(EXPENSE, client.answer).save({
+          ...values,
+          vehicle,
+          amount,
+          vat_amount: vat,
+        } as never)
+      );
+      if (!isDone) return;
       toast.success("Masraf eklendi.");
       onSaved();
-    }}
-  />
-);
+    },
+  });
+  return (
+    <>
+      <WriteFormDialog
+        isOpen
+        onClose={onClose}
+        title={`Masraf ekle · ${plate}`}
+        submitLabel="Kaydet"
+        isSubmitting={save.isSaving}
+        isDirty={isDirty || end.amount !== null}
+        error={save.error}
+        onSubmit={end.submit}
+        size="standard"
+        testId="record-dialog-vehicle_expense"
+      >
+        <RecordFields
+          record={EXPENSE}
+          names={FIRST_FIELDS}
+          values={values}
+          onChange={(next) => {
+            setIsDirty(true);
+            setValues(next);
+          }}
+          errors={Object.fromEntries(
+            FIRST_FIELDS.map((name) => [name, save.fieldError(name)])
+          )}
+        />
+        {end.fields}
+      </WriteFormDialog>
+      {end.question}
+    </>
+  );
+};
 
 /** Masraflar: what a vehicle cost since it came, each row taken back by its own act. */
 const ExpensesTab = ({

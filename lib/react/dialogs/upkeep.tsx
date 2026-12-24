@@ -23,8 +23,9 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, MoneyField } from "../kit";
+import { CustomerField } from "../kit";
 import type { Named } from "../kit";
+import { useExpenseEnd } from "../parts/expense-end";
 
 /** A maintenance plan as `upkeep.plan.list` answers it. */
 type Plan = {
@@ -310,140 +311,129 @@ const UpkeepDialog = ({
     plan: string;
     doneOn: string;
     km: string;
-    amount: number | null;
-    vat: number | null;
     supplier: Named | null;
     note: string;
   }>({
     plan: plan ?? plans[0]?.id ?? NO_PLAN,
     doneOn: todayIso(),
     km: textOf(vehicle.km),
-    amount: null,
-    vat: null,
     supplier: null,
     note: "",
   });
   const change = (patch: Partial<typeof form>): void =>
     setForm({ ...form, ...patch });
   const save = useFormSave(["doneOn", "km", "amount", "vat"]);
+  const end = useExpenseEnd({
+    kind: "maintenance",
+    hint: "Yazılırsa araca masraf olarak eklenir.",
+    errorOf: save.fieldError,
+    save: async (amount, vat) => {
+      const isDone = await save.run(() =>
+        call("upkeep.record", {
+          vehicle: vehicle.id,
+          plan: form.plan === NO_PLAN ? null : form.plan,
+          doneOn: form.doneOn,
+          km: numberOf(form.km),
+          amount: amount ?? 0,
+          vat,
+          supplier: form.supplier?.id ?? null,
+          note: form.note,
+        })
+      );
+      if (!isDone) return;
+      toast.success("Bakım kaydedildi.");
+      onSaved();
+    },
+  });
   return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={`Bakımı kaydet · ${vehicle.plate}`}
-      submitLabel="Bakımı kaydet"
-      isSubmitting={save.isSaving}
-      isDirty={form.amount !== null || form.note !== ""}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("upkeep.record", {
-            vehicle: vehicle.id,
-            plan: form.plan === NO_PLAN ? null : form.plan,
-            doneOn: form.doneOn,
-            km: numberOf(form.km),
-            amount: form.amount ?? 0,
-            vat: form.vat ?? 0,
-            supplier: form.supplier?.id ?? null,
-            note: form.note,
-          })
-        );
-        if (!isDone) return;
-        toast.success("Bakım kaydedildi.");
-        onSaved();
-      }}
-      size="standard"
-      testId="upkeep-dialog"
-    >
-      <FormGrid>
-        {plans.length > 0 && (
-          <FormGridItem span={12}>
-            <Field label="Bakım">
+    <>
+      <WriteFormDialog
+        isOpen
+        onClose={onClose}
+        title={`Bakımı kaydet · ${vehicle.plate}`}
+        submitLabel="Bakımı kaydet"
+        isSubmitting={save.isSaving}
+        isDirty={end.amount !== null || form.note !== ""}
+        error={save.error}
+        onSubmit={end.submit}
+        size="standard"
+        testId="upkeep-dialog"
+      >
+        <FormGrid>
+          {plans.length > 0 && (
+            <FormGridItem span={12}>
+              <Field label="Bakım">
+                {(props) => (
+                  <Select
+                    {...props}
+                    label="Bakım"
+                    options={[
+                      ...plans.map(({ id, name }) => ({
+                        value: id,
+                        label: name,
+                      })),
+                      { value: NO_PLAN, label: "Plan dışı" },
+                    ]}
+                    value={form.plan}
+                    onChange={(value) => change({ plan: value })}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
+          <FormGridItem span={6}>
+            <Field
+              label="Yapıldığı gün"
+              isRequired
+              error={save.fieldError("doneOn")}
+            >
               {(props) => (
-                <Select
+                <DateField
                   {...props}
-                  label="Bakım"
-                  options={[
-                    ...plans.map(({ id, name }) => ({
-                      value: id,
-                      label: name,
-                    })),
-                    { value: NO_PLAN, label: "Plan dışı" },
-                  ]}
-                  value={form.plan}
-                  onChange={(value) => change({ plan: value })}
+                  max={todayIso()}
+                  value={form.doneOn}
+                  onChange={(event) => change({ doneOn: event.target.value })}
                 />
               )}
             </Field>
           </FormGridItem>
-        )}
-        <FormGridItem span={6}>
-          <Field
-            label="Yapıldığı gün"
-            isRequired
-            error={save.fieldError("doneOn")}
-          >
-            {(props) => (
-              <DateField
-                {...props}
-                max={todayIso()}
-                value={form.doneOn}
-                onChange={(event) => change({ doneOn: event.target.value })}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <Field label="Km" error={save.fieldError("km")}>
-            {(props) => (
-              <WholeNumberInput
-                {...props}
-                unit="km"
-                value={form.km}
-                onChange={(value) => change({ km: value })}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <MoneyField
-            label="Tutar (KDV hariç)"
-            hint="Yazılırsa araca masraf olarak eklenir."
-            value={form.amount}
-            onChange={(amount) => change({ amount })}
-            error={save.fieldError("amount")}
-          />
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <MoneyField
-            label="KDV"
-            value={form.vat}
-            onChange={(vat) => change({ vat })}
-            error={save.fieldError("vat")}
-          />
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <CustomerField
-            label="Servis ya da tedarikçi"
-            hint="Seçilirse tutar hesabına borcumuz olarak yazılır."
-            value={form.supplier}
-            onChange={(supplier) => change({ supplier })}
-          />
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <Field label="Not">
-            {(props) => (
-              <Textarea
-                {...props}
-                rows={2}
-                value={form.note}
-                onChange={(event) => change({ note: event.target.value })}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-      </FormGrid>
-    </WriteFormDialog>
+          <FormGridItem span={6}>
+            <Field label="Km" error={save.fieldError("km")}>
+              {(props) => (
+                <WholeNumberInput
+                  {...props}
+                  unit="km"
+                  value={form.km}
+                  onChange={(value) => change({ km: value })}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <CustomerField
+              label="Servis ya da tedarikçi"
+              hint="Seçilirse tutar hesabına borcumuz olarak yazılır."
+              value={form.supplier}
+              onChange={(supplier) => change({ supplier })}
+            />
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <Field label="Not">
+              {(props) => (
+                <Textarea
+                  {...props}
+                  rows={2}
+                  value={form.note}
+                  onChange={(event) => change({ note: event.target.value })}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        </FormGrid>
+        {end.fields}
+      </WriteFormDialog>
+      {end.question}
+    </>
   );
 };
 

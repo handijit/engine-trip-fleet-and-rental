@@ -125,7 +125,7 @@ test("a fleet and a gallery from the first start on", async () => {
     await button(page, "Bakımı kaydet").click();
     await fillDialog(
       page,
-      { Km: "42000", "Tutar (KDV hariç)": "3500", KDV: "700" },
+      { Km: "42000", "Tutar (KDV hariç)": "3500" },
       "Bakımı kaydet"
     );
     await expect(row(page, /Periyodik bakım/)).toContainText("52.000 km");

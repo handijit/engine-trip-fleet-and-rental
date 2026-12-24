@@ -66,12 +66,12 @@ const FORM_FIELDS = Object.freeze({
   vehicleExpense: [
     "expense_kind",
     "spent_on",
-    "amount",
-    "vat_amount",
     "supplier",
     "paid_from",
     "km",
     "note",
+    "amount",
+    "vat_amount",
   ],
   stockCard: [
     "plate",

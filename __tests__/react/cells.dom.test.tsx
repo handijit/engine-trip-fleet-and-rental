@@ -261,4 +261,35 @@ describe("the tables", { timeout: 120_000 }, () => {
       ).toMatchObject([{ phone: "+905321112233", source: "listing" }])
     );
   });
+
+  it("say an expense's VAT at the end, and ask when the paper has another", async () => {
+    const trip = openTrip({ program: PROGRAM });
+    const own = trip.vehicle(trip.vehicleClass("Ekonomi"));
+    show(trip, { view: "vehicle", id: own.id, tab: "expenses" });
+    fireEvent.click(await screen.findByRole("button", { name: "Masraf ekle" }));
+    const box = within(await screen.findByRole("dialog"));
+    fireEvent.click(box.getByRole("combobox", { name: /Tür/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "Onarım" }));
+    const amount = box.getByRole("textbox", { name: /Tutar/ });
+    const vat = box.getByRole<HTMLInputElement>("textbox", { name: /KDV$/ });
+    fireEvent.change(amount, { target: { value: "1000" } });
+    fireEvent.blur(amount);
+    expect(vat.value).toMatch(/^200/);
+    expect(box.getByText("1.200,00 TL")).toBeTruthy();
+    fireEvent.change(vat, { target: { value: "150" } });
+    fireEvent.blur(vat);
+    fireEvent.click(box.getByRole("button", { name: "Kaydet" }));
+    expect(
+      await screen.findByText("Hesaplanan KDV 200,00 TL, yazdığınız 150,00 TL.")
+    ).toBeTruthy();
+    expect(trip.list("vehicles.expense").total).toBe(0);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Kaydet" }).at(-1) as HTMLElement
+    );
+    await waitFor(() =>
+      expect(trip.list("vehicles.expense").rows).toMatchObject([
+        { expense_kind: "repair", amount: tl(1_000), total: tl(1_150) },
+      ])
+    );
+  });
 });
