@@ -36,6 +36,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     const [classes, vehicles, customers]: [Row[], Row[], Row[]] = [[], [], []];
     let started = performance.now();
     const trip = openTrip({
+      isWatched: false,
       now: () => Date.now(),
       sector: {
         sample: (call, { today }) => {

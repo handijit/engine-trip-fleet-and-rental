@@ -8,6 +8,8 @@ import type { DataReply, DataRequest } from "@handijitcom/data";
 import type { DataHost } from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
+import { watchTransactions } from "@handijitcom/engine-kit/testing";
+import type { TransactionWatch } from "@handijitcom/engine-kit/testing";
 import { defineTripProgram } from "@handijitcom/engine-trip-fleet-and-rental";
 import { createTripDataHost } from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
 import type { TripDataHostOptions } from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
@@ -16,6 +18,11 @@ import type { TripDataHostOptions } from "@handijitcom/engine-trip-fleet-and-ren
 type TestWorldOptions = Partial<TripDataHostOptions> & {
   /** The company the file is set up as; default "Örnek İşletme". */
   readonly company?: string;
+  /**
+   * Whether a write outside one transaction fails the test; default true. The watch slows a large
+   * file's writes, so a test of their time does without it.
+   */
+  readonly isWatched?: boolean;
 };
 
 /** The program a test runs when it names none: every module of the engine. */
@@ -60,7 +67,9 @@ type TestWorld = {
  */
 const createTestWorld = ({
   company = "Örnek İşletme",
+  isWatched = true,
   program = TEST_PROGRAM,
+  sector = {},
   stylesheet = "",
   ...options
 }: TestWorldOptions = {}): TestWorld => {
@@ -68,8 +77,22 @@ const createTestWorld = ({
     join(tmpdir(), "engine-trip-fleet-and-rental-")
   );
   let id = 0;
+  /** No operation writes outside one transaction: a fault halfway leaves nothing of it. */
+  let watch: TransactionWatch | undefined;
   const open = (): DataHost => {
-    const host = createTripDataHost({ program, stylesheet, ...options });
+    const host = createTripDataHost({
+      program,
+      stylesheet,
+      ...options,
+      sector: {
+        ...sector,
+        operations: (world) => {
+          const operations = sector.operations?.(world) ?? {};
+          if (isWatched) watch = watchTransactions(world.db.raw);
+          return operations;
+        },
+      },
+    });
     const ready = host.answer(++id, {
       type: "init",
       dataDirectory: join(directory, "data"),
@@ -91,7 +114,11 @@ const createTestWorld = ({
   const answer = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown
-  ): T => ask({ type: "op", channel, input, actorId: null }) as T;
+  ): T => {
+    const run = (): unknown =>
+      ask({ type: "op", channel, input, actorId: null });
+    return (watch === undefined ? run() : watch.measure(channel, run)) as T;
+  };
   const call = <T = Record<string, unknown>>(
     channel: string,
     input?: unknown
