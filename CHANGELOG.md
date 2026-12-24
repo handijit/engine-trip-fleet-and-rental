@@ -67,3 +67,7 @@ All notable changes to this package are documented here. The format follows
 - Requires @handijitcom/engine-kit ^2.28.0, @handijitcom/app-kit ^8.21.0, @handijitcom/data ^2.19.0,
   @handijitcom/doc-template ^1.8.0, @handijitcom/document-theme ^1.9.0, @handijitcom/electron ^2.7.0,
   @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.0 and @handijitcom/ui ^4.25.0.
+
+### Fixed
+
+- A driver's box and a line's box keep the card's padding: their content stood closer to the frame than a card's does.
