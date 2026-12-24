@@ -56,8 +56,9 @@ const ExtendDialog = ({
         ? call<{
             days: number;
             graceMinutes: number;
-            total: number;
-            difference: number;
+            /** Null: the list has no price for these days. */
+            total: number | null;
+            difference: number | null;
           }>("rental.extend.preview", { contract: rental.id, endsAt })
         : Promise.resolve(null),
     [endsAt]
@@ -135,7 +136,11 @@ const ExtendDialog = ({
               {...(preview.data === null
                 ? {}
                 : {
-                    hint: `${String(preview.data.days)} gün; liste farkı ${moneyText(preview.data.difference) as string}`,
+                    hint: `${String(preview.data.days)} gün; ${
+                      preview.data.difference === null
+                        ? "liste fiyatı yok, tutarı yazın"
+                        : `liste farkı ${moneyText(preview.data.difference) as string}`
+                    }`,
                   })}
             />
           </FormGridItem>

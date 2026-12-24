@@ -201,6 +201,50 @@ describe("one page", { timeout: 60_000 }, () => {
     });
   });
 
+  it("asks an extension's total again when its days change and the list has no price", async () => {
+    const rental = openRental({ program: PROGRAM });
+    const man = rental.driver("Ali Demir");
+    const { id } = rental.save({
+      customer: man.id,
+      drivers: [{ customer: man.id }],
+      endsAt: "2026-12-25T12:00",
+      total: tl(3_000),
+      manualReason: "Liste yok",
+    });
+    rental.sign(rental.out(id));
+    show(rental, { view: "rental", id });
+    fireEvent.click(await screen.findByRole("button", { name: "Uzat" }));
+    const end = await screen.findByLabelText(/^Yeni dönüş/);
+    fireEvent.change(end, { target: { value: "2026-12-27T12:00" } });
+    await screen.findByText("5 gün; liste fiyatı yok, tutarı yazın");
+    const type = (total: string): void => {
+      fireEvent.change(box(/^Yeni toplam/), { target: { value: total } });
+      fireEvent.change(box(/^Fiyat neden değişti/), {
+        target: { value: "Anlaşma" },
+      });
+    };
+    type("5000");
+    fireEvent.change(end, { target: { value: "2027-01-01T12:00" } });
+    await screen.findByText(
+      /5 günden 10 güne.*5\.000,00.*silindi.*tutarı yazın/
+    );
+    expect(box(/^Yeni toplam/).value).toBe("");
+    const extend = (): void => {
+      fireEvent.click(screen.getAllByRole("button", { name: "Uzat" }).at(-1)!);
+    };
+    extend();
+    await screen.findByText(/^Bu süre için fiyat yok/);
+    expect(rental.detail(id).total).toBe(tl(3_000));
+    type("9000");
+    extend();
+    await waitFor(() => {
+      expect(rental.detail(id)).toMatchObject({
+        total: tl(9_000),
+        price: { days: 10 },
+      });
+    });
+  });
+
   it("takes a merge back from the menu; its message goes with it", async () => {
     const rental = openRental({ program: PROGRAM });
     const [id = ""] = ["Veli Can", "Veli Cann"].map(

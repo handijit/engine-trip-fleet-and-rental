@@ -113,11 +113,14 @@ const returnOperations = (
     };
   };
 
-  /** The rental's price until a later end: the list's difference is added to what was agreed. */
+  /**
+   * The rental's price until a later end: the list's difference is added to what was agreed. Null:
+   * the list has none for its days.
+   */
   const extended = (
     contract: ContractRow,
     endsAt: string
-  ): { price: ContractPrice; total: number } => {
+  ): { price: ContractPrice; total: number } | null => {
     const days = rentalDays(
       contract.starts_at,
       endsAt,
@@ -136,12 +139,7 @@ const returnOperations = (
       extras,
     };
     const next = tryQuote(world, request);
-    if (next === null)
-      throw tripError(
-        "INVALID",
-        "Bu süre için fiyat yok; Fiyatlar'dan yazın ya da yeni tutarı girin.",
-        "total"
-      );
+    if (next === null) return null;
     const agreed =
       contract.price.rental +
       contract.price.extras.reduce((sum, { amount }) => sum + amount, 0);
@@ -472,13 +470,15 @@ const returnOperations = (
       run: ({ contract: contractId, endsAt }) => {
         const contract = contracts.need(contractId);
         checkExtend(contract, endsAt);
-        const { price, total } = extended(contract, endsAt);
+        const graceMinutes = setting("rental.graceMinutes");
+        const next = extended(contract, endsAt);
         return {
-          days: price.days,
-          graceMinutes: setting("rental.graceMinutes"),
-          tier: price.tier,
-          total,
-          difference: total - contract.total,
+          days: rentalDays(contract.starts_at, endsAt, graceMinutes),
+          graceMinutes,
+          tier: next?.price.tier ?? null,
+          /** Null: the list has no price for these days, so the total is typed. */
+          total: next?.total ?? null,
+          difference: next === null ? null : next.total - contract.total,
         };
       },
     }),
@@ -510,6 +510,12 @@ const returnOperations = (
           asked === null
             ? extended(contract, endsAt)
             : { price: listPrice(contract, endsAt, asked), total: asked };
+        if (next === null)
+          throw tripError(
+            "INVALID",
+            "Bu süre için fiyat yok; Fiyatlar'dan yazın ya da yeni tutarı girin.",
+            "total"
+          );
         const line = contracts.lastLine(contractId);
         contracts.lines.update(line.id, line.version, { ends_at: endsAt });
         contracts.update(contractId, {

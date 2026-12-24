@@ -553,12 +553,17 @@ describe("a contract before its handover", () => {
     });
     expect(rental.detail(id).price).toMatchObject({ days: 4, tier: "" });
     rental.out(id);
-    expect(
-      rental.refusal("rental.extend.preview", {
-        contract: id,
-        endsAt: "2026-12-28T12:00",
-      })
-    ).toBe("INVALID");
+    // Its days are told all the same; without a total it is not extended.
+    const longer = { contract: id, endsAt: "2026-12-28T12:00" };
+    expect(rental.call("rental.extend.preview", longer)).toEqual({
+      days: 6,
+      graceMinutes: 120,
+      tier: null,
+      total: null,
+      difference: null,
+    });
+    expect(rental.refusal("rental.extend", longer)).toBe("INVALID");
+    expect(rental.detail(id).total).toBe(tl(4_000));
     const suv = rental.vehicleClass("SUV");
     const duster = rental.vehicle(suv);
     rental.prices([[rental.economy, PRICES]]);
