@@ -191,8 +191,8 @@ const appraisalOperations = (
       limit: EVERY_ROW,
     }).rows;
 
-  hooks.todayItems.push((today) =>
-    rows({ state: ["open"] })
+  hooks.today.push((today) => ({
+    items: rows({ state: ["open"] })
       .filter(
         (row) =>
           row["deal"] === null &&
@@ -208,8 +208,8 @@ const appraisalOperations = (
             ? "Verilen değer bugün geçerliliğini yitiriyor"
             : `Verilen değer ${(row["valid_until"] as string).split("-").reverse().join(".")} gününe kadar geçerli`,
         tone: "warning",
-      }))
-  );
+      })),
+  }));
 
   return {
     ...bridge(APPRAISAL, appraisalRecord(world)),

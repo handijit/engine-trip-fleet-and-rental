@@ -489,23 +489,25 @@ const stockModule = (
     });
   };
 
-  hooks.todayFigures.push(() => {
+  hooks.today.push(() => {
     const { rows } = rowsOf(activeOnly);
     return {
-      inStock: rows.length,
-      aging: rows.filter((row) => row["is_aging"] === true).length,
+      figures: {
+        inStock: rows.length,
+        aging: rows.filter((row) => row["is_aging"] === true).length,
+      },
     };
   });
-  hooks.todayItems.push(() =>
-    rowsOf({ "file-missing": true } as never).rows.map((row) => ({
+  hooks.today.push(() => ({
+    items: rowsOf({ "file-missing": true } as never).rows.map((row) => ({
       group: "stock-file",
       id: row.id,
       record: row.id,
       title: `${String(row["plate"])} · ${String(row["title"])}`,
       text: `Belgesi eksik: ${missingFile(world, row.id).join(", ")}`,
       tone: "danger",
-    }))
-  );
+    })),
+  }));
 
   return {
     ...bridge(STOCK_VEHICLE, stockRecord(world, appraisals)),

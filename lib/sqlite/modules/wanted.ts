@@ -24,6 +24,7 @@ import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { WANTED_TASK } from "../services";
 import { KM_SQL, plateSql } from "../vehicle-card";
+import type { TodayItem } from "../hooks";
 import type { TripWorld } from "../world";
 import { EVERY_ROW } from "../search";
 import { labelOf } from "./stock";
@@ -240,17 +241,18 @@ const wantedModule = (world: TripWorld): OperationTable => {
       offset: 0,
       limit: EVERY_ROW,
     });
-  hooks.todayFigures.push(() => ({ wantedToTell: waiting().total }));
-  hooks.todayItems.push(() =>
-    waiting().rows.map((row) => ({
+  hooks.today.push(() => {
+    const { rows, total } = waiting();
+    const items = rows.map((row): TodayItem => ({
       group: "wanted",
       id: row.id,
       record: row.id,
       title: `${row["customer_name"] as string} · ${row["sought"] as string}`,
       text: `Stokta eşleşen ${String(row["matches"])} araç var; haber verin`,
       tone: "info",
-    }))
-  );
+    }));
+    return { figures: { wantedToTell: total }, items };
+  });
 
   return {
     ...bridge(WANTED, record),

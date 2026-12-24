@@ -485,14 +485,16 @@ const dealsModule = (
       offset: 0,
       limit: EVERY_ROW,
     }).rows;
-  hooks.todayFigures.push(() => ({
-    openDeals: store.count({
-      where: `stage IN (${OPEN_STAGES.map(() => "?").join(",")})`,
-      params: [...OPEN_STAGES],
-    }),
+  hooks.today.push(() => ({
+    figures: {
+      openDeals: store.count({
+        where: `stage IN (${OPEN_STAGES.map(() => "?").join(",")})`,
+        params: [...OPEN_STAGES],
+      }),
+    },
   }));
-  hooks.todayItems.push((today) =>
-    rowsAt(OPEN_STAGES).flatMap((row) => {
+  hooks.today.push((today) => ({
+    items: rowsAt(OPEN_STAGES).flatMap((row) => {
       const notaryOn = row["notary_on"] as string | null;
       const item = {
         group: "deals",
@@ -518,8 +520,8 @@ const dealsModule = (
       return row["stage"] === "credit_pending"
         ? [{ ...item, text: "Kredisi bekleniyor", tone: "warning" as const }]
         : [];
-    })
-  );
+    }),
+  }));
 
   return {
     ...bridge(DEAL, record),

@@ -100,19 +100,10 @@ const rentalModule = (
       return world.record(RESERVATION.id).get(ended) as RecordServiceRow;
     });
 
-  hooks.todayFigures.push((today) => {
-    const now = wallNow();
+  hooks.today.push((today) => {
     const out = outside();
-    return {
-      leavingToday: leaving(today).length,
-      returningToday: out.filter(
-        ({ endsAt }) => endsAt >= now && endsAt < addDays(today, 1)
-      ).length,
-      overdue: out.filter(({ endsAt }) => endsAt < now).length,
-      pendingNotices: waitingNotices().length,
-    };
-  });
-  hooks.todayItems.push((today) => {
+    const going = leaving(today);
+    const notices = waitingNotices();
     const now = wallNow();
     const lineItem = (
       line: Line,
@@ -127,8 +118,8 @@ const rentalModule = (
       text,
       tone,
     });
-    return [
-      ...outside()
+    const items: TodayItem[] = [
+      ...out
         .filter(({ endsAt }) => endsAt < addDays(today, 1))
         .map((line) =>
           line.endsAt < now
@@ -145,7 +136,7 @@ const rentalModule = (
                 "info"
               )
         ),
-      ...leaving(today).map((line) =>
+      ...going.map((line) =>
         lineItem(
           line,
           "leaving",
@@ -227,17 +218,26 @@ const rentalModule = (
         text: `${row.kind === "out" ? "Teslim" : "İade"} belgesinin nüshası kiracıya verilmedi`,
         tone: "danger",
       })),
-      ...waitingNotices().map(
-        ({ id: notice, kind, contract, code }): TodayItem => ({
-          group: "notices",
-          id: notice,
-          record: contract,
-          title: code,
-          text: `${noticeName(kind)} bekliyor`,
-          tone: "warning",
-        })
-      ),
+      ...notices.map(({ id: notice, kind, contract, code }): TodayItem => ({
+        group: "notices",
+        id: notice,
+        record: contract,
+        title: code,
+        text: `${noticeName(kind)} bekliyor`,
+        tone: "warning",
+      })),
     ];
+    return {
+      figures: {
+        leavingToday: going.length,
+        returningToday: out.filter(
+          ({ endsAt }) => endsAt >= now && endsAt < addDays(today, 1)
+        ).length,
+        overdue: out.filter(({ endsAt }) => endsAt < now).length,
+        pendingNotices: notices.length,
+      },
+      items,
+    };
   });
 
   /** What is typed into the police's rental screen, line by line, to be copied. */

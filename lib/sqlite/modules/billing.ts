@@ -373,18 +373,20 @@ const billingModule = (world: TripWorld): OperationTable => {
     };
   };
 
-  hooks.todayFigures.push(() => ({
-    deposits: (
-      data.db
-        .prepare(
-          `SELECT COUNT(*) AS count FROM trip_deposit
+  hooks.today.push(() => ({
+    figures: {
+      deposits: (
+        data.db
+          .prepare(
+            `SELECT COUNT(*) AS count FROM trip_deposit
            WHERE status IN ('held','partly_captured') AND deleted_at IS NULL`
-        )
-        .get() as { count: number }
-    ).count,
+          )
+          .get() as { count: number }
+      ).count,
+    },
   }));
-  hooks.todayItems.push((today) =>
-    (
+  hooks.today.push((today) => ({
+    items: (
       data.db
         .prepare(
           `SELECT t.id AS id, t.source_type AS type, t.source_id AS source, t.hold_expires_on AS ends,
@@ -420,8 +422,8 @@ const billingModule = (world: TripWorld): OperationTable => {
           tone: isLate ? ("danger" as const) : ("warning" as const),
         },
       ];
-    })
-  );
+    }),
+  }));
 
   return {
     ...bridge(PAYMENT, paymentRecord(world)),

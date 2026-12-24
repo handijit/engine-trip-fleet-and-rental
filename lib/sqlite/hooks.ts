@@ -38,14 +38,19 @@ type MaintenanceDue = {
 /** A figure of Bugün; a page names it and opens its list. */
 type TodayFigures = Readonly<Record<string, number>>;
 
+/** What a module has for Bugün, both of it from one reading. */
+type TodayPart = {
+  readonly figures?: TodayFigures;
+  readonly items?: readonly TodayItem[];
+};
+
 /**
  * The places a later module or a sector adds to an earlier one (engine document section 2): each
  * a list the earlier module reads when it answers.
  */
 type TripHooks = {
   readonly events: EventBus<TripEvent>;
-  readonly todayFigures: ((today: string) => TodayFigures)[];
-  readonly todayItems: ((today: string) => readonly TodayItem[])[];
+  readonly today: ((today: string) => TodayPart)[];
   /** Whether the company's facts and a vehicle's files are asked for; only the sample does without. */
   readonly papers: { isAsked: boolean };
   /** The maintenance due within some days, for Raporlar. */
@@ -63,8 +68,7 @@ type TripHooks = {
 
 const createHooks = (events: EventBus): TripHooks => ({
   events: events as unknown as EventBus<TripEvent>,
-  todayFigures: [],
-  todayItems: [],
+  today: [],
   papers: { isAsked: true },
   maintenance: [],
   moneySources: new Map(),

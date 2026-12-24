@@ -28,6 +28,7 @@ import { id, reason } from "../input";
 import { draftInvoice } from "../invoicing";
 import { CHARGE_TEXT, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
+import type { TodayItem } from "../hooks";
 import type { TripWorld } from "../world";
 import { TRIP_TABLE } from "../schema";
 
@@ -217,10 +218,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           .all() as { status: string; many: number }[]
       ).map(({ status, many }) => [status, many])
     );
-  hooks.todayFigures.push(() => ({
-    unmatchedCharges: waiting()["unmatched"] ?? 0,
-  }));
-  hooks.todayItems.push((today) => {
+  hooks.today.push((today) => {
     const { matched = 0, unmatched = 0 } = waiting();
     const due = data.db
       .prepare(
@@ -236,7 +234,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
       plate: string;
       dueOn: string;
     }[];
-    return [
+    const items: TodayItem[] = [
       ...due.map(({ id: charge, kind, plate, dueOn }) => ({
         group: "charges",
         id: charge,
@@ -264,6 +262,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           tone: "warning" as const,
         })),
     ];
+    return { figures: { unmatchedCharges: unmatched }, items };
   });
 
   return {

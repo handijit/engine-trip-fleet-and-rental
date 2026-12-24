@@ -92,8 +92,8 @@ const upkeepModule = (world: TripWorld): OperationTable => {
   };
 
   hooks.maintenance.push(due);
-  hooks.todayItems.push((today) =>
-    due(DUE_DAYS).map((plan) => {
+  hooks.today.push((today) => ({
+    items: due(DUE_DAYS).map((plan) => {
       const isLate = plan.isKmDue || (plan.dueOn as string) < today;
       return {
         group: "upkeep",
@@ -107,8 +107,8 @@ const upkeepModule = (world: TripWorld): OperationTable => {
             : "Günü yaklaşıyor",
         tone: isLate ? "danger" : "warning",
       };
-    })
-  );
+    }),
+  }));
 
   return operationTable(operations, "upkeep", {
     "upkeep.plan.list": operation({

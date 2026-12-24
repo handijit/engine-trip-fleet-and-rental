@@ -359,7 +359,7 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
       });
   };
 
-  hooks.todayFigures.push(() => {
+  hooks.today.push(() => {
     const { rows } = world.record(VEHICLE.id).list({
       search: "",
       filters: {},
@@ -370,30 +370,32 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
     const count = (...states: string[]): number =>
       rows.filter((row) => states.includes(row["state"] as string)).length;
     return {
-      available: count("available"),
-      rented: count("rented"),
-      off: count("maintenance", "damaged", "out_of_service"),
+      figures: {
+        available: count("available"),
+        rented: count("rented"),
+        off: count("maintenance", "damaged", "out_of_service"),
+      },
     };
   });
   // The papers of the company's own fleet; a gallery's vehicle has its stock file.
   const hasFleet = world.program.isModuleOn("rates");
-  hooks.todayItems.push(() =>
-    (hasFleet ? documentsDue : () => [])(setting("vehicles.docWarnDays")).map(
-      (due) => ({
-        group: "documents",
-        id: `${due.vehicle}:${due.kind}`,
-        record: due.vehicle,
-        title: `${due.plate} · ${DOCUMENT_NAMES[due.kind]}`,
-        text:
-          due.daysLeft < 0
-            ? `${-due.daysLeft} gün geçti`
-            : due.daysLeft === 0
-              ? "Bugün bitiyor"
-              : `${due.daysLeft} gün kaldı`,
-        tone: due.daysLeft < 0 ? "danger" : "warning",
-      })
-    )
-  );
+  hooks.today.push(() => ({
+    items: (hasFleet ? documentsDue : () => [])(
+      setting("vehicles.docWarnDays")
+    ).map((due) => ({
+      group: "documents",
+      id: `${due.vehicle}:${due.kind}`,
+      record: due.vehicle,
+      title: `${due.plate} · ${DOCUMENT_NAMES[due.kind]}`,
+      text:
+        due.daysLeft < 0
+          ? `${-due.daysLeft} gün geçti`
+          : due.daysLeft === 0
+            ? "Bugün bitiyor"
+            : `${due.daysLeft} gün kaldı`,
+      tone: due.daysLeft < 0 ? "danger" : "warning",
+    })),
+  }));
 
   const fleet = vehicleRecord(world);
   return {

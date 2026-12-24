@@ -32,12 +32,13 @@ const dashboardModule = (world: TripWorld): OperationTable => {
       input: nothing,
       run: () => {
         const today = clock.today();
-        const items = hooks.todayItems.flatMap((source) => source(today));
+        const parts = hooks.today.map((source) => source(today));
+        const items = parts.flatMap((part) => part.items ?? []);
         return {
           day: today,
           figures: Object.assign(
             {},
-            ...hooks.todayFigures.map((source) => source(today))
+            ...parts.map(({ figures }) => figures)
           ) as TodayFigures,
           items: [
             ...items.filter((item) => item.tone === "danger"),
