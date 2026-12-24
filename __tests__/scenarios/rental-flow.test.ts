@@ -383,6 +383,65 @@ describe("a rental that changes on its way (S05)", () => {
   });
 });
 
+describe("a consumer's deposit", () => {
+  it("pays what the law lets it, and the cleaning stays to be collected", () => {
+    const rental = openRental();
+    rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+    const man = rental.driver("Ali Demir");
+    const { id } = rental.save({
+      customer: man.id,
+      drivers: [{ customer: man.id }],
+    });
+    const source = rental.contractRef(id);
+    rental.call("billing.collect", {
+      source,
+      amount: tl(4_000),
+      method: "card",
+    });
+    const { deposit } = rental.call<{ deposit: string }>(
+      "billing.deposit.take",
+      {
+        source,
+        kind: "card_hold",
+        amount: tl(1_000),
+        holdRef: "123456",
+        holdExpiresOn: "2027-01-20",
+      }
+    );
+    rental.sign(rental.out(id));
+    rental.go("2026-12-26T12:00");
+    rental.sign(rental.back(id, { km: 41_500 }));
+    rental.call("rental.return.close", {
+      contract: id,
+      items: [
+        { kind: "extra_km", amount: tl(600) },
+        {
+          kind: "cleaning",
+          amount: tl(300),
+          note: "Koltuk yıkama",
+          documentNo: "TF-1",
+        },
+      ],
+    });
+    const capture = (amount: number) => ({
+      deposit,
+      amount,
+      reason: "Km aşımı",
+      isTold: true,
+    });
+    expect(
+      rental.refusal("billing.deposit.capture", capture(tl(900)))
+    ).toBeDefined();
+    rental.call("billing.deposit.capture", capture(tl(600)));
+    expect(
+      rental.detail(id).charges.map(({ kind, open }) => [kind, open])
+    ).toEqual([
+      ["extra_km", 0],
+      ["cleaning", tl(300)],
+    ]);
+  });
+});
+
 describe("a long rental (S06)", () => {
   it("charges each month once with its invoice's draft, and ends on its return", () => {
     const { rental, contract, firm } = ready();
@@ -535,6 +594,34 @@ describe("a contract before its handover", () => {
         },
       }).total
     ).toBe(1);
+  });
+
+  it("extended without a price list, the total typed is the extras' and the rent's", () => {
+    const rental = openRental();
+    const seat = rental.add("rates.extra", {
+      name: "Çocuk koltuğu",
+      sale_price: price(100),
+      per: "day",
+    });
+    const man = rental.driver("Ali Demir");
+    const { id } = rental.save({
+      customer: man.id,
+      drivers: [{ customer: man.id }],
+      extras: [{ extra: seat.id, qty: 1 }],
+      total: tl(4_400),
+      manualReason: "Liste yok",
+    });
+    rental.sign(rental.out(id));
+    rental.call("rental.extend", {
+      contract: id,
+      endsAt: "2026-12-28T12:00",
+      total: tl(6_600),
+      manualReason: "Anlaşma",
+    });
+    expect(rental.detail(id)).toMatchObject({
+      total: tl(6_600),
+      price: { days: 6, rental: tl(6_000) },
+    });
   });
 
   it("without a price list asks for the price, and by another class's for a free upgrade", () => {

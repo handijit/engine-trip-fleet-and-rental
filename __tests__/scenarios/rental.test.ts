@@ -438,6 +438,26 @@ describe("a rent cut at the return", () => {
     ).toMatchObject({ document: { accountId: other.id } });
   });
 
+  it("keeps whom the draft is made out to when the rental is extended", () => {
+    const { call, customer, detail, draft, id } = early();
+    const { id: invoice, version } = draft();
+    const other = customer("Kaya Ltd.", {
+      kind: "company",
+      tax_number: "1234567890",
+    });
+    call("billing.invoice.recipient", {
+      invoice,
+      version,
+      customer: other.id,
+    });
+    call("rental.extend", { contract: id, endsAt: "2026-12-28T12:00" });
+    const { invoices, total } = detail(id);
+    expect(invoices).toMatchObject([{ payable: total, isFinal: false }]);
+    expect(
+      call("billing.invoice.detail", { invoice: invoices[0]?.id })
+    ).toMatchObject({ document: { accountId: other.id } });
+  });
+
   it("leaves an issued invoice as printed, says what it is over by, and is invoiced anew", () => {
     const { back, call, close, detail, draft, id } = early();
     const { id: invoice, version } = draft();

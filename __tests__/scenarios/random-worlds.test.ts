@@ -619,11 +619,10 @@ const INVARIANTS: readonly Invariant<World>[] = [
         )
         .rows.flatMap(({ id, km, plate }) => {
           const last = world.host
-            .call<{ km: number; isTrusted: boolean; isVoided: boolean }[]>(
-              "vehicles.meter.history",
-              { vehicle: id }
-            )
-            .find((row) => row.isTrusted && !row.isVoided);
+            .call<{
+              rows: { km: number; isTrusted: boolean; isVoided: boolean }[];
+            }>("vehicles.meter.history", { vehicle: id })
+            .rows.find((row) => row.isTrusted && !row.isVoided);
           return (last?.km ?? null) === km ? [] : [`${plate}: ${String(km)}`];
         }),
   },
@@ -861,6 +860,10 @@ describe("S13: random worlds keep section 3.4's promises", () => {
           "sell",
           "deliver",
           "spend",
+          // A deposit is cut only of what a rental on its way owes: seldom met by chance.
+          "collect",
+          "deposit",
+          "deposit",
           ...Object.keys(STEPS),
         ],
         run,

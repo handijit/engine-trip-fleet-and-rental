@@ -388,6 +388,18 @@ describe("what was paid for a sale", () => {
     expect(advance + tradein + collected + credit + open).toBe(tl(1_000_000));
   });
 
+  it("shows a down payment that went to an older debt as nothing of this sale", () => {
+    const g = sold(100_000);
+    g.deliver(g.deal);
+    expect(g.detail(g.deal).money).toMatchObject({
+      advance: 0,
+      tradein: tl(300_000),
+      elsewhere: tl(100_000),
+      open: tl(700_000),
+      payments: [{ amount: 0, isAdvance: true }],
+    });
+  });
+
   it("prints the protocol again as it was handed out", () => {
     const g = sold();
     const { deal } = g;
