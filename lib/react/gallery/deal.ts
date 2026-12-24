@@ -49,7 +49,15 @@ type DealDetail = {
     readonly stockVehicle: string | null;
   } | null;
   readonly money: {
+    /** The down payments; once delivered, what of them closed this sale's debt. */
     readonly advance: number;
+    /** Collected after the delivery. */
+    readonly collected: number;
+    readonly tradein: number;
+    /** From what the buyer's account already had. */
+    readonly credit: number;
+    /** Of the down payments and the trade-in, what is not this sale's. */
+    readonly elsewhere: number;
     readonly open: number;
     readonly payments: readonly {
       readonly id: string;
@@ -57,6 +65,7 @@ type DealDetail = {
       readonly date: string;
       readonly method: string;
       readonly amount: number;
+      readonly isAdvance: boolean;
     }[];
   };
   readonly missing: readonly string[];

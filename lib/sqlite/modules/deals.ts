@@ -64,15 +64,15 @@ const dealsModule = (
 
   const refOf = (deal: string) => ({ type: TRIP_RECORD_TYPES.deal, id: deal });
   /** What was taken for a sale before its debt was written. */
-  const advances = (deal: string) =>
-    treasury.movements({
-      sourceType: TRIP_RECORD_TYPES.deal,
-      sourceId: deal,
-      kinds: ["down_payment"],
-      onlyStanding: true,
-    }).rows;
   const advanceOf = (deal: string): number =>
-    advances(deal).reduce((sum, { amount }) => sum + amount, 0);
+    treasury
+      .movements({
+        sourceType: TRIP_RECORD_TYPES.deal,
+        sourceId: deal,
+        kinds: ["down_payment"],
+        onlyStanding: true,
+      })
+      .rows.reduce((sum, { amount }) => sum + amount, 0);
   const openOf = (deal: string): number =>
     ledger
       .sourceDebts({ sourceType: TRIP_RECORD_TYPES.deal, sourceId: deal })
@@ -113,17 +113,16 @@ const dealsModule = (
       name: "t.code",
       read: (row) => {
         const price = row["price"] as number;
-        const paid =
-          row["stage"] === "delivered"
-            ? price - openOf(row.id)
-            : advanceOf(row.id);
+        const { advance, collected, taken } = deals.moneyOf(row as never);
+        const paid = advance + collected;
         return {
+          advance: taken,
           paid,
           left:
             row["stage"] === "cancelled"
               ? 0
               : row["stage"] === "delivered"
-                ? price - paid
+                ? openOf(row.id)
                 : Math.max(
                     0,
                     price - ((row["tradein_value"] ?? 0) as number) - paid
@@ -559,15 +558,8 @@ const dealsModule = (
                     stockVehicle: tradein["stock_vehicle"],
                   },
             money: {
-              advance: advanceOf(dealId),
+              ...deals.moneyOf(deal as never),
               open: openOf(dealId),
-              payments: advances(dealId).map((row) => ({
-                id: row.id,
-                number: row.number,
-                date: row.date,
-                method: row.method,
-                amount: row.amount,
-              })),
             },
             missing: isDelivered ? [] : deals.missing(deal, soldOn),
             canTakeBack: isDelivered && whyStays(deal) === null,

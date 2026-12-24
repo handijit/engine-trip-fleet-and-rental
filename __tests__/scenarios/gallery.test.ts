@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { openGallery } from "../support/gallery";
 import { attach, DAY, tl } from "../support/trip";
-import type { Row } from "../support/trip";
+import type { Row, Trip } from "../support/trip";
 
 type Invoice = {
   document: {
@@ -295,6 +295,129 @@ describe("S08: a shared and a consigned vehicle", () => {
     // One sold for what its owner gets has no brokerage to invoice.
     const even = g.open(consigned("34 KNS 11"), buyer, 500_000);
     expect(g.deliver(even).invoice).toBeNull();
+  });
+});
+
+describe("what was paid for a sale", () => {
+  /** 1.000.000 TL, with a vehicle of 300.000 TL and 100.000 TL down. */
+  const sold = (debt = 0) => {
+    const g = openGallery();
+    const buyer = g.customer("Alan Kişi", { opening_balance: tl(debt) });
+    const egea = g.bought();
+    g.file(egea);
+    const deal = g.open(egea, buyer, 1_000_000, {
+      tradein: g.appraise(buyer, { purpose: "tradein" }).id,
+      tradein_value: tl(300_000),
+    });
+    const pay = (of: Row, lira: number) =>
+      g.call("billing.collect", {
+        source: g.dealRef(of),
+        amount: tl(lira),
+        method: "wire_transfer",
+      });
+    pay(deal, 100_000);
+    return { ...g, buyer, deal, pay };
+  };
+  const rowOf = (g: Pick<Trip, "get">, deal: Row) =>
+    g.get("deals.deal", deal.id);
+
+  it("tells the down payment, the trade-in and what came after the delivery apart", () => {
+    const g = sold();
+    const { deal, pay } = g;
+    expect(rowOf(g, deal)).toMatchObject({
+      paid: tl(100_000),
+      left: tl(600_000),
+    });
+    g.deliver(deal);
+    expect(rowOf(g, deal)).toMatchObject({
+      paid: tl(100_000),
+      left: tl(600_000),
+    });
+    pay(deal, 250_000);
+    // Taken on the customer's own page: it closes the same debt.
+    g.call("billing.collect", {
+      customer: g.buyer.id,
+      amount: tl(50_000),
+      method: "cash",
+    });
+    expect(g.detail(deal).money).toMatchObject({
+      advance: tl(100_000),
+      tradein: tl(300_000),
+      collected: tl(300_000),
+      credit: 0,
+      elsewhere: 0,
+      open: tl(300_000),
+      payments: [
+        { amount: tl(100_000), isAdvance: true },
+        { amount: tl(250_000), isAdvance: false },
+        { amount: tl(50_000), isAdvance: false },
+      ],
+    });
+    expect(rowOf(g, deal)).toMatchObject({
+      paid: tl(400_000),
+      left: tl(300_000),
+    });
+  });
+
+  it("shows the payments of a sale without a down payment", () => {
+    const g = openGallery();
+    const egea = g.bought();
+    g.file(egea);
+    const deal = g.open(egea, g.customer("Alan Kişi"), 900_000);
+    g.deliver(deal);
+    g.call("billing.collect", {
+      source: g.dealRef(deal),
+      amount: tl(900_000),
+      method: "wire_transfer",
+    });
+    expect(g.detail(deal).money).toMatchObject({
+      advance: 0,
+      collected: tl(900_000),
+      open: 0,
+      payments: [{ amount: tl(900_000), isAdvance: false }],
+    });
+  });
+
+  it("adds up when an older debt took a part", () => {
+    const g = sold(40_000);
+    g.deliver(g.deal);
+    const { advance, collected, credit, elsewhere, open, tradein } = g.detail(
+      g.deal
+    ).money;
+    expect(elsewhere).toBe(tl(40_000));
+    expect(advance + tradein + collected + credit + open).toBe(tl(1_000_000));
+  });
+
+  it("prints the protocol again as it was handed out", () => {
+    const g = sold();
+    const { deal } = g;
+    const print = () => g.text(g.print("sale-protocol", deal.id).html);
+    const handOut = (): string => {
+      const text = print();
+      g.call("outputs.keep", {
+        items: [{ output: "sale-protocol", record: deal.id }],
+      });
+      return text;
+    };
+    expect(handOut()).toContain("100.000,00 TL");
+    // Another down payment while the sale is open: other terms, another paper.
+    g.pay(deal, 50_000);
+    const second = handOut();
+    expect(second).toContain("150.000,00 TL");
+    expect(second).toContain("550.000,00 TL");
+    g.deliver(deal, { km: 90_050 });
+    g.pay(deal, 250_000);
+    g.clock.now += 2 * 86_400_000;
+    expect(print()).toBe(second);
+  });
+
+  it("says the down payment alone on a protocol first printed after the delivery", () => {
+    const g = sold();
+    g.deliver(g.deal);
+    g.pay(g.deal, 250_000);
+    const text = g.text(g.print("sale-protocol", g.deal.id).html);
+    expect(text).toMatch(/Alınan kapora\s*100\.000,00 TL/);
+    expect(text).toMatch(/Kalan\s*600\.000,00 TL/);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DAY, insert, openTrip, tl } from "../support/trip";
+import { attach, DAY, insert, openTrip, tl } from "../support/trip";
 import type { Row, Trip, Values } from "../support/trip";
 
 const STOCK = "stock.vehicle";
@@ -89,6 +89,31 @@ describe("a stock vehicle", () => {
     // It is the stock's until it is given a class: the fleet's list does not have it.
     expect(trip.list("vehicles.vehicle").total).toBe(0);
     expect(trip.refusal("stock.summary", { vehicle: "yok" })).toBe("NOT_FOUND");
+  });
+
+  it("wants a paper's file, a report's number and day", () => {
+    const trip = openTrip();
+    const egea = trip.add(STOCK, {
+      plate: "34 ABC 123",
+      make: "Fiat",
+      model: "Egea",
+      model_year: 2022,
+      ownership: "own",
+      acquired_on: "2026-12-01",
+      purchase_price: tl(500_000),
+    });
+    const missing = () => summary(trip, egea)["missingFile"];
+    const bare = { file_name: "" };
+    attach(trip, "trip.stock_vehicle", egea.id, "Ruhsat", bare);
+    attach(trip, "trip.stock_vehicle", egea.id, "Fotoğraf", bare);
+    attach(trip, "trip.stock_vehicle", egea.id, "Ekspertiz raporu", {
+      ...bare,
+      number: "EKS-1",
+      issued_on: "2026-12-20",
+    });
+    expect(missing()).toEqual(["Ruhsat", "Fotoğraf"]);
+    attach(trip, "trip.stock_vehicle", egea.id, "Ruhsat");
+    expect(missing()).toEqual(["Fotoğraf"]);
   });
 
   it("asks for what its ownership needs", () => {

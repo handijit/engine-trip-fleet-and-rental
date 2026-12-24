@@ -451,18 +451,19 @@ const MoneyTab = ({
               term: "Satış fiyatı",
               description: formatMoney(deal.price as never),
             },
-            ...(deal.tradein_value === null
-              ? []
-              : [
-                  {
-                    term: "Takas değeri",
-                    description: formatMoney(-deal.tradein_value as never),
-                  },
-                ]),
-            {
-              term: "Tahsil edilen",
-              description: formatMoney(deal.paid as never),
-            },
+            ...(
+              [
+                ["Takas değeri", money.tradein],
+                ["Alınan kapora", money.advance],
+                ["Teslimden sonra tahsil edilen", money.collected],
+                ["Müşterinin hesabındaki alacaktan", money.credit],
+              ] as const
+            )
+              .filter(([, amount]) => amount !== 0)
+              .map(([term, amount]) => ({
+                term,
+                description: formatMoney(-amount as never),
+              })),
             {
               term: "Kalan",
               description: formatMoney(deal.left as never),
@@ -470,6 +471,11 @@ const MoneyTab = ({
             },
           ]}
         />
+        {money.elsewhere > 0 && (
+          <Alert tone="info">
+            {`Kapora ve takasın ${formatMoney(money.elsewhere as never)} tutarı bu satışa sayılmadı; müşterinin önceki borcunu kapattı ya da hesabında duruyor.`}
+          </Alert>
+        )}
       </ContentCard>
       <TableCard title="Alınan ödemeler">
         <DataTable<DealDetail["money"]["payments"][number]>
@@ -489,6 +495,11 @@ const MoneyTab = ({
               key: "number",
               label: "Makbuz",
               render: (row) => row.number ?? "–",
+            },
+            {
+              key: "what",
+              label: "Ne için",
+              render: (row) => (row.isAdvance ? "Kapora" : "Tahsilat"),
             },
             {
               key: "method",

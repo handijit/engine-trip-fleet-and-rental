@@ -1,6 +1,7 @@
 import type { LineInput } from "@handijitcom/domain-commercial-document";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import {
+  APPRAISAL,
   DEAL,
   distribute,
   isReportFresh,
@@ -32,6 +33,36 @@ const DEALER_VAT = 100;
 type Report = { readonly number: string; readonly issuedOn: string | null };
 
 /** What the sales' operations, papers and money read of a sale. */
+/** A payment, with what of it was for the sale. */
+type Paid = {
+  readonly id: string;
+  readonly number: string | null;
+  readonly date: string;
+  readonly method: string;
+  readonly amount: number;
+};
+type DealPayment = Paid & { readonly isAdvance: boolean };
+type DealRow = {
+  readonly id: string;
+  readonly stage: string;
+  readonly tradein: string | null;
+  readonly tradein_value: number | null;
+};
+/** What was paid for a sale; once it is delivered, what of each closed its debt. */
+type DealMoney = {
+  /** The down payments as they were taken. */
+  readonly taken: number;
+  /** The down payments. */
+  readonly advance: number;
+  /** What was collected after the delivery. */
+  readonly collected: number;
+  readonly tradein: number;
+  /** What the buyer's account already had for them. */
+  readonly credit: number;
+  /** What of the down payments and the trade-in is not this sale's: an older debt took it, or it is left. */
+  readonly elsewhere: number;
+  readonly payments: readonly DealPayment[];
+};
 type Deals = {
   readonly need: (id: string) => RecordServiceRow;
   readonly vehicleOf: (deal: RecordServiceRow) => RecordServiceRow;
@@ -45,6 +76,8 @@ type Deals = {
   readonly reportOf: (stockVehicle: string) => Report | null;
   /** Why the regulation asks no report and gives no warranty; empty: it does. */
   readonly exemption: (deal: RecordServiceRow, soldOn: string) => string;
+  /** What was paid for it and with what. */
+  readonly moneyOf: (deal: DealRow) => DealMoney;
   /** What keeps it from being delivered on that notary day. */
   readonly missing: (deal: RecordServiceRow, notaryOn: string) => string[];
 };
@@ -83,7 +116,81 @@ const createDeals = (world: TripWorld): Deals => {
       soldOn
     );
   };
+  // What closed a delivered sale's debt: the money's own movement, or the credit it came from.
+  const closedBy = data.db.prepare(
+    `SELECT m.id AS id, m.number AS number, m.date AS date, m.method AS method, m.kind AS kind,
+       c.source_type AS type, c.source_id AS source, SUM(al.amount) AS amount
+     FROM party_movement d
+     JOIN party_allocation al ON al.debit_id = d.id AND al.reversal_of IS NULL AND al.reversed_by IS NULL
+     JOIN party_movement c ON c.id = al.credit_id
+     LEFT JOIN treasury_movement m ON c.source_type = 'treasury.movement' AND m.id = c.source_id
+     WHERE d.source_type = '${TRIP_RECORD_TYPES.deal}' AND d.source_id = ? AND d.side = 'debit'
+       AND d.reversal_of IS NULL AND d.reversed_by IS NULL
+     GROUP BY c.id ORDER BY m.date, m.id`
+  );
+  const moneyOf = (deal: DealRow): DealMoney => {
+    const downs = world.services.treasury.movements({
+      sourceType: TRIP_RECORD_TYPES.deal,
+      sourceId: deal.id,
+      kinds: ["down_payment"],
+      onlyStanding: true,
+    }).rows;
+    const all = downs.reduce((sum, { amount }) => sum + amount, 0);
+    const offered = deal.tradein_value ?? 0;
+    const paid = (
+      isAdvance: boolean,
+      { amount, date, id, method, number }: Paid
+    ): DealPayment => ({ amount, date, id, isAdvance, method, number });
+    if (deal.stage !== "delivered")
+      return {
+        taken: all,
+        advance: all,
+        collected: 0,
+        tradein: offered,
+        credit: 0,
+        elsewhere: 0,
+        payments: downs.map((row) => paid(true, row as Paid)),
+      };
+    const closing = closedBy.all(deal.id) as (Paid & {
+      kind: string | null;
+      type: string | null;
+      source: string | null;
+    })[];
+    const sum = (rows: readonly { readonly amount: number }[]): number =>
+      rows.reduce((total, { amount }) => total + amount, 0);
+    const closedHere = new Map(closing.map((row) => [row.id, row.amount]));
+    const later = closing.filter(
+      ({ id, kind }) => id !== null && kind !== "down_payment"
+    );
+    const parts = downs.map((row) => ({
+      ...(row as Paid),
+      amount: closedHere.get(row.id) ?? 0,
+    }));
+    const given =
+      deal.tradein === null
+        ? null
+        : world.record(APPRAISAL.id).get(deal.tradein)?.["stock_vehicle"];
+    const tradein = sum(
+      closing.filter(
+        ({ source, type }) =>
+          type === TRIP_RECORD_TYPES.stockVehicle && source === given
+      )
+    );
+    return {
+      taken: all,
+      advance: sum(parts),
+      collected: sum(later),
+      tradein,
+      credit: sum(closing) - sum(parts) - sum(later) - tradein,
+      elsewhere: all - sum(parts) + offered - tradein,
+      payments: [
+        ...parts.map((row) => paid(true, row)),
+        ...later.map((row) => paid(false, row)),
+      ],
+    };
+  };
   return {
+    moneyOf,
     need: (deal) => {
       const row = world.record(DEAL.id).get(deal);
       if (row === null) throw tripError("NOT_FOUND", "Satış bulunamadı.");

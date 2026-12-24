@@ -9,8 +9,12 @@ type DealDetail = {
   tradein: { id: string; stockVehicle: string | null } | null;
   money: {
     advance: number;
+    collected: number;
+    tradein: number;
+    credit: number;
+    elsewhere: number;
     open: number;
-    payments: { id: string; amount: number }[];
+    payments: { id: string; amount: number; isAdvance: boolean }[];
   };
   missing: string[];
   exemption: string;

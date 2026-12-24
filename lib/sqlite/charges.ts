@@ -67,11 +67,12 @@ const createCharges = (
   };
   const contractOf = (line: string) =>
     contracts.need(contracts.lines.require(line)["contract_id"] as string);
+  /** Its paper itself: one written down without its file proves nothing. */
   const hasFile = (contract: string, category: string): boolean =>
     data.db
       .prepare(
         `SELECT 1 FROM attachment_document WHERE entity_type = ? AND entity_id = ?
-           AND category = ? AND deleted_at IS NULL`
+           AND category = ? AND file_name <> '' AND deleted_at IS NULL`
       )
       .get(TRIP_RECORD_TYPES.contract, contract, category) !== undefined;
 

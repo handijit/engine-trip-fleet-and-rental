@@ -10,6 +10,12 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- A sale's money tells the down payment, the trade-in, what was collected after the delivery and what the buyer's
+  account already had apart, and lists every payment. The preliminary protocol says the down payment alone, and
+  one handed out is printed again as it was.
+- Bugün reads a large stock's missing papers in one query.
+- domain-attachment 2: a paper written down without its file does not stand for a registration, a photograph, an
+  expert's report on a rental or a value loss agreement; a gallery's expert report needs its number and day.
 - A rental's typed total is of the days it was typed for: another number of days brings the list's price
   back, and the screen says both amounts before saving (new rental, edit, extension). An invoice's
   draft follows a contract saved again and an extension.
@@ -51,6 +57,6 @@ All notable changes to this package are documented here. The format follows
 - A paper is kept in the step that issues it, whole or not at all; one only looked at follows its
   record, and one printed or saved as a PDF stays as it was given (`outputs.keep`).
 - "Örnek veriyi sil" is never refused: what the company built on stays, the rest goes.
-- Requires @handijitcom/engine-kit ^2.26.0, @handijitcom/app-kit ^8.20.1, @handijitcom/data ^2.18.0,
-  @handijitcom/doc-template ^1.8.0, @handijitcom/document-theme ^1.8.1, @handijitcom/electron ^2.7.0
-  and @handijitcom/ui ^4.24.1.
+- Requires @handijitcom/engine-kit ^2.28.0, @handijitcom/app-kit ^8.21.0, @handijitcom/data ^2.19.0,
+  @handijitcom/doc-template ^1.8.0, @handijitcom/document-theme ^1.9.0, @handijitcom/electron ^2.7.0,
+  @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.0 and @handijitcom/ui ^4.25.0.

@@ -1,6 +1,7 @@
 import { useFormSave } from "@handijitcom/app-kit/program-react";
 import { todayIso } from "@handijitcom/app-kit";
 import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
+import { hasFile } from "@handijitcom/domain-attachment";
 import type {
   AttachmentApi,
   AttachmentDocument,
@@ -53,6 +54,14 @@ const CATEGORIES: Readonly<
   [TRIP_RECORD_TYPES.handover]: HANDOVER_FILES,
 };
 
+/** Records with papers followed by their number and days: these may stand without their file. */
+const FOLLOWED: ReadonlySet<string> = new Set([
+  "party.account",
+  TRIP_RECORD_TYPES.appraisal,
+  TRIP_RECORD_TYPES.stockVehicle,
+  TRIP_RECORD_TYPES.vehicle,
+]);
+
 /** Belgeler: the files kept beside a record. */
 const FilesTab = ({
   type,
@@ -78,6 +87,7 @@ const FilesTab = ({
       {...(category === undefined ? {} : { defaultCategory: category })}
       today={todayIso()}
       hasOpenButton
+      canAddWithoutFile={FOLLOWED.has(type)}
       // The record's next step is the page's main button.
       isAddPrimary={false}
       {...(onChange === undefined ? {} : { onChange })}
@@ -149,11 +159,24 @@ const MissingPapers = ({
   const [report, setReport] = useState<AttachmentDocument | null>(null);
   const entity = { type: TRIP_RECORD_TYPES.stockVehicle, id };
   const add = async (api: AttachmentApi, category: string): Promise<void> => {
-    const outcomes = await api.pick({
-      entity,
-      category,
-      ...(category === PHOTO ? { purpose: "photo" as const } : {}),
-    });
+    const purpose = category === PHOTO ? { purpose: "photo" as const } : {};
+    // One written down without its file takes the file; a new report is a paper of its own.
+    const waiting =
+      category === REPORT
+        ? undefined
+        : (await api.list(entity)).find(
+            (each) => each.category === category && !hasFile(each)
+          );
+    const outcomes =
+      waiting === undefined
+        ? await api.pick({ entity, category, ...purpose })
+        : [
+            await api.pickVersion({
+              documentId: waiting.id,
+              version: waiting.version,
+              ...purpose,
+            }),
+          ].filter((outcome) => outcome !== null);
     let added: AttachmentDocument | null = null;
     for (const outcome of outcomes)
       if (outcome.status === "rejected")

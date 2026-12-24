@@ -36,7 +36,13 @@ import type { Appraisals } from "../appraisals";
 import { day, id } from "../input";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
-import { CARD_JOINS, cardSelect, KM_SQL, vehicleUse } from "../vehicle-card";
+import {
+  CARD_JOINS,
+  cardSelect,
+  KM_SQL,
+  plateSql,
+  vehicleUse,
+} from "../vehicle-card";
 import { EVERY_ROW } from "../search";
 import type { TripWorld } from "../world";
 
@@ -60,13 +66,18 @@ const REQUIRED = DOCUMENT_CATEGORIES.filter(({ isRequired }) => isRequired).map(
 /** The papers a stock card has: its own, and those of the appraisal it came from. */
 const FILES = `attachment_document a WHERE a.deleted_at IS NULL AND (a.entity_type, a.entity_id) IN (
     VALUES ('${TRIP_RECORD_TYPES.stockVehicle}', t.id), ('${TRIP_RECORD_TYPES.appraisal}', t.appraisal_id))`;
-/** The required papers a stock card lacks, as a JSON list; a report is not asked of an old vehicle. */
+/**
+ * The required papers a stock card lacks, as a JSON list; a report is not asked of an old vehicle.
+ * A paper written down without its file does not count, but a report is followed by its number and
+ * its day.
+ */
 const missingSql = (today: string): string => `(SELECT json_group_array(r.value)
   FROM json_each('${JSON.stringify(REQUIRED)}') r
   WHERE NOT (r.value = '${REPORT}' AND (
       ${today.slice(0, 4)} - COALESCE(p.model_year, 9999) > ${String(MAX_AGE)}
       OR COALESCE(${KM_SQL}, 0) > ${String(MAX_KM)}))
-    AND NOT EXISTS (SELECT 1 FROM ${FILES} AND a.category = r.value))`;
+    AND NOT EXISTS (SELECT 1 FROM ${FILES} AND a.category = r.value
+      AND (a.file_name <> '' OR r.value = '${REPORT}')))`;
 
 const TEXTS = [
   "location",
@@ -483,7 +494,6 @@ const stockModule = (
       offset: 0,
       limit: EVERY_ROW,
     });
-  const activeOnly = { status: ["in_stock", "reserved"] } as never;
 
   /** The listing of one vehicle, from the text of Stok araçlar › Kurallar. */
   const listingOf = (row: RecordServiceRow): string => {
@@ -508,23 +518,41 @@ const stockModule = (
     });
   };
 
-  hooks.today.push(() => {
-    const { rows } = rowsOf(activeOnly);
-    return {
-      figures: {
-        inStock: rows.length,
-        aging: rows.filter((row) => row["is_aging"] === true).length,
-      },
-    };
+  hooks.today.push((today) => {
+    const figures = data.db
+      .prepare(
+        `SELECT COUNT(*) AS inStock, COUNT(*) FILTER (WHERE ${daysSql(today)} > ?) AS aging
+         FROM trip_stock_vehicle t WHERE t.status IN ${ACTIVE} AND t.deleted_at IS NULL`
+      )
+      .get(setting("stock.agingDays")) as { inStock: number; aging: number };
+    return { figures };
   });
-  hooks.today.push(() => ({
-    items: rowsOf({ "file-missing": true } as never).rows.map((row) => ({
+  // Every vehicle for sale is asked once what its file lacks, and nothing else of it is read.
+  hooks.today.push((today) => ({
+    items: (
+      data.db
+        .prepare(
+          `WITH asked AS MATERIALIZED (SELECT t.id AS id, o.code AS code,
+             TRIM(p.make || ' ' || p.model || ' ' || COALESCE(p.model_year, '')) AS title,
+             ${missingSql(today)} AS missing
+           FROM trip_stock_vehicle t ${CARD_JOINS}
+           WHERE t.status IN ${ACTIVE} AND t.deleted_at IS NULL)
+           SELECT id, ${plateSql("code")} AS plate, title, missing FROM asked
+           WHERE missing <> '[]' ORDER BY code, id`
+        )
+        .all() as {
+        id: string;
+        plate: string;
+        title: string;
+        missing: string;
+      }[]
+    ).map(({ id: stock, plate, title, missing }) => ({
       group: "stock-file",
-      id: row.id,
-      record: row.id,
-      title: `${String(row["plate"])} · ${String(row["title"])}`,
-      text: `Belgesi eksik: ${missingFile(world, row.id).join(", ")}`,
-      tone: "danger",
+      id: stock,
+      record: stock,
+      title: `${plate} · ${title}`,
+      text: `Belgesi eksik: ${(JSON.parse(missing) as string[]).join(", ")}`,
+      tone: "danger" as const,
     })),
   }));
 

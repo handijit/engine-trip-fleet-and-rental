@@ -1,3 +1,4 @@
+import { sha256Hex } from "@handijitcom/data/sqlite";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import { damageRows, damageSketchImage } from "@handijitcom/domain-vehicle";
 import type { SketchMark, VehicleBody } from "@handijitcom/domain-vehicle";
@@ -105,71 +106,92 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
     const { delivered_at: at, stage } = deals.need(id);
     return (at as string | null) ?? stage === "cancelled";
   };
+  /** What the protocol says of the sale, but the day it is printed on. */
+  const protocolOf = (id: string) => {
+    const deal = deals.need(id);
+    const vehicle = deals.vehicleOf(deal);
+    const report = deals.reportOf(vehicle.id);
+    return {
+      ...heading("sale-protocol"),
+      code: deal["code"],
+      licenceNo: setting<string>("company.licenceNo"),
+      buyer: personOf(world, deal["buyer"] as string),
+      vehicle: {
+        plate: vehicle["plate"],
+        title: [
+          vehicle["make"],
+          vehicle["model"],
+          vehicle["trim_level"],
+          vehicle["model_year"],
+        ]
+          .filter(Boolean)
+          .join(" "),
+        vin: vehicle["vin"],
+        km: vehicle["km"] === null ? "" : `${kmText(vehicle["km"])} km`,
+      },
+      price: deal["price"],
+      paymentWay: labelOf(DEAL_PAYMENT_WAYS, deal["payment_way"]),
+      tradein:
+        deal["tradein"] === null
+          ? ""
+          : (world.record(APPRAISAL.id).get(deal["tradein"] as string)?.[
+              "title"
+            ] as string),
+      paid: deal["advance"],
+      // What the two agreed on, whatever was paid since.
+      left: Math.max(
+        0,
+        (deal["price"] as number) -
+          ((deal["tradein_value"] ?? 0) as number) -
+          (deal["advance"] as number)
+      ),
+      notaryOn: deal["notary_on"],
+      damage:
+        [
+          paintText(world, vehicle["object_id"] as string),
+          vehicle["damage_record"],
+        ]
+          .filter(Boolean)
+          .join("; ") || "belirtilmedi",
+      report:
+        report === null
+          ? "yok"
+          : [
+              report.number,
+              report.issuedOn === null ? "" : dayText(report.issuedOn),
+            ]
+              .filter(Boolean)
+              .join(", ") || "araç dosyasında",
+      exemption: deals.exemption(
+        deal,
+        (deal["notary_on"] as string | null) ?? clock.today()
+      ),
+    };
+  };
+  const lastProtocol = world.data.db.prepare(
+    `SELECT document FROM doctemplate_print WHERE output = 'sale-protocol' AND record_id = ?
+       AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1`
+  );
   outputs.register({
     code: "sale-protocol",
     layouts: { A4: SALE_PROTOCOL },
     title: title("sale-protocol"),
-    frozen: isFinal,
+    // One handed out stays as it was given. While the sale is open other terms are another paper;
+    // once it is over, the last one handed out is the protocol.
+    frozen: (id) => {
+      const last = lastProtocol.get(id) as { document: string } | undefined;
+      return isFinal(id) !== false && last !== undefined
+        ? last.document
+        : sha256Hex(JSON.stringify(protocolOf(id)));
+    },
     live: (id) => ({
       stamp: deals.need(id)["stage"] === "cancelled" ? "İPTAL" : "",
     }),
-    data: (id, company) => {
-      const deal = deals.need(id);
-      const vehicle = deals.vehicleOf(deal);
-      const report = deals.reportOf(vehicle.id);
-      return {
-        company,
-        ...heading("sale-protocol"),
-        code: deal["code"],
-        today: clock.today(),
-        licenceNo: setting<string>("company.licenceNo"),
-        buyer: personOf(world, deal["buyer"] as string),
-        vehicle: {
-          plate: vehicle["plate"],
-          title: [
-            vehicle["make"],
-            vehicle["model"],
-            vehicle["trim_level"],
-            vehicle["model_year"],
-          ]
-            .filter(Boolean)
-            .join(" "),
-          vin: vehicle["vin"],
-          km: vehicle["km"] === null ? "" : `${kmText(vehicle["km"])} km`,
-        },
-        price: deal["price"],
-        paymentWay: labelOf(DEAL_PAYMENT_WAYS, deal["payment_way"]),
-        tradein:
-          deal["tradein"] === null
-            ? ""
-            : (world.record(APPRAISAL.id).get(deal["tradein"] as string)?.[
-                "title"
-              ] as string),
-        paid: deal["paid"],
-        left: deal["left"],
-        notaryOn: deal["notary_on"],
-        damage:
-          [
-            paintText(world, vehicle["object_id"] as string),
-            vehicle["damage_record"],
-          ]
-            .filter(Boolean)
-            .join("; ") || "belirtilmedi",
-        report:
-          report === null
-            ? "yok"
-            : [
-                report.number,
-                report.issuedOn === null ? "" : dayText(report.issuedOn),
-              ]
-                .filter(Boolean)
-                .join(", ") || "araç dosyasında",
-        exemption: deals.exemption(
-          deal,
-          (deal["notary_on"] as string | null) ?? clock.today()
-        ),
-      };
-    },
+    data: (id, company) => ({
+      company,
+      today: clock.today(),
+      ...protocolOf(id),
+    }),
   });
   outputs.register({
     code: "delivery-slip",
