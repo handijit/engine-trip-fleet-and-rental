@@ -287,6 +287,14 @@ describe("S08: a shared and a consigned vehicle", () => {
     expect(g.text(g.print("profit-statement", deal.id).html)).toContain(
       "Araç sahibine ödenecek -500.000,00 TL"
     );
+    // Their statement says what they were paid, not what they paid; a buyer's is the other way.
+    const statement = g.text(g.print("account-statement", owner.id).html);
+    for (const said of ["Hesap sahibi", "Ödenen", "Alacak", "Kalan"])
+      expect(statement).toContain(said);
+    expect(statement).not.toContain("Müşteri");
+    expect(g.text(g.print("account-statement", buyer.id).html)).not.toContain(
+      "Hesap sahibi"
+    );
     // One sold for what its owner gets has no brokerage to invoice.
     const even = g.open(consigned("34 KNS 11"), buyer, 500_000);
     expect(g.deliver(even).invoice).toBeNull();
