@@ -1,4 +1,5 @@
 import { formatMoney } from "@handijitcom/app-kit";
+import { useCompanyVatRate } from "@handijitcom/app-kit/program-react";
 import {
   expenseVat,
   isVatFar,
@@ -42,7 +43,8 @@ const useExpenseEnd = ({
   /** The VAT of the supplier's paper, null when emptied; without it the calculated one stands. */
   const [written, setWritten] = useState<number | null | undefined>();
   const [isAsking, setIsAsking] = useState(false);
-  const calculated = expenseVat(kind, amount ?? 0);
+  const rate = useCompanyVatRate() ?? 0;
+  const calculated = expenseVat(kind, amount ?? 0, rate);
   const shown = written === undefined ? calculated : written;
   const vat = amount === null ? 0 : (shown ?? 0);
   return {

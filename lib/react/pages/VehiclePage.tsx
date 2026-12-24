@@ -11,6 +11,8 @@ import {
   useEngine,
   useLoad,
   ReasonDialog,
+  ListCount,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
 import {
   FORM_FIELDS,
@@ -119,19 +121,18 @@ const VehiclePage = ({
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
     const year = todayIso().slice(0, 4);
-    const [vehicle, plans, readings, profit] = await Promise.all([
+    const [vehicle, plans, profit] = await Promise.all([
       call<Vehicle>("vehicles.vehicle:get", id),
       has("upkeep")
         ? call<readonly Plan[]>("upkeep.plan.list", { vehicle: id })
         : [],
-      call<readonly Reading[]>("vehicles.meter.history", { vehicle: id }),
       call<Profit>("vehicles.profit", {
         vehicle: id,
         from: `${year}-01-01`,
         to: `${year}-12-31`,
       }),
     ]);
-    return { vehicle, plans, readings, profit };
+    return { vehicle, plans, profit };
   }, [id, round]);
   const vehicle = load.data?.vehicle ?? null;
   const plans = load.data?.plans ?? [];
@@ -291,7 +292,7 @@ const VehiclePage = ({
                       vehicle={id}
                       plans={plans}
                       onChanged={changed}
-                      readings={load.data?.readings ?? []}
+                      round={round}
                       onDialog={setDialog}
                       onConfirm={(reading) =>
                         void act(async () => {
@@ -573,7 +574,7 @@ const nextOf = (plan: Plan, today: string): ReactElement | string =>
 const UpkeepTab = ({
   vehicle,
   plans,
-  readings,
+  round,
   onChanged,
   onDialog,
   onConfirm,
@@ -581,11 +582,15 @@ const UpkeepTab = ({
   readonly vehicle: string;
   readonly plans: readonly Plan[];
   readonly onChanged: () => void;
-  readonly readings: readonly Reading[];
+  /** Changes when something was saved: the readings are read again. */
+  readonly round: number;
   readonly onDialog: (dialog: Dialog) => void;
   readonly onConfirm: (reading: Reading) => void;
 }): ReactElement => {
   const { call } = useEngine();
+  const readings = useMoreList<Reading>("vehicles.meter.history", { vehicle }, [
+    round,
+  ]);
   const today = todayIso();
   /** One value of a plan: the rest goes as it is; the start only with a new one. */
   const set = (
@@ -752,11 +757,16 @@ const UpkeepTab = ({
             Km yaz
           </WriteButton>
         }
+        {...((readings.data?.rows.length ?? 0) === 0
+          ? {}
+          : { footer: <ListCount list={readings} /> })}
         testId="readings"
       >
         <DataTable<Reading>
           label="Km kayıtları"
-          rows={readings}
+          rows={readings.data?.rows ?? []}
+          isLoading={readings.isLoading && readings.data === null}
+          error={readings.error}
           getRowKey={(row) => row.id}
           emptyMessage="Henüz km yazılmadı."
           // A reading is never changed: a wrong one is cancelled with its reason.

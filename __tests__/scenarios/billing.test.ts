@@ -253,6 +253,28 @@ describe("a deposit", () => {
     ).toBeDefined();
   });
 
+  it("in cash written wrong goes back after its day was closed", () => {
+    const { rental, deposit } = given();
+    const { deposit: cash } = deposit({});
+    const till = () =>
+      rental.call<{
+        tills: [{ summary: { session: { id: string }; expected: number } }];
+      }>("treasury.session.read").tills[0].summary;
+    const day = till();
+    rental.clock.now += 1_000;
+    rental.call("treasury.session.close", {
+      counts: [{ sessionId: day.session.id, counted: day.expected }],
+    });
+    rental.days(1);
+    const before = till().expected;
+    rental.call("billing.deposit.reverse", {
+      deposit: cash,
+      reason: "Yanlış kişi",
+    });
+    expect(rental.list("billing.deposit").total).toBe(0);
+    expect(before - till().expected).toBeGreaterThan(0);
+  });
+
   it("on a card moves no money until it is cut", () => {
     const { rental, firm, id, deposit } = given();
     const wrong = (values: Values) =>

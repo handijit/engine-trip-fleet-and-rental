@@ -1,5 +1,6 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
+  ReasonDialog,
   useEngine,
   useLoad,
   useFormSave,
@@ -32,6 +33,7 @@ type HeldDeposit = {
   readonly id: string;
   readonly deposit_kind: string;
   readonly left: number;
+  readonly status: string;
   readonly party_name: string;
 };
 
@@ -314,5 +316,44 @@ const GiveBackDialog = ({
   );
 };
 
+/** What "Geri al" takes back: the last thing done to the deposit. */
+const LAST_ACT: Readonly<Record<string, string>> = {
+  partly_captured: "Son kesinti",
+  captured: "Son kesinti",
+  refunded: "Teminatın iadesi",
+  released: "Provizyonun serbest bırakılması",
+};
+
+/** Geri al: a deposit written wrong, or its last cut or return, with why. */
+const UndoDepositDialog = ({
+  deposit,
+  onClose,
+  onDone,
+}: {
+  readonly deposit: HeldDeposit;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  return (
+    <ReasonDialog
+      title="Teminat geri alınsın mı?"
+      description={`${LAST_ACT[deposit.status] ?? "Alınan teminatın kendisi"} geri alınır.${
+        deposit.deposit_kind === "card_hold"
+          ? ""
+          : " Kasa günü kapandıysa düzeltme bugüne yazılır."
+      }`}
+      submitLabel="Geri al"
+      onClose={onClose}
+      onSubmit={async (reason) => {
+        await call("billing.deposit.reverse", { deposit: deposit.id, reason });
+        toast.success("Geri alındı.");
+        onDone();
+      }}
+      testId="deposit-undo-dialog"
+    />
+  );
+};
+
 export type { HeldDeposit };
-export { CutDialog, DepositDialog, GiveBackDialog };
+export { CutDialog, DepositDialog, GiveBackDialog, UndoDepositDialog };

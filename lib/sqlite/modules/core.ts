@@ -1,3 +1,4 @@
+import { VAT_RATE_MAX, VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import { documentChoiceOps } from "@handijitcom/doc-template/sqlite";
 import {
   operation,
@@ -56,6 +57,7 @@ const seasons = z
 
 /** The rule of a setting's value, by its key; the defaults keep to theirs. */
 const SCHEMAS: Readonly<Partial<Record<string, z.ZodType>>> = {
+  [VAT_RATE_SETTING]: whole(0, VAT_RATE_MAX),
   "company.licenceNo": z.string().trim().max(40),
   "company.mersisNo": z
     .string()

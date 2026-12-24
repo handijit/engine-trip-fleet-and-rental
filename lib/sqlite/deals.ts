@@ -23,6 +23,8 @@ import type { TripWorld } from "./world";
 
 /** The special base's code in GİB's list: a used vehicle bought without VAT. */
 const USED_VEHICLE = "812";
+/** The rate of a used vehicle, whatever the company's is (KDV Kanunu md. 28; the special base: md. 23/f). */
+const VEHICLE_VAT = 2_000;
 /** The rate of a vehicle another dealer sold with a special base (KDV oranları I-B/9). */
 const DEALER_VAT = 100;
 
@@ -154,7 +156,8 @@ const registerDealMoney = (world: TripWorld, deals: Deals): void => {
     const line = invoiceLine(
       isConsigned ? `Aracılık hizmeti · ${name}` : name,
       amount,
-      origin
+      origin,
+      { vatRate: isConsigned ? world.vatRate() : VEHICLE_VAT }
     );
     const bought = vehicle["purchase_document"] as string | null;
     if (isConsigned || bought === "invoice") return { account, lines: [line] };

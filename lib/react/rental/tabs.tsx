@@ -391,9 +391,12 @@ const AccountTab = ({
   rental,
   onCut,
   onGiveBack,
+  onUndo,
 }: TabProps & {
   readonly onCut: (deposit: RentalDeposit) => void;
   readonly onGiveBack: (deposit: RentalDeposit) => void;
+  /** Takes the last thing done to a deposit back. */
+  readonly onUndo: (deposit: RentalDeposit) => void;
 }): ReactElement => {
   const open = useOpen();
   const { charges, invoices, money, months } = rental;
@@ -564,32 +567,43 @@ const AccountTab = ({
                 key: "actions",
                 srLabel: "İşlemler",
                 isAlwaysVisible: true,
-                render: (row) =>
-                  row.left === 0 ||
-                  !["held", "expiring", "partly_captured"].includes(
-                    row.state
-                  ) ? null : (
-                    <span className="trip-row-actions">
-                      <WriteButton
-                        type="button"
-                        variant={UIVariant.SECONDARY}
-                        size={UISize.XSMALL}
-                        onClick={() => onCut(row)}
-                      >
-                        Kes
-                      </WriteButton>
-                      <WriteButton
-                        type="button"
-                        variant={UIVariant.SECONDARY}
-                        size={UISize.XSMALL}
-                        onClick={() => onGiveBack(row)}
-                      >
-                        {row.deposit_kind === "card_hold"
-                          ? "Serbest bırak"
-                          : "İade et"}
-                      </WriteButton>
-                    </span>
-                  ),
+                render: (row) => (
+                  <span className="trip-row-actions">
+                    {row.left > 0 &&
+                      ["held", "expiring", "partly_captured"].includes(
+                        row.state
+                      ) && (
+                        <>
+                          <WriteButton
+                            type="button"
+                            variant={UIVariant.SECONDARY}
+                            size={UISize.XSMALL}
+                            onClick={() => onCut(row)}
+                          >
+                            Kes
+                          </WriteButton>
+                          <WriteButton
+                            type="button"
+                            variant={UIVariant.SECONDARY}
+                            size={UISize.XSMALL}
+                            onClick={() => onGiveBack(row)}
+                          >
+                            {row.deposit_kind === "card_hold"
+                              ? "Serbest bırak"
+                              : "İade et"}
+                          </WriteButton>
+                        </>
+                      )}
+                    <WriteButton
+                      type="button"
+                      variant={UIVariant.SECONDARY}
+                      size={UISize.XSMALL}
+                      onClick={() => onUndo(row)}
+                    >
+                      Geri al
+                    </WriteButton>
+                  </span>
+                ),
               },
             ])}
           />

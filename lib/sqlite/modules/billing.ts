@@ -186,11 +186,15 @@ const billingModule = (world: TripWorld): OperationTable => {
     readonly accountId: string | null;
     readonly type: string;
     readonly finalizedAt: string | null;
+    readonly status: string;
     readonly eDocumentNumber: string | null;
     readonly totals: CommercialDocument["totals"];
   }) => {
     const origins = originsOf(document.id);
     const [first] = origins;
+    // A cancelled invoice asks for nothing.
+    const isStanding =
+      document.finalizedAt !== null && document.status !== "cancelled";
     return {
       customer: document.accountId,
       reference:
@@ -198,14 +202,13 @@ const billingModule = (world: TripWorld): OperationTable => {
           ? null
           : deposits.sourceOf(first).reference(first.id),
       open_amount:
-        document.type === SALES_INVOICE && document.finalizedAt !== null
+        document.type === SALES_INVOICE && isStanding
           ? Math.min(
               openOf(origins, document.accountId),
               document.totals.payable
             )
           : null,
-      lacks_e_document:
-        document.finalizedAt !== null && document.eDocumentNumber === null,
+      lacks_e_document: isStanding && document.eDocumentNumber === null,
     };
   };
   // Without a restore: a removed draft is prepared again from its record, which may have another
@@ -630,6 +633,49 @@ const billingModule = (world: TripWorld): OperationTable => {
           const issued = invoices.issue(invoice, version);
           outputs.render({ output: "invoice", record: issued.id });
           return { id: issued.id, number: issued.number };
+        },
+      }),
+      // The invoice alone is taken back (its number is never given again): the record, its debt and
+      // the money taken for it stay as they are, and it can be invoiced again.
+      "billing.invoice.cancel": operation({
+        input: z.object({ invoice: id }),
+        write: true,
+        run: ({ invoice }) => {
+          const { date, finalizedAt, type } = needInvoice(invoice);
+          if (type !== SALES_INVOICE || finalizedAt === null)
+            throw tripError(
+              "WRONG_STATUS",
+              "Yalnız kesilmiş satış faturası iptal edilir."
+            );
+          const today = clock.today();
+          const { number } = documents.cancel(invoice, {
+            reason: "Yanlış kesildi",
+            // An invoice dated ahead is taken back on its own day.
+            date: date > today ? date : today,
+          });
+          return { id: invoice, number };
+        },
+      }),
+      // Who the draft is made out to; the debt stays with whom the record is of.
+      "billing.invoice.recipient": operation({
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          customer: id,
+        }),
+        undo: "Faturanın alıcısı değişti",
+        run: ({ invoice, version, customer }) => {
+          const { finalizedAt, type } = needInvoice(invoice);
+          if (type !== SALES_INVOICE || finalizedAt !== null)
+            throw tripError(
+              "WRONG_STATUS",
+              "Alıcı yalnız fatura taslağında değişir."
+            );
+          needCustomer(customer);
+          const draft = documents.updateDraft(invoice, version, {
+            accountId: customer,
+          });
+          return { id: draft.id, version: draft.version };
         },
       }),
       "billing.invoice.detail": operation({

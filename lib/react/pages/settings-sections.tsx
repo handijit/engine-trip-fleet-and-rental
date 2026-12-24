@@ -2,6 +2,7 @@ import { todayIso } from "@handijitcom/app-kit";
 import { WholeNumberInput, WriteButton } from "@handijitcom/app-kit/react";
 import {
   RecordListSettings,
+  useVatRateHint,
   useCompanySettings,
   useEngine,
   useLoad,
@@ -495,9 +496,12 @@ const ClassSettings = (): ReactElement => {
 /** Ek kalemler: what is added to a rental, by the day or once. */
 const ExtraSettings = (): ReactElement => {
   const { term, lower } = useEngine();
+  const vatHint = useVatRateHint();
   return (
     <RecordListSettings<ExtraRow>
       record="rental_extra_item"
+      more={["vat_rate"]}
+      hints={vatHint === undefined ? {} : { vat_rate: vatHint }}
       label={term("extra.plural")}
       addLabel={`Yeni ${lower("extra")}`}
       emptyMessage={`Henüz ${lower("extra")} yok.`}

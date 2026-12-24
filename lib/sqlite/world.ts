@@ -1,3 +1,4 @@
+import { companyVatRate, VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { instantToZonedTime } from "@handijitcom/date";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
@@ -63,6 +64,8 @@ type TripWorld = EngineWorld & {
   readonly settings: SettingStore;
   /** A setting's value, its default until the user changes it. */
   readonly setting: <T = number>(key: SettingKey) => T;
+  /** The company's VAT rate now, for a line whose card has none; the line keeps it. */
+  readonly vatRate: () => number;
   readonly outputs: Outputs;
   /** The domain packages' services. */
   readonly services: TripServices;
@@ -115,11 +118,13 @@ const createWorld = (
   };
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
-    defaults: SETTING_DEFAULTS,
+    defaults: { ...SETTING_DEFAULTS, [VAT_RATE_SETTING]: program.vatRate },
   });
   const setting: TripWorld["setting"] = <T>(key: SettingKey) =>
     settings.read(key) as T;
+  const vatRate = (): number => companyVatRate(settings) as number;
   const services = createServices(context, clock, hooks, {
+    vatRate,
     // A gallery's e-documents are cut outside the program (engine document section 7.4).
     hasEInvoice: program.isModuleOn("rental"),
   });
@@ -139,6 +144,7 @@ const createWorld = (
     wallNow,
     settings,
     setting,
+    vatRate,
     outputs: {
       ...outputs,
       register: (provider) =>

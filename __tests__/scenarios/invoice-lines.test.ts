@@ -146,6 +146,93 @@ it("an extra is invoiced at its card's rate, the days at the general one", () =>
   ).not.toThrow();
 });
 
+it("what has no rate of its own takes the company's when it is written", () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, [1_100, 1_100, 1_100, 1_100, 1_100]]]);
+  const extra = rental.add("rates.extra", {
+    name: "Bebek koltuğu",
+    sale_price: tl(110) * 100,
+    per: "rental",
+    active: true,
+  });
+  expect(rental.get("rates.extra", extra.id)["vat_rate"]).toBeNull();
+  const man = rental.driver("Ali Demir");
+  const save = () =>
+    rental.save({
+      customer: man.id,
+      drivers: [{ customer: man.id }],
+      extras: [{ extra: extra.id, qty: 1 }],
+    });
+  const { id } = save();
+  rental.call("core.settings.save", { key: "company.vat_rate", value: 1_000 });
+  rental.sign(rental.out(id));
+  const { id: invoice } = rental.call<{ id: string }>("billing.invoice.draft", {
+    source: rental.contractRef(id),
+  });
+  // The extra was priced at 20 %; the days are written on the invoice at the 10 % of now.
+  const { document } = rental.call<{
+    document: { lines: { vatRate: number }[] };
+  }>("billing.invoice.detail", { invoice });
+  expect(document.lines.map(({ vatRate }) => vatRate)).toEqual([1_000, 2_000]);
+});
+
+it("an invoice of the wrong one is cancelled alone and made out to the right one", () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, [1_200, 1_200, 1_200, 1_200, 1_200]]]);
+  const man = rental.driver("Ali Demir");
+  const other = rental.customer("Veli Kaya");
+  const { id } = rental.save({
+    customer: man.id,
+    drivers: [{ customer: man.id }],
+  });
+  rental.sign(rental.out(id));
+  const source = rental.contractRef(id);
+  const owed = rental.balance(man);
+  const draft = () =>
+    rental.call<{ id: string; version: number }>("billing.invoice.draft", {
+      source,
+    });
+  const first = draft();
+  expect(rental.refusal("billing.invoice.cancel", { invoice: first.id })).toBe(
+    "WRONG_STATUS"
+  );
+  rental.call("billing.invoice.issue", {
+    invoice: first.id,
+    version: first.version,
+  });
+  expect(rental.refusal("billing.invoice.draft", { source })).toBe("CONFLICT");
+  rental.call("billing.invoice.cancel", { invoice: first.id });
+  expect(rental.get("billing.invoice", first.id)).toMatchObject({
+    status: "cancelled",
+    open_amount: null,
+    lacks_e_document: false,
+  });
+  expect(rental.balance(man)).toBe(owed);
+  expect(
+    rental.refusal("billing.invoice.cancel", { invoice: first.id })
+  ).toBeDefined();
+
+  const second = draft();
+  const { id: invoice, version } = rental.call<{ id: string; version: number }>(
+    "billing.invoice.recipient",
+    { invoice: second.id, version: second.version, customer: other.id }
+  );
+  rental.call("billing.invoice.issue", { invoice, version });
+  expect(rental.get("billing.invoice", invoice)).toMatchObject({
+    party_name: "Veli Kaya",
+    open_amount: 0,
+  });
+  // The debt stays with the renter, and an issued invoice keeps its recipient.
+  expect([rental.balance(man), rental.balance(other)]).toEqual([owed, 0]);
+  expect(
+    rental.refusal("billing.invoice.recipient", {
+      invoice,
+      version: 1,
+      customer: man.id,
+    })
+  ).toBe("WRONG_STATUS");
+});
+
 it("a sale's line adds up, of a notary's vehicle and of a dealer's", () => {
   for (const purchase_document of ["notary", "dealer_margin", "invoice"]) {
     const g = openGallery();

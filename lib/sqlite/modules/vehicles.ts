@@ -2,7 +2,11 @@ import { newId } from "@handijitcom/data";
 import { addDays } from "@handijitcom/date";
 import type { Kurus } from "@handijitcom/decimal";
 import { createStore } from "@handijitcom/data/sqlite";
-import type { ObjectId, ReadingId } from "@handijitcom/domain-asset";
+import type {
+  MeterReading,
+  ObjectId,
+  ReadingId,
+} from "@handijitcom/domain-asset";
 import { EXPIRY_KINDS } from "@handijitcom/domain-vehicle";
 import type {
   DamageMarkId,
@@ -399,6 +403,14 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
     })),
   }));
 
+  // Every reading, a page at a time: the package's own history ends at a thousand.
+  const meterRows = data.db.prepare(
+    `SELECT id FROM asset_meter_reading WHERE object_id = ? AND kind = 'reading'
+     ORDER BY read_at DESC, id DESC LIMIT ? OFFSET ?`
+  );
+  const meterCount = data.db.prepare(
+    "SELECT COUNT(*) AS total FROM asset_meter_reading WHERE object_id = ? AND kind = 'reading'"
+  );
   const fleet = vehicleRecord(world);
   return {
     ...bridge(VEHICLE, fleet),
@@ -474,10 +486,19 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
         },
       }),
       "vehicles.meter.history": operation({
-        input: z.object({ vehicle: id }),
-        run: ({ vehicle }) =>
-          assets.meters
-            .history(objectOf(vehicle), { limit: 1_000 })
+        input: z.object({
+          vehicle: id,
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(200).default(100),
+        }),
+        run: ({ vehicle, offset, limit }) => ({
+          rows: (
+            meterRows.all(objectOf(vehicle), limit, offset) as { id: string }[]
+          )
+            .map(
+              ({ id: reading }) =>
+                assets.meters.get(reading as ReadingId) as MeterReading
+            )
             .map(
               ({ id: readingId, at, value, note, flag, trusted, voided }) => ({
                 id: readingId,
@@ -489,6 +510,8 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
                 isVoided: voided,
               })
             ),
+          total: (meterCount.get(objectOf(vehicle)) as { total: number }).total,
+        }),
       }),
       "vehicles.damage.read": operation({
         input: z.object({

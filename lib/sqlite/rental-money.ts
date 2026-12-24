@@ -198,7 +198,8 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
                 .filter(Boolean)
                 .join(" · "),
               amount,
-              origin
+              origin,
+              { vatRate: world.vatRate() }
             ),
           ];
     });
@@ -210,7 +211,11 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
     if (contract.status === "cancelled" || left <= 0) return [];
     // Once a part is invoiced, what an extension added is one line.
     if (invoiced > 0)
-      return [invoiceLine(`Kira farkı · ${contract.code}`, left, origin)];
+      return [
+        invoiceLine(`Kira farkı · ${contract.code}`, left, origin, {
+          vatRate: world.vatRate(),
+        }),
+      ];
     const { rent, days } = rentBasis(contract);
     const line = contracts.lastLine(contract.id);
     const { plate } = world.cards.profile(
@@ -224,7 +229,7 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
               `Araç kiralama · ${plate} · ${contract.code}`,
               rent,
               origin,
-              { days }
+              { days, vatRate: world.vatRate() }
             ),
           ]),
       ...contract.price.extras
@@ -244,7 +249,8 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
           invoiceLine(
             `Araç kiralama · ${reference} · ${dayText(periodStart as string)}–${dayText(periodEnd as string)}`,
             amount,
-            origin
+            origin,
+            { vatRate: world.vatRate() }
           ),
         ];
   };

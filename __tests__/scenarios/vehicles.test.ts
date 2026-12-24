@@ -92,9 +92,9 @@ describe("a vehicle", () => {
     expect(trip.get(VEHICLE, clio.id)["km"]).toBe(41_000);
     trip.call("vehicles.meter.void", { reading, reason: "Yanlış yazıldı" });
     expect(trip.get(VEHICLE, clio.id)["km"]).toBe(42_000);
-    const history = trip.call<Row[]>("vehicles.meter.history", {
+    const history = trip.call<{ rows: Row[] }>("vehicles.meter.history", {
       vehicle: clio.id,
-    });
+    }).rows;
     expect(history).toHaveLength(2);
     expect(history.find((row) => row.id === reading)).toMatchObject({
       isVoided: true,
@@ -198,6 +198,23 @@ describe("a vehicle", () => {
       })
     ).toBe("INVALID");
   });
+});
+
+it("a vehicle's readings are all there, a page at a time", () => {
+  const { trip, economy } = open();
+  const clio = trip.vehicle(economy, { km: 1_000 });
+  for (let at = 1; at <= 1_004; at += 1) {
+    trip.clock.now += 60_000;
+    trip.call("vehicles.meter.record", { vehicle: clio.id, km: 1_000 + at });
+  }
+  const page = (offset: number) =>
+    trip.call<{ rows: { km: number }[]; total: number }>(
+      "vehicles.meter.history",
+      { vehicle: clio.id, offset, limit: 100 }
+    );
+  const { rows, total } = page(0);
+  expect([rows.length, rows[0]?.km, total]).toEqual([100, 2_004, 1_005]);
+  expect(page(1_000).rows.at(-1)).toMatchObject({ km: 1_000 });
 });
 
 describe("an expense", () => {

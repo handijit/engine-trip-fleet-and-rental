@@ -5,10 +5,7 @@ import type {
 } from "@handijitcom/domain-commercial-document";
 import type { RecordRef } from "@handijitcom/domain-commercial-document";
 
-import {
-  GENERAL_VAT,
-  TRIP_RECORD_TYPES,
-} from "@handijitcom/engine-trip-fleet-and-rental";
+import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { SourceRef } from "./money-source";
 import type { TripWorld } from "./world";
@@ -24,8 +21,8 @@ const PRICE_OF_KURUS = 100;
 type LineTerms = {
   /** What the amount is of, when it is a price by the day. */
   readonly days?: number;
-  /** Its card's rate; without a card the general one. */
-  readonly vatRate?: number;
+  /** Its card's rate, the company's without one, or the law's own. */
+  readonly vatRate: number;
 };
 
 /** A line of one amount with its VAT inside, naming the record it is of. */
@@ -33,7 +30,7 @@ const invoiceLine = (
   description: string,
   amount: number,
   origin: SourceRef,
-  { days = 1, vatRate = GENERAL_VAT }: LineTerms = {}
+  { days = 1, vatRate }: LineTerms
 ): LineInput => {
   // So many days at a price a day, when the amount is a whole price of them.
   const isDaily = days > 1 && (amount * PRICE_OF_KURUS) % days === 0;

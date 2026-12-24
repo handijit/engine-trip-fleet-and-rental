@@ -389,7 +389,7 @@ const dealsModule = (
   const whyStays = (deal: RecordServiceRow): string | null => {
     const cut = invoices.liveInvoices({ origin: refOf(deal.id) as never });
     if (cut.some(({ finalizedAt }) => finalizedAt !== null))
-      return "Satışın faturası kesilmiş; önce iade faturasını kesin.";
+      return "Satışın faturası kesilmiş; önce faturayı iptal edin.";
     const vehicle = deals.vehicleOf(deal);
     const isBack =
       stock.count({

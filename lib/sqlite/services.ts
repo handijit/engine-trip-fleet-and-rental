@@ -1,3 +1,4 @@
+import type { Pct2 } from "@handijitcom/decimal";
 import { readCompany } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import { createAssetService } from "@handijitcom/domain-asset/sqlite";
@@ -89,7 +90,14 @@ const createServices = (
   { data, events }: EngineContext,
   clock: CompanyClock,
   hooks: TripHooks,
-  { hasEInvoice }: { readonly hasEInvoice: boolean }
+  {
+    hasEInvoice,
+    vatRate,
+  }: {
+    readonly hasEInvoice: boolean;
+    /** The company's VAT rate now. */
+    readonly vatRate: () => number;
+  }
 ): TripServices => {
   const onEvent = events.emit;
   // Whose moments are business facts (a till's day): they read the company's moment, which a
@@ -166,6 +174,7 @@ const createServices = (
   });
   const products = createProductService(data, {
     flags: [PER_DAY],
+    companyRate: () => vatRate() as Pct2,
     onEvent,
   });
   const pricing = createPricingService(facts, {

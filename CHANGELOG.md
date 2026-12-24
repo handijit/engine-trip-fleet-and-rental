@@ -10,6 +10,10 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- An issued invoice is cancelled alone (`billing.invoice.cancel`): the record, its debt and its payment stay, and a
+  draft may be made out to another customer (`billing.invoice.recipient`).
+- Ayarlar › Firma › "KDV oranı" (`vatRate` in the program's definition, %20 by default): what has no card's rate takes it.
+- "Geri al" on a deposit of a rental, also after its till day was closed.
 - `qa-screens.json`: what the engine's window tested in full, for its programs to leave out
   (`keepScreenList`); the window also types in every field.
 - The engine's frame: its entries, the settings table, the shared operations (settings, first

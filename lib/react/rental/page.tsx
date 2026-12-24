@@ -16,7 +16,12 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
-import { CutDialog, DepositDialog, GiveBackDialog } from "../dialogs/deposit";
+import {
+  CutDialog,
+  DepositDialog,
+  GiveBackDialog,
+  UndoDepositDialog,
+} from "../dialogs/deposit";
 import { Message } from "../dialogs/message";
 import {
   useLanding,
@@ -114,7 +119,7 @@ type Dialog =
   | "extend"
   | "message"
   | "swap"
-  | { readonly deposit: RentalDeposit; readonly kind: "back" | "cut" };
+  | { readonly deposit: RentalDeposit; readonly kind: "back" | "cut" | "undo" };
 
 const stateOf = ({ isLate, isSettled, status }: Rental): string =>
   isLate ? "overdue" : status === "returned" && isSettled ? "settled" : status;
@@ -368,6 +373,7 @@ const RentalPage = ({
                       onGiveBack={(deposit) =>
                         setDialog({ deposit, kind: "back" })
                       }
+                      onUndo={(deposit) => setDialog({ deposit, kind: "undo" })}
                     />
                   ),
                 },
@@ -398,6 +404,12 @@ const RentalPage = ({
         "object" ? (
         dialog.kind === "cut" ? (
           <CutDialog
+            deposit={dialog.deposit}
+            onClose={close}
+            onDone={changed}
+          />
+        ) : dialog.kind === "undo" ? (
+          <UndoDepositDialog
             deposit={dialog.deposit}
             onClose={close}
             onDone={changed}

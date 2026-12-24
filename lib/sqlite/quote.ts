@@ -41,7 +41,7 @@ type QuoteExtra = {
   readonly qty: number;
   readonly unitPrice: number;
   readonly amount: number;
-  /** Its card's, for the invoice. */
+  /** Its card's or the company's when it was priced, for the invoice. */
   readonly vatRate: number;
 };
 
@@ -65,7 +65,7 @@ const seasonRanges = (seasons: readonly Season[]): SeasonRange[] =>
 
 /** The extras of a rental at their prices now, those by the day for all its days. */
 const quoteExtras = (
-  world: Pick<TripWorld, "record">,
+  world: Pick<TripWorld, "record" | "vatRate">,
   extras: QuoteRequest["extras"],
   days: number
 ): QuoteExtra[] =>
@@ -83,7 +83,7 @@ const quoteExtras = (
       amount: Math.round(
         (unitPrice * qty * (per === "day" ? days : 1)) / PER_KURUS
       ),
-      vatRate: card["vat_rate"] as number,
+      vatRate: (card["vat_rate"] as number | null) ?? world.vatRate(),
     };
   });
 
