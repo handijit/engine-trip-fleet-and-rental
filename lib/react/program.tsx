@@ -4,7 +4,6 @@ import {
   DayStart,
   EngineProvider,
   FirstStart,
-  ImportPage,
   ProgramFrame,
   ProgramSearch,
 } from "@handijitcom/app-kit/program-react";
@@ -15,44 +14,16 @@ import { createAttachmentClient } from "@handijitcom/domain-attachment";
 import {
   ALL_RECORDS,
   ATTACHMENTS_CHANNEL,
-  omit,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { TripProgramDefinition } from "@handijitcom/engine-trip-fleet-and-rental";
 import { useEffect, useMemo, useState } from "react";
-import type { FC, ReactNode } from "react";
+import type { FC } from "react";
 
 import { helpOf } from "./help";
-import { ChargesImportPage } from "./charges/import";
-import { ChargesPage } from "./charges/page";
-import { AppraisalPage, AppraisalsPage } from "./gallery/appraisal";
-import { DealPage } from "./gallery/deal-page";
-import { DealsPage } from "./gallery/deals";
-import { WantedPage } from "./gallery/wanted";
 import { AttachmentsContext } from "./kit";
 import { MENU, SETTINGS_ITEM } from "./menu";
-import { CustomerPage } from "./pages/CustomerPage";
-import { CustomersPage } from "./pages/CustomersPage";
-import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
-import { InvoicePage } from "./pages/InvoicePage";
-import { PricesPage } from "./pages/PricesPage";
-import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
-import { SettingsScreen } from "./pages/SettingsScreen";
-import { StaffPage } from "./pages/StaffPage";
-import { StockNewPage } from "./pages/StockNewPage";
-import { StockPage } from "./pages/StockPage";
-import { StockVehiclePage } from "./pages/StockVehiclePage";
-import { TillPage } from "./pages/TillPage";
-import { TodayPage } from "./pages/TodayPage";
-import { VehiclePage } from "./pages/VehiclePage";
-import { VehiclesPage } from "./pages/VehiclesPage";
-import { CalendarPage } from "./rental/calendar";
-import { HandoverPage } from "./rental/handover";
-import { RentalsPage } from "./rental/list";
-import { RentalNewPage } from "./rental/new";
-import { RentalPage } from "./rental/page";
-import { ReservationPage } from "./rental/reservation";
-import { ReturnPage } from "./rental/return";
 import type { Route } from "./routes";
+import { Screen } from "./screen";
 import { toursOf } from "./tours";
 
 type TripProgramProps = {
@@ -201,102 +172,6 @@ const TripProgram: FC<TripProgramProps> = ({
     ],
     [hasRental]
   );
-  const screenOf = (route: Route): ReactNode => {
-    switch (route.view) {
-      case "today":
-        return <TodayPage />;
-      case "calendar":
-        return (
-          <CalendarPage
-            key={String(route.isAsking ?? false)}
-            {...omit(route, "view")}
-          />
-        );
-      case "rentals":
-        return <RentalsPage {...omit(route, "view")} />;
-      case "rental-new":
-        return <RentalNewPage {...omit(route, "view")} />;
-      case "rental":
-        return <RentalPage key={route.id} {...omit(route, "view")} />;
-      case "reservation":
-        return <ReservationPage key={route.id} id={route.id} />;
-      case "handover":
-        return <HandoverPage key={route.id} {...omit(route, "view")} />;
-      case "return":
-        return <ReturnPage key={route.id} id={route.id} />;
-      case "vehicles":
-        return <VehiclesPage {...omit(route, "view")} />;
-      case "vehicle":
-        return <VehiclePage key={route.id} {...omit(route, "view")} />;
-      case "charges":
-        return <ChargesPage {...omit(route, "view")} />;
-      case "charges-import":
-        return <ChargesImportPage />;
-      case "stock":
-        return <StockPage {...omit(route, "view")} />;
-      case "stock-new":
-        return <StockNewPage {...omit(route, "view")} />;
-      case "stock-vehicle":
-        return <StockVehiclePage key={route.id} {...omit(route, "view")} />;
-      case "appraisals":
-        return <AppraisalsPage {...omit(route, "view")} />;
-      case "appraisal":
-        return (
-          <AppraisalPage key={route.id ?? "new"} {...omit(route, "view")} />
-        );
-      case "deals":
-        return (
-          <DealsPage
-            key={String(route.isAdding ?? false)}
-            {...omit(route, "view")}
-          />
-        );
-      case "deal":
-        return <DealPage key={route.id} {...omit(route, "view")} />;
-      case "wanted":
-        return (
-          <WantedPage
-            key={String(route.isAdding ?? false)}
-            {...omit(route, "view")}
-          />
-        );
-      case "customers":
-        return (
-          <CustomersPage
-            key={String(route.isAdding ?? false)}
-            {...omit(route, "view")}
-          />
-        );
-      case "customer":
-        return <CustomerPage key={route.id} {...omit(route, "view")} />;
-      case "till":
-        return <TillPage {...omit(route, "view")} />;
-      case "invoice":
-        return <InvoicePage key={route.id} id={route.id} />;
-      case "day-end":
-        return <DayEndPage />;
-      case "day-ends":
-        return <DayEndsPage />;
-      case "prices":
-        return <PricesPage {...omit(route, "view")} />;
-      case "staff":
-        return (
-          <StaffPage
-            key={String(route.isAdding ?? false)}
-            {...omit(route, "view")}
-          />
-        );
-      case "reports":
-        return <ReportsScreen />;
-      case "report":
-        return <ReportDetailScreen key={route.id} id={route.id} />;
-      case "import":
-        return <ImportPage />;
-      case "settings":
-        // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
-        return <SettingsScreen bridge={bridge} {...omit(route, "view")} />;
-    }
-  };
   return (
     <ProgramFrame<Route>
       name={program.name}
@@ -354,10 +229,10 @@ const TripProgram: FC<TripProgramProps> = ({
             {hasRental ? (
               // A long rental's month that came is on the account before a screen counts it.
               <DayStart channel="rental.longTerm.accrue">
-                {screenOf(route)}
+                <Screen route={route} bridge={bridge} />
               </DayStart>
             ) : (
-              screenOf(route)
+              <Screen route={route} bridge={bridge} />
             )}
           </AttachmentsContext>
         </EngineProvider>

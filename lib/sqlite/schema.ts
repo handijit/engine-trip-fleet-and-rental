@@ -559,7 +559,6 @@ const TABLES = {
   },
   // stock
   interest: {
-    class: "ledger",
     columns: {
       stock_vehicle_id: ref("trip_stock_vehicle"),
       account_id: optionalRef("party_account"),

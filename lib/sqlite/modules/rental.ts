@@ -286,7 +286,7 @@ const rentalModule = (
       "rental.notice.markManual": operation({
         input: z.object({
           notices: z.array(id).min(1).max(500),
-          reference: z.string().trim().max(60).default(""),
+          reference: reference.default(""),
         }),
         undo: "Bildirim yapıldı işaretlendi",
         run: ({ notices, reference }) => {
@@ -303,9 +303,30 @@ const rentalModule = (
           }
         },
       }),
+      /** The number the user's own screen gave, written or put right later. */
+      "rental.notice.reference": operation({
+        input: z.object({ notice: id, reference }),
+        undo: "Takip no yazıldı",
+        run: (input) => {
+          const row = contracts.notices.get(input.notice);
+          if (row === undefined)
+            throw tripError("NOT_FOUND", "Bildirim bulunamadı.");
+          if (row["status"] === "pending")
+            throw tripError(
+              "WRONG_STATUS",
+              "Önce bildirimi yapıldı olarak yazın."
+            );
+          contracts.notices.update(input.notice, row["version"] as number, {
+            reference: input.reference,
+          });
+        },
+      }),
     }),
   };
 };
+
+/** What the notice was given in the user's own KABİS screen. */
+const reference = z.string().trim().max(60);
 
 const noticeName = (kind: string): string =>
   NOTICE_KINDS.find(({ value }) => value === kind)?.label as string;

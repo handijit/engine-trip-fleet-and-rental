@@ -488,6 +488,8 @@ const WizardForm = ({
                         key: "price",
                         label: "Fiyat",
                         isMoney: true,
+                        // The list's price: the rental's own is its total below.
+                        readOnly: "page",
                         render: (row) =>
                           `${formatMoney(row.sale_price)} / ${(labelIn(EXTRA_PER, row.per) ?? "").toLocaleLowerCase("tr-TR")}`,
                       },

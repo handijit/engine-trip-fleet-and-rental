@@ -51,13 +51,15 @@ const COLUMNS: readonly DataTableColumn<CustomerRow>[] = [
     render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
   },
   {
-    key: "last",
+    key: "last_movement",
     label: "Son hareket",
     render: (row) => dayText(row.last_movement) ?? "–",
   },
   {
-    key: "status",
+    key: "risky",
     label: "Durum",
+    // Its reason is asked with it.
+    readOnly: "page",
     render: (row) =>
       row.risky ? <StatusBadge tone="danger">Riskli</StatusBadge> : "–",
   },

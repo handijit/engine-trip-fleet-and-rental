@@ -167,6 +167,18 @@ const act = async (work: () => Promise<unknown>): Promise<void> => {
   }
 };
 
+/** One cell's save: nothing when it is kept, else the sentence that says why not. */
+const saveCell = async (
+  save: () => Promise<unknown>
+): Promise<string | null> => {
+  try {
+    await save();
+    return null;
+  } catch (cause) {
+    return sayError(cause);
+  }
+};
+
 type CustomerChoice = Named & { readonly phone: string | null };
 
 /** The box a customer is searched in by name or phone. */
@@ -494,6 +506,7 @@ export {
   paperDay,
   plusDays,
   refusedFields,
+  saveCell,
   TextField,
   useAttachments,
   useLanding,

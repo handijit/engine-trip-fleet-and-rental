@@ -75,7 +75,12 @@ export {
   RESERVATION_STATUS_TONES,
   RESERVATION_STATUSES,
 } from "./shared/records/rental";
-export { CUSTOMER, CUSTOMER_KINDS, ID_KINDS } from "./shared/records/party";
+export {
+  CUSTOMER,
+  CUSTOMER_KINDS,
+  ID_KINDS,
+  SUPPLIER_KINDS,
+} from "./shared/records/party";
 export { EXTRA, EXTRA_PER, PRICE, VEHICLE_CLASS } from "./shared/records/rates";
 export {
   DOCUMENT_CATEGORIES,

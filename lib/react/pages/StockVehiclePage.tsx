@@ -1,6 +1,7 @@
 import { formatDay, formatMoney, formatPct } from "@handijitcom/app-kit";
 import {
   ContentCard,
+  LeaveQuestion,
   RecordPage,
   Reference,
   TableCard,
@@ -29,11 +30,19 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import {
+  numberCell,
+  moneyCell,
+  searchCell,
+  selectCell,
+  textCell,
+  useDraftRows,
+} from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
-import { InterestDialog, ReturnDialog } from "../dialogs/stock";
+import { ReturnDialog } from "../dialogs/stock";
 import {
   useLanding,
   nextStepOn,
@@ -44,6 +53,7 @@ import {
   labelIn,
   moneyText,
   paperDay,
+  saveCell,
   useOpen,
   wallText,
 } from "../kit";
@@ -80,6 +90,11 @@ type StockVehicle = StockRow & {
   readonly listing_no: string | null;
   readonly listing_text: string | null;
   readonly photo_folder: string | null;
+  readonly shares: readonly {
+    readonly partner: string;
+    readonly share: number;
+    readonly invested: number;
+  }[];
 };
 /** `stock.summary`. */
 type Summary = {
@@ -114,8 +129,7 @@ const FORMS = {
   listing: { title: "İlan", fields: FORM_FIELDS.stockListing },
 } as const;
 
-type Dialog =
-  keyof typeof FORMS | "deal" | "expense" | "interest" | "return" | "remove";
+type Dialog = keyof typeof FORMS | "deal" | "expense" | "return" | "remove";
 
 /** Puts the listing's text on the clipboard. */
 const copyText = async (text: string): Promise<void> => {
@@ -136,6 +150,8 @@ const StockVehiclePage = ({
   const land = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
+  // "İlgi kaydı ekle" of the menu opens the tab with an empty row in it.
+  const [isAsking, setAsking] = useState(false);
   const load = useLoad(async () => {
     const [row, summary, deals] = await Promise.all([
       call<StockVehicle>("stock.vehicle:get", id),
@@ -217,7 +233,19 @@ const StockVehiclePage = ({
                 write("price", "Fiyatı değiştir"),
                 write("card", "Araç bilgilerini düzenle"),
                 write("trade", "Alış ve sahipliği düzenle"),
-                write("interest", "İlgi kaydı ekle"),
+                {
+                  id: "interest",
+                  label: "İlgi kaydı ekle",
+                  isWrite: true,
+                  onSelect: () => {
+                    setAsking(true);
+                    navigation.replace({
+                      view: "stock-vehicle",
+                      id,
+                      tab: "interests",
+                    });
+                  },
+                },
               ]
             : []),
           {
@@ -319,8 +347,8 @@ const StockVehiclePage = ({
                 )}
                 <InterestsTab
                   vehicle={id}
-                  round={round}
-                  onAdd={ask("interest")}
+                  isAdding={isAsking}
+                  onAdded={() => setAsking(false)}
                 />
               </>
             ),
@@ -376,8 +404,6 @@ const StockVehiclePage = ({
           onClose={close}
           onSaved={(saved) => land({ view: "deal", id: saved, isNew: true })}
         />
-      ) : dialog === "interest" ? (
-        <InterestDialog vehicle={row} onClose={close} onSaved={changed} />
       ) : dialog === "return" ? (
         <ReturnDialog vehicle={row} onClose={close} onSaved={changed} />
       ) : dialog === "remove" ? (
@@ -425,6 +451,27 @@ const SummaryTab = ({
   const open = useOpen();
   const isConsigned = row.ownership === "consignment";
   const isHere = row.status === "in_stock" || row.status === "reserved";
+  const { call } = useEngine();
+  /** A partner's share or money; the gallery's own share is what is left of the whole. */
+  const setShare = (
+    partner: string | null,
+    fields: { readonly share?: number; readonly invested?: number }
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      await call("stock.vehicle:save", {
+        id: row.id,
+        version: row.version,
+        shares: row.shares.map((each) =>
+          each.partner === partner ? { ...each, ...fields } : each
+        ),
+      });
+      onChanged();
+    });
+  const isPartners = ({
+    customer,
+  }: {
+    readonly customer: string | null;
+  }): boolean => isHere && customer !== null;
   /** What is done to a vehicle on the lot, in the card it is about. */
   const action = (label: string, onClick: () => void) => ({
     actions: (
@@ -518,7 +565,7 @@ const SummaryTab = ({
       )}
       {summary.shares.length > 0 && (
         <TableCard title="Ortaklar">
-          <DataTable
+          <DataTable<Summary["shares"][number]>
             label="Ortaklar"
             rows={summary.shares}
             getRowKey={(share) => share.customer ?? "own"}
@@ -539,6 +586,18 @@ const SummaryTab = ({
                 label: "Pay",
                 isNumeric: true,
                 render: (share) => formatPct(share.share as never),
+                edit: numberCell<Summary["shares"][number]>({
+                  scaleDigits: 2,
+                  prefix: "%",
+                  min: 1,
+                  max: 9_999,
+                  canEdit: isPartners,
+                  value: ({ share }) => share,
+                  onSave: ({ customer }, share) =>
+                    share === null
+                      ? "Payı yazın."
+                      : setShare(customer, { share }),
+                }),
               },
               {
                 key: "invested",
@@ -548,6 +607,14 @@ const SummaryTab = ({
                   share.invested === 0
                     ? "–"
                     : formatMoney(share.invested as never),
+                edit: moneyCell<Summary["shares"][number]>({
+                  minorDigits: 2,
+                  min: 0,
+                  canEdit: isPartners,
+                  value: ({ invested }) => invested,
+                  onSave: ({ customer }, invested) =>
+                    setShare(customer, { invested: invested ?? 0 }),
+                }),
               },
             ]}
           />
@@ -607,35 +674,89 @@ const SummaryTab = ({
   );
 };
 
-/** İlgilenenler: who asked, the newest first. */
+/** Someone who asks now: a customer from the list, or a name and a phone as they are typed. */
+const NEW_INTEREST: Interest = {
+  id: "",
+  at: "",
+  customer: null,
+  name: "",
+  phone: "",
+  source: "listing",
+  note: "",
+};
+
+/** İlgilenenler: who asked, the newest first; a new one is typed in the table. */
 const InterestsTab = ({
   vehicle,
-  round,
-  onAdd,
+  isAdding,
+  onAdded,
 }: {
   readonly vehicle: string;
-  readonly round: number;
-  readonly onAdd: () => void;
+  /** Opened to write a new one. */
+  readonly isAdding: boolean;
+  readonly onAdded: () => void;
 }): ReactElement => {
   const { call } = useEngine();
   const open = useOpen();
   const list = useLoad(
     () => call<readonly Interest[]>("stock.interest.list", { vehicle }),
-    [vehicle, round]
+    [vehicle]
   );
+  const [search, setSearch] = useState("");
+  const customers = useLoad(
+    () =>
+      call<Page<Named & { readonly phone: string | null }>>(
+        "party.account:list",
+        { ...(search === "" ? {} : { search }), limit: 20 }
+      ),
+    [search]
+  );
+  const change = (
+    { id }: Interest,
+    fields: Readonly<Record<string, unknown>>
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      await call("stock.interest.change", { interest: id, ...fields });
+      list.reload();
+    });
+  /** A customer's name and phone are on their own card. */
+  const isTyped = ({ customer }: Interest): boolean => customer === null;
+  const drafts = useDraftRows<Interest>({
+    blank: () => NEW_INTEREST,
+    missing: ({ customer, name, phone }) =>
+      customer === null && name === "" && phone === ""
+        ? "Müşteriyi seçin ya da adını yazın."
+        : null,
+    onSave: ({ customer, name, phone, source, note }) =>
+      saveCell(async () => {
+        await call("stock.interest.add", {
+          vehicle,
+          customer,
+          ...(customer === null ? { name, phone } : {}),
+          source,
+          note,
+        });
+        list.reload();
+      }),
+  });
+  const { add } = drafts;
+  useEffect(() => {
+    if (!isAdding) return;
+    add();
+    onAdded();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time it is asked
+  }, [isAdding]);
   return (
     <TableCard
       title="İlgilenenler"
       toolbar={
-        <WriteButton
-          type="button"
-          variant={UIVariant.SECONDARY}
-          onClick={onAdd}
-        >
+        <WriteButton type="button" variant={UIVariant.SECONDARY} onClick={add}>
           İlgi kaydı ekle
         </WriteButton>
       }
+      testId="interests"
     >
+      <LeaveQuestion isDirty={drafts.hasUnsaved} />
       <DataTable<Interest>
         label="İlgilenenler"
         rows={list.data ?? []}
@@ -643,37 +764,98 @@ const InterestsTab = ({
         isLoading={list.isLoading && list.data === null}
         error={list.error}
         emptyMessage="Bu aracı henüz soran olmadı."
+        draftRows={drafts}
         columns={[
           {
             key: "at",
             label: "Zaman",
             isAlwaysVisible: true,
-            render: (row) => wallText(row.at),
+            readOnly: "log",
+            render: (row) => (row.at === "" ? "Şimdi" : wallText(row.at)),
           },
           {
             key: "name",
             label: "Kim",
+            isAlwaysVisible: true,
             render: (row) => (
               <Reference
                 text={row.name === "" ? "Adı yazılmadı" : row.name}
                 onOpen={open("customer", row.customer)}
               />
             ),
+            edit: searchCell<
+              Interest,
+              { value: string; label: string; phone: string | null }
+            >({
+              canEdit: isTyped,
+              value: (row) => row.customer ?? (row.name || null),
+              valueLabel: (row) => row.name,
+              options: (customers.data?.rows ?? []).map(
+                ({ id, name, phone }) => ({ value: id, label: name, phone })
+              ),
+              onSearch: setSearch,
+              isLoading: customers.isLoading,
+              labels: {
+                placeholder: "Müşteri seçin ya da yazın",
+                searchPlaceholder: "Ad ya da telefon",
+                emptyMessage: "Kaydı yok; yazarak ekleyin.",
+              },
+              freeLabel: "Yazdığınız gibi eklenir",
+              onSave: (row, value, option) =>
+                change(
+                  row,
+                  option === null
+                    ? { name: value ?? "" }
+                    : { customer: option.value }
+                ),
+              set: (row, value, option) => ({
+                ...row,
+                customer: option?.value ?? null,
+                name: option?.label ?? value ?? "",
+                phone: option === null ? row.phone : option.phone,
+              }),
+            }),
           },
           {
             key: "phone",
             label: "Telefon",
             render: (row) => (row.phone ? formatPhone(row.phone) : "–"),
+            edit: textCell<Interest>({
+              type: "tel",
+              maxLength: 30,
+              canEdit: isTyped,
+              value: (row) => (row.phone ? (formatPhone(row.phone) ?? "") : ""),
+              onSave: (row, phone) => change(row, { phone }),
+              set: (row, phone) => ({ ...row, phone }),
+            }),
           },
           {
             key: "source",
             label: "Nereden",
             render: (row) => labelIn(INTEREST_SOURCES, row.source) ?? "–",
+            edit: selectCell<Interest, string>({
+              options: [...INTEREST_SOURCES],
+              value: (row) => row.source,
+              onSave: (row, source) => change(row, { source }),
+              set: (row, source) => ({ ...row, source: source ?? row.source }),
+            }),
           },
           {
             key: "note",
             label: "Not",
             render: (row) => (row.note === "" ? "–" : row.note),
+            edit: textCell<Interest>({
+              maxLength: 500,
+              value: (row) => row.note,
+              onSave: (row, note) => change(row, { note }),
+              set: (row, note) => ({ ...row, note }),
+            }),
+          },
+          {
+            key: "actions",
+            srLabel: "İşlemler",
+            isPrintHidden: true,
+            render: () => null,
           },
         ]}
       />

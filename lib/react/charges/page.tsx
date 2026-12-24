@@ -72,7 +72,7 @@ type Charge = Readonly<Record<string, unknown>> & {
 
 const columns: readonly DataTableColumn<Charge>[] = [
   {
-    key: "at",
+    key: "occurred_at",
     label: "Ne zaman",
     isAlwaysVisible: true,
     render: (row) => wallText(row.occurred_at),
@@ -84,13 +84,13 @@ const columns: readonly DataTableColumn<Charge>[] = [
     render: (row) => row.plate,
   },
   {
-    key: "kind",
+    key: "charge_kind",
     label: "Tür",
     render: (row) => labelIn(CHARGE_KINDS, row.charge_kind),
   },
   { key: "place", label: "Yer", render: (row) => row.place ?? "–" },
   {
-    key: "party",
+    key: "party_name",
     label: "Kiracı",
     isAlwaysVisible: true,
     render: (row) => row.party_name ?? "–",
@@ -105,12 +105,13 @@ const columns: readonly DataTableColumn<Charge>[] = [
     ),
   },
   {
-    key: "due",
+    key: "due_on",
     label: "Son gün",
     render: (row) => dayText(row.due_on) ?? "–",
   },
   {
-    key: "total",
+    // Until it is charged there is no fee on it: what is typed is the whole of it.
+    key: "amount",
     label: "Tutar",
     isMoney: true,
     isAlwaysVisible: true,
@@ -118,6 +119,7 @@ const columns: readonly DataTableColumn<Charge>[] = [
   },
 ];
 
+const WAITING: readonly string[] = ["unmatched", "matched", "late"];
 const MATCHED = { state: ["matched", "late"], matched: true };
 
 /** Kiracıya yansıt: the rows ticked, or every one that waits; each becomes its renter's debt. */
@@ -290,7 +292,7 @@ const ChargePanel = ({
   const [step, setStep] = useState<Step | null>(null);
   const [isDisputing, setDisputing] = useState(false);
   const { contract, id, state } = charge;
-  const isWaiting = ["unmatched", "matched", "late"].includes(state);
+  const isWaiting = WAITING.includes(state);
   const back = (): void => setStep(null);
   const name = charge.party_name ?? charge.plate;
   if (step === "edit")

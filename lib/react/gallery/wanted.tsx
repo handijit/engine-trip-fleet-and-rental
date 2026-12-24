@@ -43,6 +43,7 @@ import {
 import type { Named } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import type { Route, WantedTab } from "../routes";
+import { readOnlyAs } from "../parts/record-table";
 
 /** A wanted vehicle as `wanted.wanted:list` answers it. */
 type Wanted = Readonly<Record<string, unknown>> & {
@@ -85,7 +86,7 @@ const wantedColumns = (
     ? []
     : [
         {
-          key: "customer",
+          key: "customer_name",
           label: "Müşteri",
           isAlwaysVisible: true,
           render: (row: Wanted) => row.customer_name,
@@ -104,7 +105,7 @@ const wantedColumns = (
     render: (row) => (row.matches === 0 ? "–" : String(row.matches)),
   },
   {
-    key: "until",
+    key: "expires_on",
     label: "Son gün",
     render: (row) => dayText(row.expires_on) ?? "–",
   },
@@ -121,12 +122,14 @@ const wantedColumns = (
       ),
   },
   {
-    key: "budget",
+    key: "budget_max",
     label: "Bütçe",
     isMoney: true,
     render: (row) => moneyText(row.budget_max) ?? "–",
   },
 ];
+
+const isClosed = ({ state }: Wanted): boolean => state === "closed";
 
 /** "Haber ver": the message with the vehicle in it; written, the waiting line goes. */
 const TellDialog = ({
@@ -320,7 +323,7 @@ const WantedPanel = ({
           isLoading={load.isLoading && load.data === null}
           error={load.error}
           emptyMessage="Stokta uyan araç yok. Uygun bir araç girince burada görünür ve Bugün'de haber verilir."
-          columns={[
+          columns={readOnlyAs("page", [
             {
               key: "vehicle",
               label: "Uyan araç",
@@ -366,7 +369,7 @@ const WantedPanel = ({
                 </WriteButton>
               ),
             },
-          ]}
+          ])}
         />
       )}
     </Modal>
@@ -427,6 +430,7 @@ const WantedPage = ({
             noun: "arayış",
             placeholder: "Müşteri, marka ya da model",
             columns: wantedColumns(),
+            isClosed,
             onOpen: setOpened,
             empty: {
               ...EMPTY[value],
@@ -474,7 +478,7 @@ const WaitingFor = ({
           label="Bu aracı arayanlar"
           rows={rows}
           getRowKey={(row) => row.id}
-          columns={[
+          columns={readOnlyAs("page", [
             {
               key: "name",
               label: "Müşteri",
@@ -508,7 +512,7 @@ const WaitingFor = ({
                 </WriteButton>
               ),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {telling !== null && (
@@ -528,4 +532,11 @@ const WaitingFor = ({
 };
 
 export type { Wanted };
-export { WaitingFor, wantedColumns, WantedDialog, WantedPage, WantedPanel };
+export {
+  isClosed as isWantedClosed,
+  WaitingFor,
+  wantedColumns,
+  WantedDialog,
+  WantedPage,
+  WantedPanel,
+};

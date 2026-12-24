@@ -16,6 +16,7 @@ import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
 import { labelIn, useOpen } from "../kit";
+import { readOnlyAs } from "./record-table";
 
 type ExpenseRow = {
   readonly id: string;
@@ -104,7 +105,7 @@ const ExpensesTab = ({
           isLoading={page.isLoading && page.data === null}
           error={page.error}
           emptyMessage="Bu araca henüz masraf yazılmadı."
-          columns={[
+          columns={readOnlyAs("final", [
             {
               key: "day",
               label: "Gün",
@@ -157,7 +158,7 @@ const ExpensesTab = ({
                 </WriteButton>
               ),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {undoing !== null && (

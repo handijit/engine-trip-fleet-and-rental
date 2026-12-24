@@ -401,6 +401,22 @@ const csvCell = (text: string): string => {
   return /[";\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 
+/** What is written of someone who asked about a vehicle. */
+const interestFields = {
+  name: z.string().trim().max(120),
+  phone: z.string().trim().max(30),
+  source: z.enum(INTEREST_SOURCES.map(({ value }) => value) as [string], {
+    error: "Nereden sorduğunu seçin.",
+  }),
+  note: z.string().trim().max(500),
+};
+const isPhoneRead = ({ phone = "" }: { phone?: string | undefined }): boolean =>
+  phone === "" || normalizePhone(phone) !== undefined;
+const PHONE_ISSUE = {
+  path: ["phone"],
+  message: "Telefonu başında 0 ile 11 hane yazın.",
+};
+
 /** The required papers a stock card lacks, by their names. */
 const missingFile = (
   { clock, data }: Pick<TripWorld, "clock" | "data">,
@@ -454,6 +470,10 @@ const stockModule = (
     if (row === null)
       throw tripError("NOT_FOUND", "Stok araç bulunamadı; silinmiş olabilir.");
     return row;
+  };
+  const needCustomer = (customer: string): void => {
+    if (world.record(CUSTOMER.id).get(customer) === null)
+      throw tripError("NOT_FOUND", "Müşteri bulunamadı.", "customer");
   };
   const rowsOf = (filters: Readonly<Record<string, never>>) =>
     world.record(STOCK_VEHICLE.id).list({
@@ -617,34 +637,21 @@ const stockModule = (
           .object({
             vehicle: id,
             customer: id.nullable().default(null),
-            name: z.string().trim().max(120).default(""),
-            phone: z.string().trim().max(30).default(""),
-            source: z.enum(
-              INTEREST_SOURCES.map(({ value }) => value) as [string],
-              { error: "Nereden sorduğunu seçin." }
-            ),
-            note: z.string().trim().max(500).default(""),
+            name: interestFields.name.default(""),
+            phone: interestFields.phone.default(""),
+            source: interestFields.source,
+            note: interestFields.note.default(""),
           })
           .refine(
             ({ customer, name, phone }) =>
               customer !== null || name !== "" || phone !== "",
             { path: ["name"], message: "Müşteriyi seçin ya da adını yazın." }
           )
-          .refine(
-            ({ phone }) => phone === "" || normalizePhone(phone) !== undefined,
-            {
-              path: ["phone"],
-              message: "Telefonu başında 0 ile 11 hane yazın.",
-            }
-          ),
+          .refine(isPhoneRead, PHONE_ISSUE),
         undo: "İlgi kaydı eklendi",
         run: ({ vehicle, customer, name, phone, source, note }) => {
           need(vehicle);
-          if (
-            customer !== null &&
-            world.record(CUSTOMER.id).get(customer) === null
-          )
-            throw tripError("NOT_FOUND", "Müşteri bulunamadı.", "customer");
+          if (customer !== null) needCustomer(customer);
           return {
             id: interests.insert({
               stock_vehicle_id: vehicle,
@@ -656,6 +663,58 @@ const stockModule = (
               note,
             })["id"],
           };
+        },
+      }),
+      // One cell of the list: what is not sent stays as it is written.
+      "stock.interest.change": operation({
+        input: z
+          .object({
+            interest: id,
+            customer: id,
+            ...interestFields,
+          })
+          .partial({
+            customer: true,
+            name: true,
+            phone: true,
+            source: true,
+            note: true,
+          })
+          .refine(isPhoneRead, PHONE_ISSUE),
+        undo: "İlgi kaydı değişti",
+        run: ({ interest, customer, name, phone, source, note }) => {
+          const row = interests.get(interest);
+          if (row === undefined)
+            throw tripError("NOT_FOUND", "İlgi kaydı bulunamadı.");
+          if (customer !== undefined) needCustomer(customer);
+          const known = row["account_id"] as string | null;
+          const kept =
+            customer ??
+            // A card deleted since: who asked is written here again.
+            (known !== null && world.record(CUSTOMER.id).get(known) !== null
+              ? known
+              : null);
+          const who = {
+            contact_name: name ?? (row["contact_name"] as string),
+            phone_e164:
+              phone === undefined
+                ? (row["phone_e164"] as string)
+                : (normalizePhone(phone) ?? ""),
+          };
+          if (kept === null && who.contact_name === "" && who.phone_e164 === "")
+            throw tripError(
+              "INVALID",
+              "Müşteriyi seçin ya da adını yazın.",
+              "name"
+            );
+          interests.update(interest, row["version"] as number, {
+            // A customer's name and phone are on their own card.
+            ...(kept === null
+              ? { account_id: null, ...who }
+              : { account_id: kept, contact_name: "", phone_e164: "" }),
+            ...(source === undefined ? {} : { source }),
+            ...(note === undefined ? {} : { note }),
+          });
         },
       }),
       "stock.interest.list": operation({

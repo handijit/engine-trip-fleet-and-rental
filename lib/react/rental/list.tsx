@@ -61,7 +61,7 @@ const contractColumns = (
     ? []
     : [
         {
-          key: "party",
+          key: "party_name",
           label: "Kiracı",
           isAlwaysVisible: true,
           render: (row: ContractRow) => row.party_name,
@@ -78,8 +78,8 @@ const contractColumns = (
             [row.plate, row.vehicle_name].filter(Boolean).join(" · ") || "–",
         },
       ]),
-  { key: "start", label: "Alış", render: (row) => wallText(row.starts_at) },
-  { key: "end", label: "Dönüş", render: (row) => wallText(row.ends_at) },
+  { key: "starts_at", label: "Alış", render: (row) => wallText(row.starts_at) },
+  { key: "ends_at", label: "Dönüş", render: (row) => wallText(row.ends_at) },
   {
     key: "state",
     label: "Durum",
@@ -93,7 +93,7 @@ const contractColumns = (
     render: (row) => formatMoney(row.total),
   },
   {
-    key: "open",
+    key: "open_amount",
     label: "Borç",
     isMoney: true,
     render: (row) => (row.open_amount > 0 ? formatMoney(row.open_amount) : "–"),
@@ -102,8 +102,9 @@ const contractColumns = (
 const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
   { key: "code", label: "No", render: (row) => row.code },
   {
-    key: "name",
+    key: "contact_name",
     label: "Kiracı",
+    readOnly: "page",
     isAlwaysVisible: true,
     render: (row) => row.contact_name,
   },
@@ -113,8 +114,12 @@ const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
     isAlwaysVisible: true,
     render: (row) => row.vehicle_name ?? "–",
   },
-  { key: "start", label: "Alış", render: (row) => wallText(row.pickup_at) },
-  { key: "end", label: "Dönüş", render: (row) => wallText(row.return_at) },
+  { key: "pickup_at", label: "Alış", render: (row) => wallText(row.pickup_at) },
+  {
+    key: "return_at",
+    label: "Dönüş",
+    render: (row) => wallText(row.return_at),
+  },
   {
     key: "status",
     label: "Durum",
@@ -126,7 +131,7 @@ const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
     ),
   },
   {
-    key: "total",
+    key: "quoted_total",
     label: "Tutar",
     isMoney: true,
     render: (row) => moneyText(row.quoted_total) ?? "–",

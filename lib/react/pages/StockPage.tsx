@@ -84,7 +84,7 @@ const COLUMNS: readonly DataTableColumn<StockRow>[] = [
     render: (row) => kmText(row.km) ?? "–",
   },
   {
-    key: "days",
+    key: "stock_days",
     label: "Stok günü",
     isNumeric: true,
     render: (row) => row.stock_days,
@@ -96,7 +96,7 @@ const COLUMNS: readonly DataTableColumn<StockRow>[] = [
     render: (row) => formatMoney(row.cost as never),
   },
   {
-    key: "price",
+    key: "list_price",
     label: "Liste fiyatı",
     isMoney: true,
     render: (row) => moneyText(row.list_price) ?? "–",
@@ -152,6 +152,7 @@ const StockPage = ({ tab }: { readonly tab?: StockTab }): ReactElement => {
           noun: "araç",
           placeholder: "Plaka, marka, model, şasi, ilan no ya da yer",
           columns: COLUMNS,
+          isClosed: ({ status }) => !ACTIVE.includes(status),
           onOpen: (row) =>
             navigation.navigate({ view: "stock-vehicle", id: row.id }),
           empty:

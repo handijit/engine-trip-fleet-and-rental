@@ -20,6 +20,7 @@ import { useState } from "react";
 
 import { useLanding, act, dayText, wallText } from "../kit";
 import type { Route } from "../routes";
+import { readOnlyAs } from "../parts/record-table";
 
 type RoadFile = "fine" | "toll";
 type Cells = readonly WireCell[];
@@ -294,7 +295,7 @@ const ChargesImportPage = (): ReactElement => {
                   label="Dosyanın satırları"
                   rows={[...data.rows]}
                   getRowKey={(row) => String(row.row)}
-                  columns={[
+                  columns={readOnlyAs("log", [
                     {
                       key: "row",
                       label: "Satır",
@@ -338,7 +339,7 @@ const ChargesImportPage = (): ReactElement => {
                       isAlwaysVisible: true,
                       render: (row) => formatMoney(row.amount),
                     },
-                  ]}
+                  ])}
                 />
               </>
             ),

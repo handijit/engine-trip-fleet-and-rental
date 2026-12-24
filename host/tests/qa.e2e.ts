@@ -283,7 +283,6 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         more("Araç bilgilerini düzenle"),
         more("Alış ve sahipliği düzenle"),
         more("Fiyatı değiştir"),
-        more("İlgi kaydı ekle"),
       ],
     },
     {

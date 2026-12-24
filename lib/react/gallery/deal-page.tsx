@@ -53,6 +53,7 @@ import {
   EditDealDialog,
   NotaryDialog,
 } from "./deal-dialogs";
+import { readOnlyAs } from "../parts/record-table";
 
 /** `deals.distribution.preview`. */
 type Distribution = {
@@ -480,13 +481,13 @@ const MoneyTab = ({
         />
       </ContentCard>
       <TableCard title="Alınan ödemeler">
-        <DataTable
+        <DataTable<DealDetail["money"]["payments"][number]>
           label="Alınan ödemeler"
           rows={money.payments}
           getRowKey={(row) => row.id}
           onRowActivate={(row) => onPayment(row.id)}
           emptyMessage="Henüz ödeme alınmadı."
-          columns={[
+          columns={readOnlyAs("final", [
             {
               key: "date",
               label: "Tarih",
@@ -510,16 +511,16 @@ const MoneyTab = ({
               isAlwaysVisible: true,
               render: (row) => formatMoney(row.amount as never),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {invoices.length > 0 && (
         <TableCard title="Faturalar">
-          <DataTable
+          <DataTable<DealDetail["invoices"][number]>
             label="Faturalar"
             rows={invoices}
             getRowKey={(row) => row.id}
-            columns={[
+            columns={readOnlyAs("final", [
               {
                 key: "number",
                 label: "No",
@@ -543,7 +544,7 @@ const MoneyTab = ({
                 isAlwaysVisible: true,
                 render: (row) => formatMoney(row.payable as never),
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}
@@ -630,13 +631,13 @@ const SharesTab = ({ deal }: { readonly deal: string }): ReactElement => {
         </ContentCard>
       )}
       <TableCard title="Paylar">
-        <DataTable
+        <DataTable<Distribution["rows"][number]>
           label="Paylar"
           rows={data?.rows ?? []}
           getRowKey={(row) => `${row.role}:${row.customer ?? ""}`}
           isLoading={load.isLoading && data === null}
           error={load.error}
-          columns={[
+          columns={readOnlyAs("computed", [
             {
               key: "role",
               label: "Kimin",
@@ -663,7 +664,7 @@ const SharesTab = ({ deal }: { readonly deal: string }): ReactElement => {
               isAlwaysVisible: true,
               render: (row) => formatMoney(row.amount as never),
             },
-          ]}
+          ])}
         />
       </TableCard>
     </>

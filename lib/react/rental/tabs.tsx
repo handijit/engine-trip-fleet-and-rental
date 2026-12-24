@@ -40,6 +40,7 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import { textCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -50,6 +51,7 @@ import {
   kmText,
   labelIn,
   moneyText,
+  saveCell,
   TextField,
   useOpen,
   wallText,
@@ -58,6 +60,7 @@ import { FilesTab } from "../parts/files";
 import { SignDialog } from "./handover";
 import { fuelText } from "./look";
 import type { Line, Rental, RentalDeposit, Slip } from "./types";
+import { readOnlyAs } from "../parts/record-table";
 
 type TabProps = {
   readonly rental: Rental;
@@ -231,7 +234,7 @@ const DriversTab = ({ rental }: TabProps): ReactElement => {
         label="Sürücüler"
         rows={[...rental.drivers]}
         getRowKey={(row) => row.id}
-        columns={[
+        columns={readOnlyAs("final", [
           {
             key: "name",
             label: "Ad soyad",
@@ -274,7 +277,7 @@ const DriversTab = ({ rental }: TabProps): ReactElement => {
                 ? "–"
                 : `Şartı tutmuyor: ${row.override_reason}`,
           },
-        ]}
+        ])}
       />
     </TableCard>
   );
@@ -429,7 +432,7 @@ const AccountTab = ({
             label="Aylar"
             rows={[...months]}
             getRowKey={(row) => row.id}
-            columns={[
+            columns={readOnlyAs("computed", [
               {
                 key: "month",
                 label: "Dönem",
@@ -456,7 +459,7 @@ const AccountTab = ({
                 render: (row) =>
                   row.open === 0 ? "Ödendi" : formatMoney(row.open),
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}
@@ -466,7 +469,7 @@ const AccountTab = ({
             label="Yansıtılanlar"
             rows={[...charges]}
             getRowKey={(row) => row.id}
-            columns={[
+            columns={readOnlyAs("final", [
               {
                 key: "kind",
                 label: "Tür",
@@ -505,7 +508,7 @@ const AccountTab = ({
                 isAlwaysVisible: true,
                 render: (row) => formatMoney(row.amount),
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}
@@ -515,7 +518,7 @@ const AccountTab = ({
             label="Teminatlar"
             rows={[...money.deposits]}
             getRowKey={(row) => row.id}
-            columns={[
+            columns={readOnlyAs("final", [
               {
                 key: "taken",
                 label: "Alındı",
@@ -588,7 +591,7 @@ const AccountTab = ({
                     </span>
                   ),
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}
@@ -598,7 +601,7 @@ const AccountTab = ({
           rows={[...invoices]}
           getRowKey={(row) => row.id}
           emptyMessage="Taslak, farklar kapatılınca kendiliğinden hazırlanır."
-          columns={[
+          columns={readOnlyAs("final", [
             {
               key: "number",
               label: "Fatura no",
@@ -622,7 +625,7 @@ const AccountTab = ({
               isAlwaysVisible: true,
               render: (row) => formatMoney(row.payable),
             },
-          ]}
+          ])}
         />
       </TableCard>
     </>
@@ -727,6 +730,19 @@ const NoticeTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
               key: "reference",
               label: "Takip no",
               render: (row) => row.reference || "–",
+              edit: textCell<Rental["notices"][number]>({
+                maxLength: 60,
+                canEdit: ({ status }) => status !== "pending",
+                value: (row) => row.reference,
+                onSave: (row, reference) =>
+                  saveCell(async () => {
+                    await call("rental.notice.reference", {
+                      notice: row.id,
+                      reference,
+                    });
+                    onChanged();
+                  }),
+              }),
             },
             {
               key: "actions",

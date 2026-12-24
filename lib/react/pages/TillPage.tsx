@@ -86,7 +86,7 @@ const usePaymentColumns = (
           },
         ]),
     {
-      key: "kind",
+      key: "movement_kind",
       label: "Tür",
       render: (row) =>
         row.is_taken_back ? (
@@ -221,7 +221,7 @@ const TillPage = ({ tab }: { readonly tab?: TillTab }): ReactElement => {
             },
             columns: [
               {
-                key: "taken",
+                key: "taken_on",
                 label: "Alındı",
                 isAlwaysVisible: true,
                 render: (row) => formatDay(row.taken_on),
@@ -249,7 +249,7 @@ const TillPage = ({ tab }: { readonly tab?: TillTab }): ReactElement => {
                   labelIn(DEPOSIT_KIND_OPTIONS, row.deposit_kind),
               },
               {
-                key: "expires",
+                key: "hold_expires_on",
                 label: "Provizyon bitişi",
                 render: (row) => dayText(row.hold_expires_on) ?? "–",
               },

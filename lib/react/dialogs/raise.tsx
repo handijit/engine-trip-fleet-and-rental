@@ -22,6 +22,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { MoneyField, moneyText } from "../kit";
+import { readOnlyAs } from "../parts/record-table";
 
 type Kind = "percent" | "amount";
 type RaisedRow = {
@@ -272,7 +273,7 @@ const RaiseDialog = ({
             rows={raised}
             getRowKey={(row) => String(row.seq)}
             hasViewportCap
-            columns={[
+            columns={readOnlyAs("computed", [
               {
                 key: "label",
                 label: "Fiyat",
@@ -304,7 +305,7 @@ const RaiseDialog = ({
                         ) as never
                       ),
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}

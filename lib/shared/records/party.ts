@@ -15,6 +15,13 @@ const CUSTOMER_KINDS = Object.freeze([
   { value: "owner", label: "Araç sahibi" },
 ] as const);
 
+/** The cards the company owes: their statement says what they were paid, not what they paid. */
+const SUPPLIER_KINDS: readonly string[] = Object.freeze([
+  "supplier",
+  "partner",
+  "owner",
+]);
+
 const ID_KINDS = Object.freeze([
   { value: "tckn", label: "T.C. kimlik no" },
   { value: "foreign_id", label: "Yabancı kimlik no" },
@@ -172,4 +179,4 @@ const CUSTOMER = defineRecord({
   print: false,
 });
 
-export { CUSTOMER, CUSTOMER_KINDS, ID_KINDS };
+export { CUSTOMER, CUSTOMER_KINDS, ID_KINDS, SUPPLIER_KINDS };

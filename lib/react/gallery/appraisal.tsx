@@ -68,6 +68,7 @@ import type { Errors, Values } from "../parts/fields";
 import { listTab, TabbedList } from "../parts/list";
 import type { AppraisalsTab, Route } from "../routes";
 import { todayIso } from "@handijitcom/app-kit";
+import { readOnlyAs } from "../parts/record-table";
 
 type Appraisal = Values & {
   readonly id: string;
@@ -129,7 +130,7 @@ const columns: readonly DataTableColumn<Appraisal>[] = [
     render: (row) => labelIn(APPRAISAL_PURPOSES, row.purpose),
   },
   {
-    key: "until",
+    key: "valid_until",
     label: "Geçerli",
     render: (row) => dayText(row.valid_until),
   },
@@ -139,13 +140,13 @@ const columns: readonly DataTableColumn<Appraisal>[] = [
     render: (row) => stateBadge(row.state),
   },
   {
-    key: "asked",
+    key: "asked_price",
     label: "İstenen",
     isMoney: true,
     render: (row) => moneyText(row.asked_price) ?? "–",
   },
   {
-    key: "offered",
+    key: "offered_price",
     label: "Verilen",
     isMoney: true,
     isAlwaysVisible: true,
@@ -188,6 +189,7 @@ const AppraisalsPage = ({
           noun: "değerlendirme",
           placeholder: "Plaka, marka ya da müşteri",
           columns,
+          isClosed: ({ status }) => status !== "open",
           onOpen: ({ id }) => navigation.navigate({ view: "appraisal", id }),
           empty: {
             title: EMPTY_TEXTS[value],
@@ -229,7 +231,7 @@ const EarlierTable = ({
         label="Önceki değerlendirmeler"
         rows={[...(load.data ?? [])]}
         getRowKey={(row) => row.id}
-        columns={[
+        columns={readOnlyAs("log", [
           {
             key: "day",
             label: "Tarih",
@@ -255,7 +257,7 @@ const EarlierTable = ({
             isAlwaysVisible: true,
             render: (row) => moneyText(row.offered) ?? "–",
           },
-        ]}
+        ])}
       />
     </TableCard>
   );

@@ -10,6 +10,7 @@ import type { ObjectId } from "@handijitcom/domain-asset";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   CUSTOMER,
+  SUPPLIER_KINDS,
   FUELS,
   GEARS,
   STOCK_VEHICLE,
@@ -51,13 +52,6 @@ const said = (value: unknown): string => text(value) || "Belirtilmedi";
 const kmText = (value: unknown): string =>
   typeof value === "number" ? `${value.toLocaleString("tr")} km` : "";
 
-/** The cards the company owes: their statement says what they were paid, not what they paid. */
-const OWED_KINDS: ReadonlySet<unknown> = new Set([
-  "supplier",
-  "partner",
-  "owner",
-]);
-
 /** The engine's printed outputs (engine document section 6.4), each with what it reads. */
 const registerOutputs = (
   world: TripWorld,
@@ -97,7 +91,7 @@ const registerOutputs = (
           name: customer["name"] as string,
           phone: customer["phone"] as string | null,
         },
-        isSupplier: OWED_KINDS.has(customer["kind"]),
+        isSupplier: SUPPLIER_KINDS.includes(customer["kind"] as string),
         today: clock.today(),
       };
     };

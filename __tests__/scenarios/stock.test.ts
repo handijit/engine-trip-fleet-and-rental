@@ -401,7 +401,31 @@ describe("who asked about a vehicle", () => {
       ])
     );
     expect(list()[2]).toMatchObject({ note: "Takas soruyor", source: "phone" });
+    const [name, , card] = list();
+    const change = (more: object) =>
+      trip.refusal("stock.interest.change", { interest: name?.id, ...more });
+    expect(change({ phone: "12" })).toBe("INVALID");
+    expect(change({ name: "" })).toBe("INVALID");
+    expect(change({ customer: "yok" })).toBe("NOT_FOUND");
+    expect(change({ interest: "yok" })).toBe("NOT_FOUND");
+    expect(change({ phone: "0532 444 55 66", note: "Akşam" })).toBeUndefined();
+    expect(list()[0]).toMatchObject({
+      name: "Yalnız ad",
+      phone: "+905324445566",
+      note: "Akşam",
+      source: "listing",
+    });
+    expect(change({ phone: "", source: "phone" })).toBeUndefined();
+    expect(list()[0]).toMatchObject({ phone: "", source: "phone" });
+    expect(change({ customer: veli.id })).toBeUndefined();
+    expect(list()[0]).toMatchObject({ customer: veli.id, name: "Veli Can" });
+    // A customer's phone is their card's.
+    expect(change({ phone: "0532 000 00 00" })).toBeUndefined();
+    expect(list()[0]).toMatchObject({ phone: veli["phone"] });
     trip.remove("party.account", veli);
     expect(list()[2]).toMatchObject({ customer: null });
+    // The card is gone: who asked is written here again.
+    trip.call("stock.interest.change", { interest: card?.id, name: "Veli" });
+    expect(list()[2]).toMatchObject({ customer: null, name: "Veli" });
   });
 });

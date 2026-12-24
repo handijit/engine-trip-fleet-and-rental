@@ -462,19 +462,25 @@ const ClassSettings = (): ReactElement => {
           },
           { key: "code", label: "Kod", render: (row) => row.code },
           {
-            key: "driver",
-            label: "Sürücü",
-            render: (row) =>
-              `${String(row.min_driver_age)} yaş, ${String(row.min_licence_years)} yıl ehliyet`,
+            key: "min_driver_age",
+            label: "En az yaş",
+            isNumeric: true,
+            render: (row) => row.min_driver_age,
           },
           {
-            key: "deposit",
+            key: "min_licence_years",
+            label: "En az ehliyet yılı",
+            isNumeric: true,
+            render: (row) => row.min_licence_years,
+          },
+          {
+            key: "deposit_amount",
             label: "Depozito",
             isMoney: true,
             render: (row) => moneyText(row.deposit_amount) ?? "–",
           },
           {
-            key: "vehicles",
+            key: "vehicle_count",
             label: "Araç",
             isNumeric: true,
             render: (row) => row.vehicle_count,
@@ -508,7 +514,7 @@ const ExtraSettings = (): ReactElement => {
           render: (row) => labelIn(EXTRA_PER, row.per) ?? "–",
         },
         {
-          key: "price",
+          key: "sale_price",
           label: "Fiyat",
           isMoney: true,
           render: (row) =>

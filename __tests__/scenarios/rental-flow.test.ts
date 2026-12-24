@@ -675,17 +675,28 @@ describe("a handover", () => {
     expect(text()).toContain("Planlanan dönüş: 26.12.2026 12:00");
     expect(text()).toContain("Sürücü: Ali Demir, kimlik no 10000000146");
     expect(rental.today().figures).toMatchObject({ pendingNotices: 1 });
+    const write = { notice: notice?.id, reference: "KB-17" };
+    expect(rental.refusal("rental.notice.reference", write)).toBe(
+      "WRONG_STATUS"
+    );
     rental.call("rental.notice.markManual", { notices: [notice?.id] });
     rental.call("rental.notice.markManual", { notices: [notice?.id] });
+    rental.call("rental.notice.reference", write);
+    expect(rental.detail(id).notices[0]).toMatchObject({ reference: "KB-17" });
     expect(rental.detail(id).notices[0]?.status).toBe("manual_done");
     rental.go("2026-12-26T12:00");
     rental.back(id);
     expect(text()).toContain("Dönüş: 26.12.2026 12:00");
-    for (const channel of ["rental.notice.text", "rental.notice.markManual"])
+    for (const channel of [
+      "rental.notice.text",
+      "rental.notice.markManual",
+      "rental.notice.reference",
+    ])
       expect(
         rental.refusal(channel, {
           notice: crypto.randomUUID(),
           notices: [crypto.randomUUID()],
+          reference: "",
         })
       ).toBe("NOT_FOUND");
   });

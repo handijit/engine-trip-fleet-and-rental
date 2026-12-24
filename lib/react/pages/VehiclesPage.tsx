@@ -31,6 +31,7 @@ type VehicleRow = {
   readonly plate: string;
   readonly title: string;
   readonly model_year: number | null;
+  readonly vehicle_class: string | null;
   readonly vehicle_class_name: string | null;
   readonly state: string;
   readonly status_note: string | null;
@@ -95,7 +96,7 @@ const columnsOf = (
     },
     { key: "title", label: "Araç", render: (row) => row.title },
     {
-      key: "class",
+      key: "vehicle_class",
       label: "Sınıf",
       render: (row) => row.vehicle_class_name ?? "–",
     },
@@ -113,6 +114,7 @@ const columnsOf = (
           {
             key: "why",
             label: "Neden",
+            readOnly: "page" as const,
             render: (row: VehicleRow) =>
               [
                 row.status_note,
@@ -132,7 +134,7 @@ const columnsOf = (
       render: (row) => kmText(row.km) ?? "–",
     },
     {
-      key: "documents",
+      key: "next_document_on",
       label: "En yakın evrak bitişi",
       render: (row) =>
         row.next_document_on === null ? (

@@ -34,20 +34,21 @@ const dealColumns = (
     key: "vehicle",
     label: "Araç",
     isAlwaysVisible: true,
+    readOnly: "page",
     render: (row) => `${row.plate} · ${row.title}`,
   },
   ...(known === "buyer"
     ? []
     : [
         {
-          key: "buyer",
+          key: "buyer_name",
           label: "Alıcı",
           isAlwaysVisible: true,
           render: (row: Deal) => row.buyer_name,
         },
       ]),
   {
-    key: "notary",
+    key: "notary_on",
     label: "Noter günü",
     render: (row) => dayText(row.notary_on) ?? "–",
   },
@@ -74,6 +75,10 @@ const dealColumns = (
     render: (row) => moneyText(row.left),
   },
 ];
+
+/** A sale given at the notary or called off no longer changes. */
+const isClosed = ({ stage }: Deal): boolean =>
+  stage === "delivered" || stage === "cancelled";
 
 const COLUMNS = DEAL_STAGES.filter(({ value }) => value !== "cancelled").map(
   ({ value, label }) => ({
@@ -195,6 +200,7 @@ const DealsPage = ({
             noun: "satış",
             placeholder: "Satış no, plaka ya da alıcı",
             columns: dealColumns(),
+            isClosed,
             onOpen: ({ id }) => open(id),
             empty: {
               title: "Henüz satış yok.",
@@ -227,4 +233,4 @@ const DealsPage = ({
   );
 };
 
-export { dealColumns, DealsPage };
+export { dealColumns, isClosed as isDealClosed, DealsPage };

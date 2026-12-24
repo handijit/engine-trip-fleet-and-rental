@@ -22,6 +22,7 @@ import { useState } from "react";
 
 import { plusDays } from "../kit";
 import type { RentalStart } from "../routes";
+import { readOnlyAs } from "../parts/record-table";
 
 type ClassPlace = {
   readonly id: string;
@@ -189,7 +190,7 @@ const AskDialog = ({
                     ? "Henüz araç sınıfı yok; Araçlar › Araç sınıfları'ndan ekleyin."
                     : "Alış ve dönüşü yazın."
                 }
-                columns={[
+                columns={readOnlyAs("computed", [
                   {
                     key: "name",
                     label: "Sınıf",
@@ -252,7 +253,7 @@ const AskDialog = ({
                         </span>
                       ),
                   },
-                ]}
+                ])}
               />
             </PatternState>
           </FormGridItem>

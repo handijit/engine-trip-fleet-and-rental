@@ -2,7 +2,7 @@ import { ListPage, WriteButton } from "@handijitcom/app-kit/react";
 import type { ListPageProps } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
-import { DataTable, TableCheckbox, UISize, UIVariant } from "@handijitcom/ui";
+import { TableCheckbox, UISize, UIVariant } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { useState } from "react";
 import { countText, LIST_LIMIT } from "../kit";
 import type { Page } from "../kit";
 import type { Panel } from "./panel";
+import { RecordTable } from "./record-table";
 
 /** One tab of a list: the record it lists, by which filters, and how a row is drawn and opened. */
 type TabOf<Row> = {
@@ -27,7 +28,10 @@ type TabOf<Row> = {
   /** What is counted under the table ("kayıt"). */
   readonly noun: string;
   readonly placeholder: string;
+  /** A column whose key is a field of the record is typed in place. */
   readonly columns: readonly DataTableColumn<Row>[];
+  /** The rows that no longer change: their cells are only read. */
+  readonly isClosed?: (row: Row) => boolean;
   readonly onOpen?: (row: Row) => void;
   readonly hint?: string;
   /** What is done with several rows at once: rows are then ticked, and these stand over them. */
@@ -191,8 +195,14 @@ const TabbedList = ({
       empty={current.empty}
     >
       {current.body === undefined ? (
-        <DataTable<AnyRow>
+        <RecordTable<AnyRow>
           key={current.id}
+          record={current.channel}
+          isClosed={current.isClosed}
+          onChanged={() => {
+            list.reload();
+            counts.reload();
+          }}
           label={current.label}
           rows={rows}
           getRowKey={(row) => row.id}

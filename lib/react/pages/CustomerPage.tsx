@@ -21,6 +21,7 @@ import {
   FORM_FIELDS,
   CUSTOMER_KINDS,
   ID_KINDS,
+  SUPPLIER_KINDS,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
@@ -41,8 +42,13 @@ import { MergeDialog } from "../dialogs/customer";
 import { Message } from "../dialogs/message";
 import type { Deal } from "../gallery/deal";
 import { NewDealDialog } from "../gallery/deal-dialogs";
-import { dealColumns } from "../gallery/deals";
-import { wantedColumns, WantedDialog, WantedPanel } from "../gallery/wanted";
+import { dealColumns, isDealClosed } from "../gallery/deals";
+import {
+  isWantedClosed,
+  wantedColumns,
+  WantedDialog,
+  WantedPanel,
+} from "../gallery/wanted";
 import type { Wanted } from "../gallery/wanted";
 import { useLanding, act, dayText, Fact, labelIn } from "../kit";
 import type { Named } from "../kit";
@@ -51,6 +57,7 @@ import { Related } from "../parts/related";
 import { contractColumns } from "../rental/list";
 import type { ContractRow } from "../rental/list";
 import type { Route } from "../routes";
+import { readOnlyAs } from "../parts/record-table";
 
 type Customer = {
   readonly id: string;
@@ -289,6 +296,7 @@ const CustomerPage = ({
                       channel="wanted.wanted"
                       filters={{ customer: [id] }}
                       columns={wantedColumns(true)}
+                      isClosed={isWantedClosed}
                       noun="arayış"
                       empty="Aradığı araç yazılmadı."
                       add={{
@@ -314,6 +322,7 @@ const CustomerPage = ({
                       channel="deals.deal"
                       filters={{ buyer: [id] }}
                       columns={dealColumns("buyer")}
+                      isClosed={isDealClosed}
                       noun="satış"
                       empty="Henüz araç satmadınız."
                       add={{
@@ -336,6 +345,7 @@ const CustomerPage = ({
               <AccountTab
                 key={round}
                 customer={id}
+                isSupplier={SUPPLIER_KINDS.includes(customer?.kind ?? "")}
                 debts={load.data?.account.debts ?? []}
               />
             ),
@@ -576,9 +586,12 @@ const SummaryTab = ({
 /** Hesap: the open debts, and every movement in a range with its document. */
 const AccountTab = ({
   customer,
+  isSupplier,
   debts,
 }: {
   readonly customer: string;
+  /** The company owes this account: the statement says what was paid and what is left to pay. */
+  readonly isSupplier: boolean;
   readonly debts: readonly Debt[];
 }): ReactElement => {
   const { call, print, excel } = useEngine();
@@ -604,7 +617,7 @@ const AccountTab = ({
             label="Açık borçlar"
             rows={debts}
             getRowKey={(row) => row.movement}
-            columns={[
+            columns={readOnlyAs("computed", [
               {
                 key: "label",
                 label: "Belge",
@@ -634,11 +647,12 @@ const AccountTab = ({
                 isMoney: true,
                 render: (row) => formatMoney(row.open as never),
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}
       <StatementTable
+        isSupplier={isSupplier}
         rows={(statement.data?.rows ?? []).map((line) => ({
           ...line,
           document: { label: line.label },

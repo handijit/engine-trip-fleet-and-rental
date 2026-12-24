@@ -30,6 +30,7 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import { dateCell, numberCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -51,11 +52,13 @@ import {
   labelIn,
   moneyText,
   paperDay,
+  saveCell,
   wallText,
 } from "../kit";
 import { DamageTab } from "../parts/damage";
 import { ExpenseDialog, ExpensesTab } from "../parts/expenses";
 import { FilesTab } from "../parts/files";
+import { readOnlyAs } from "../parts/record-table";
 import { Related } from "../parts/related";
 import { contractColumns } from "../rental/list";
 import type { ContractRow } from "../rental/list";
@@ -285,7 +288,9 @@ const VehiclePage = ({
                   frame: "cards" as const,
                   content: (
                     <UpkeepTab
+                      vehicle={id}
                       plans={plans}
+                      onChanged={changed}
                       readings={load.data?.readings ?? []}
                       onDialog={setDialog}
                       onConfirm={(reading) =>
@@ -566,17 +571,53 @@ const nextOf = (plan: Plan, today: string): ReactElement | string =>
 
 /** Bakım: the plans with what is next, and the km readings. */
 const UpkeepTab = ({
+  vehicle,
   plans,
   readings,
+  onChanged,
   onDialog,
   onConfirm,
 }: {
+  readonly vehicle: string;
   readonly plans: readonly Plan[];
+  readonly onChanged: () => void;
   readonly readings: readonly Reading[];
   readonly onDialog: (dialog: Dialog) => void;
   readonly onConfirm: (reading: Reading) => void;
 }): ReactElement => {
+  const { call } = useEngine();
   const today = todayIso();
+  /** One value of a plan: the rest goes as it is; the start only with a new one. */
+  const set = (
+    { id, version, name, everyMonths, everyKm, startOn, startKm }: Plan,
+    {
+      start,
+      ...every
+    }: {
+      readonly everyMonths?: number | null;
+      readonly everyKm?: number | null;
+      readonly start?: {
+        readonly startOn?: string;
+        readonly startKm?: number | null;
+      };
+    }
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      await call("upkeep.plan.set", {
+        vehicle,
+        plan: { id, version },
+        name,
+        everyMonths,
+        everyKm,
+        ...every,
+        ...(start === undefined
+          ? {}
+          : { startOn: startOn ?? today, startKm, ...start }),
+      });
+      onChanged();
+    });
+  /** Once it was done, what is shown is the maintenance's own record. */
+  const isStart = ({ lastOn }: Plan): boolean => lastOn === null;
   return (
     <>
       <TableCard
@@ -612,35 +653,71 @@ const UpkeepTab = ({
               key: "name",
               label: "Bakım",
               isAlwaysVisible: true,
+              readOnly: "page",
               render: (row) => row.name,
             },
             {
-              key: "every",
-              label: "Aralık",
+              key: "months",
+              label: "Kaç ayda bir",
+              isNumeric: true,
               render: (row) =>
-                [
-                  row.everyMonths === null
-                    ? null
-                    : `${String(row.everyMonths)} ay`,
-                  kmText(row.everyKm),
-                ]
-                  .filter(Boolean)
-                  .join(" ya da "),
+                row.everyMonths === null
+                  ? "–"
+                  : `${String(row.everyMonths)} ay`,
+              edit: numberCell<Plan>({
+                min: 1,
+                max: 120,
+                suffix: "ay",
+                value: (row) => row.everyMonths,
+                onSave: (row, everyMonths) => set(row, { everyMonths }),
+              }),
+            },
+            {
+              key: "km",
+              label: "Kaç km'de bir",
+              isNumeric: true,
+              render: (row) => kmText(row.everyKm) ?? "–",
+              edit: numberCell<Plan>({
+                min: 100,
+                max: 1_000_000,
+                suffix: "km",
+                value: (row) => row.everyKm,
+                onSave: (row, everyKm) => set(row, { everyKm }),
+              }),
             },
             {
               key: "last",
-              label: "Son yapılan",
+              label: "Son yapıldığı gün",
+              render: (row) => dayText(row.lastOn ?? row.startOn) ?? "–",
+              edit: dateCell<Plan>({
+                max: today,
+                canEdit: isStart,
+                value: (row) => row.startOn,
+                onSave: (row, startOn) =>
+                  startOn === null
+                    ? "Günü yazın."
+                    : set(row, { start: { startOn } }),
+              }),
+            },
+            {
+              key: "last-km",
+              label: "Son yapıldığı km",
+              isNumeric: true,
               render: (row) =>
-                [
-                  dayText(row.lastOn ?? row.startOn),
-                  kmText(row.lastKm ?? row.startKm),
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "–",
+                kmText(isStart(row) ? row.startKm : row.lastKm) ?? "–",
+              edit: numberCell<Plan>({
+                min: 0,
+                max: 5_000_000,
+                suffix: "km",
+                canEdit: isStart,
+                value: (row) => row.startKm,
+                onSave: (row, startKm) => set(row, { start: { startKm } }),
+              }),
             },
             {
               key: "next",
               label: "Sıradaki",
+              readOnly: "computed",
               render: (row) => nextOf(row, today),
             },
             {
@@ -682,7 +759,8 @@ const UpkeepTab = ({
           rows={readings}
           getRowKey={(row) => row.id}
           emptyMessage="Henüz km yazılmadı."
-          columns={[
+          // A reading is never changed: a wrong one is cancelled with its reason.
+          columns={readOnlyAs("log", [
             {
               key: "at",
               label: "Tarih",
@@ -740,7 +818,7 @@ const UpkeepTab = ({
                   </>
                 ),
             },
-          ]}
+          ])}
         />
       </TableCard>
     </>
