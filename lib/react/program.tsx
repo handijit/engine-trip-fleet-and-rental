@@ -22,6 +22,7 @@ import type { FC } from "react";
 import { helpOf } from "./help";
 import { AttachmentsContext } from "./kit";
 import { MENU, SETTINGS_ITEM } from "./menu";
+import { REF_FILTERS } from "./ref-filters";
 import type { Route } from "./routes";
 import { Screen } from "./screen";
 import { toursOf } from "./tours";
@@ -216,6 +217,7 @@ const TripProgram: FC<TripProgramProps> = ({
           profile={program}
           terms={program.lookup}
           records={ALL_RECORDS}
+          refFilters={REF_FILTERS}
         >
           <AttachmentsContext value={files}>
             {command !== null && (

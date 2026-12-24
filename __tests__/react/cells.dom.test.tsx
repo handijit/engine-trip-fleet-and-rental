@@ -18,6 +18,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { PROGRAM } from "../../host/program";
 import { SAMPLE } from "../../host/sample";
+import { REF_FILTERS } from "../../lib/react/ref-filters";
 import type { Route } from "../../lib/react/routes";
 import { Screen } from "../../lib/react/screen";
 import { DAY, openTrip, tl } from "../support/trip";
@@ -94,6 +95,7 @@ const show = (trip: Trip, route: Route): void => {
           profile={PROGRAM}
           terms={PROGRAM.lookup}
           records={ALL_RECORDS}
+          refFilters={REF_FILTERS}
         >
           <Screen route={now} bridge={bridge} />
         </EngineProvider>
@@ -291,5 +293,20 @@ describe("the tables", { timeout: 120_000 }, () => {
         { expense_kind: "repair", amount: tl(1_000), total: tl(1_150) },
       ])
     );
+  });
+
+  it("offer no one who left as the salesperson", async () => {
+    const trip = openTrip({ program: PROGRAM });
+    const car = trip.stock({ list_price: tl(600_000) });
+    trip.add("staff.employee", { name: "Çalışan Kişi", active: true });
+    trip.add("staff.employee", { name: "Ayrılan Kişi", active: false });
+    show(trip, { view: "stock-vehicle", id: car.id, tab: "summary" });
+    fireEvent.click(await screen.findByRole("button", { name: "Satış aç" }));
+    const box = within(await screen.findByRole("dialog"));
+    fireEvent.click(box.getByRole("combobox", { name: /Satış danışmanı/ }));
+    expect(
+      await screen.findByRole("option", { name: "Çalışan Kişi" })
+    ).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Ayrılan Kişi" })).toBeNull();
   });
 });
