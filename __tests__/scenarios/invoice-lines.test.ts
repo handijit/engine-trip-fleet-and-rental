@@ -114,6 +114,38 @@ it("a rental's days, extras and charges add up on its invoice", () => {
   expect(days?.price).toBeCloseTo(92_583.33, 1);
 });
 
+it("an extra is invoiced at its card's rate, the days at the general one", () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, [1_200, 1_200, 1_200, 1_200, 1_200]]]);
+  const extra = (name: string, vat_rate: number) =>
+    rental.add("rates.extra", {
+      name,
+      sale_price: tl(110) * 100,
+      per: "rental",
+      vat_rate,
+      active: true,
+    });
+  const man = rental.driver("Ali Demir");
+  const { id } = rental.save({
+    customer: man.id,
+    drivers: [{ customer: man.id }],
+    extras: [
+      { extra: extra("Yol kitabı", 1_000).id, qty: 1 },
+      { extra: extra("Bağış", 0).id, qty: 1 },
+    ],
+  });
+  rental.sign(rental.out(id));
+  const { id: invoice } = rental.call<{ id: string }>("billing.invoice.draft", {
+    source: rental.contractRef(id),
+  });
+  const { vat_total: vat, version } = rental.get("billing.invoice", invoice);
+  // 4 × 1.200 TL with 20 % inside, 110 TL with 10 %, 110 TL without.
+  expect(vat).toBe(tl(800) + tl(10));
+  expect(() =>
+    rental.call("billing.invoice.issue", { invoice, version })
+  ).not.toThrow();
+});
+
 it("a sale's line adds up, of a notary's vehicle and of a dealer's", () => {
   for (const purchase_document of ["notary", "dealer_margin", "invoice"]) {
     const g = openGallery();

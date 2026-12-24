@@ -80,4 +80,5 @@ export type { Stay } from "./rules/road";
 export { stayAt } from "./rules/road";
 export type { StockFigures, StockSummary } from "./rules/stock";
 export { areSharesWhole, stockDays, stockSummary } from "./rules/stock";
+export { expenseVat, GENERAL_VAT, isVatFar } from "./rules/vat";
 export { addMinutes, DAY_MINUTES, minutesBetween } from "./rules/wall-time";

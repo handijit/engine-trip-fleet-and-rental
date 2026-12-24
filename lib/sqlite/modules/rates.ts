@@ -9,6 +9,7 @@ import type {
 import {
   DAY_TIERS,
   EXTRA,
+  GENERAL_VAT,
   PER_DAY,
   PRICE,
   priceIssues,
@@ -483,7 +484,7 @@ const ratesModule = (world: TripWorld): OperationTable => {
             classes: add(VEHICLE_CLASS.id, READY_CLASSES, { active: true }),
             extras: add(EXTRA.id, READY_EXTRAS, {
               sale_price: 0,
-              vat_rate: 2_000,
+              vat_rate: GENERAL_VAT,
               // Out of use until the user writes its price.
               active: false,
             }),

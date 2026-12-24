@@ -41,6 +41,8 @@ type QuoteExtra = {
   readonly qty: number;
   readonly unitPrice: number;
   readonly amount: number;
+  /** Its card's, for the invoice. */
+  readonly vatRate: number;
 };
 
 /** A rental's price as its record keeps it: a later price list never changes it. */
@@ -81,6 +83,7 @@ const quoteExtras = (
       amount: Math.round(
         (unitPrice * qty * (per === "day" ? days : 1)) / PER_KURUS
       ),
+      vatRate: card["vat_rate"] as number,
     };
   });
 

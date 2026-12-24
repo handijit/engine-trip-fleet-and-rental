@@ -224,12 +224,14 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
               `Araç kiralama · ${plate} · ${contract.code}`,
               rent,
               origin,
-              days
+              { days }
             ),
           ]),
       ...contract.price.extras
         .filter(({ amount }) => amount > 0)
-        .map(({ name, amount }) => invoiceLine(name, amount, origin)),
+        .map(({ name, amount, vatRate }) =>
+          invoiceLine(name, amount, origin, { vatRate })
+        ),
     ];
   };
   const accrualLines = (id: string): LineInput[] => {

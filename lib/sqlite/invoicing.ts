@@ -5,25 +5,35 @@ import type {
 } from "@handijitcom/domain-commercial-document";
 import type { RecordRef } from "@handijitcom/domain-commercial-document";
 
-import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  GENERAL_VAT,
+  TRIP_RECORD_TYPES,
+} from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { SourceRef } from "./money-source";
 import type { TripWorld } from "./world";
 
 const [SALES_INVOICE, SALES_RETURN] = SALES_INVOICE_TYPES;
-/** The general rate (KDV Kanunu md. 28), in hundredths of a percent. */
-const GENERAL_VAT = 2_000;
+/** GİB's code of a line sold without VAT that is no exemption. */
+const NO_VAT_REASON = "351";
 /** One, as a document's quantity. */
 const ONE = 10_000;
 /** A kuruş in a unit price's ten-thousandths. */
 const PRICE_OF_KURUS = 100;
+
+type LineTerms = {
+  /** What the amount is of, when it is a price by the day. */
+  readonly days?: number;
+  /** Its card's rate; without a card the general one. */
+  readonly vatRate?: number;
+};
 
 /** A line of one amount with its VAT inside, naming the record it is of. */
 const invoiceLine = (
   description: string,
   amount: number,
   origin: SourceRef,
-  days = 1
+  { days = 1, vatRate = GENERAL_VAT }: LineTerms = {}
 ): LineInput => {
   // So many days at a price a day, when the amount is a whole price of them.
   const isDaily = days > 1 && (amount * PRICE_OF_KURUS) % days === 0;
@@ -33,7 +43,8 @@ const invoiceLine = (
     unitCode: isDaily ? "DAY" : "C62",
     unitPrice: ((amount * PRICE_OF_KURUS) /
       (isDaily ? days : 1)) as NonNullable<LineInput["unitPrice"]>,
-    vatRate: GENERAL_VAT as NonNullable<LineInput["vatRate"]>,
+    vatRate: vatRate as NonNullable<LineInput["vatRate"]>,
+    ...(vatRate === 0 ? { exemptionCode: NO_VAT_REASON } : {}),
     origin: origin as RecordRef,
   };
 };
