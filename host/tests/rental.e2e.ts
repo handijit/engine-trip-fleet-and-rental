@@ -385,7 +385,7 @@ test("S04: a month's tolls out of a file, and a fine", async () => {
   await closed(page);
   await tab(page, /^Kiracıya yansıtılacak/);
   await row(page, /Trafik cezası/)
-    .getByText("Trafik cezası")
+    .getByText("34 KRL 501")
     .click();
   await button(dialog(page), "Bildirim yazısı bas").click();
   await field(dialog(page), "Yazının gideceği kurum").fill("Trafik Şubesi");
