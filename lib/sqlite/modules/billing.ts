@@ -1,10 +1,8 @@
-import type { Kurus } from "@handijitcom/decimal";
 import {
   SALES_INVOICE_TYPES,
   type CommercialDocument,
 } from "@handijitcom/domain-commercial-document";
 import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
-import type { AccountId } from "@handijitcom/domain-party";
 import type {
   CashSession,
   MovementId,
@@ -370,25 +368,7 @@ const billingModule = (
         write: true,
         run: ({ customer, amount, method: how, note }) => {
           needCustomer(customer);
-          const owed = -ledger.accountSummary(customer as AccountId).balance;
-          if (amount > owed)
-            throw tripError(
-              "INVALID",
-              owed > 0
-                ? "Tutar, bu kişiye olan borcunuzu aşıyor."
-                : "Bu kişiye borcunuz yok.",
-              "amount"
-            );
-          const { cash } = ledger.pay({
-            accountId: customer as AccountId,
-            date: clock.today(),
-            amount: amount as Kurus,
-            cashAccountId: treasury.accountFor({ method: how }).id,
-            method: how,
-            ...(note === "" ? {} : { description: note }),
-            allocate: "oldest",
-          });
-          return paperOf(cash.sourceId);
+          return paperOf(payments.pay({ customer, amount, how, note }));
         },
       }),
       "billing.payment.detail": operation({

@@ -37,9 +37,8 @@ const keptIn = (folder: string, output: string): number => {
     db.close();
   }
 };
-/** Presses an action of the record's page, on its bar or in its menu. */
+/** Presses an action of the record's page, on its bar or in its menu; the page is open by then. */
 const act = async (page: Page, name: string): Promise<void> => {
-  await expect(button(page, "Geri")).toBeVisible();
   if (await button(page, name).isVisible()) await button(page, name).click();
   else await more(page, name);
 };
@@ -70,7 +69,7 @@ const PAPERS = [
         { search: "RZ-000001" }
       );
       await openRow(page, /RZ-000001/);
-      await expect(button(page, "Geri")).toBeVisible();
+      await expect(page.getByTestId("reservation")).toContainText(/RZ-000001/);
       await ask(page, "rental.reservation.cancel", {
         reservation: rows[0]?.id,
         reason: "Vazgeçti",
@@ -84,6 +83,8 @@ const PAPERS = [
       await menu(page, "Satışlar");
       await page.getByRole("tab", { name: /^Liste/ }).click();
       await openRow(page, /Teslim edildi/);
+      // The list has a menu of its own: the record's page is waited for.
+      await expect(page.getByTestId("deal")).toContainText(/Teslim edildi/);
     },
   },
 ];

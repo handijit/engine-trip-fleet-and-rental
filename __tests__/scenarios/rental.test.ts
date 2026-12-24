@@ -300,6 +300,106 @@ describe("a commercial renter's account, deposit and invoice (S14)", () => {
   });
 });
 
+describe("a rent cut at the return", () => {
+  /** A company's rental of four days, 4.000 TL, back early. */
+  const early = (paid = 0) => {
+    const rental = openRental();
+    rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+    const firm = rental.customer("Demir Ltd.", {
+      kind: "company",
+      tax_number: "9876543217",
+    });
+    const { id } = rental.save({
+      customer: firm.id,
+      isConsumer: false,
+      drivers: [{ customer: rental.driver("Ali Demir").id }],
+    });
+    rental.sign(rental.out(id));
+    const source = rental.contractRef(id);
+    if (paid > 0)
+      rental.call("billing.collect", {
+        source,
+        amount: tl(paid),
+        method: "wire_transfer",
+      });
+    const draft = () =>
+      rental.call<{ id: string; version: number }>("billing.invoice.draft", {
+        source,
+      });
+    const back = (): void => {
+      rental.go("2026-12-25T12:00");
+      rental.sign(rental.back(id));
+    };
+    const close = (more: Record<string, unknown> = {}) =>
+      rental.call<{ overInvoiced: number; isClosed: boolean }>(
+        "rental.return.close",
+        {
+          contract: id,
+          rentCut: { amount: tl(1_000), reason: "Erken iade" },
+          ...more,
+        }
+      );
+    return { ...rental, back, close, draft, firm, id };
+  };
+
+  it("prepares the invoice's draft anew, for whom it was made out to", () => {
+    const { back, call, close, customer, detail, draft, id } = early();
+    const { id: old, version } = draft();
+    const other = customer("Kaya Ltd.", {
+      kind: "company",
+      tax_number: "1234567890",
+    });
+    call("billing.invoice.recipient", {
+      invoice: old,
+      version,
+      customer: other.id,
+    });
+    back();
+    expect(close().overInvoiced).toBe(0);
+    const { invoices } = detail(id);
+    expect(invoices).toMatchObject([{ payable: tl(3_000), isFinal: false }]);
+    expect(
+      call("billing.invoice.detail", { invoice: invoices[0]?.id })
+    ).toMatchObject({ document: { accountId: other.id } });
+  });
+
+  it("leaves an issued invoice as printed, says what it is over by, and is invoiced anew", () => {
+    const { back, call, close, detail, draft, id } = early();
+    const { id: invoice, version } = draft();
+    call("billing.invoice.issue", { invoice, version });
+    back();
+    expect(call("rental.return.compare", { contract: id })).toMatchObject({
+      issuedRent: tl(4_000),
+    });
+    expect(close().overInvoiced).toBe(tl(1_000));
+    expect(detail(id).invoices).toMatchObject([
+      { id: invoice, payable: tl(4_000), isFinal: true },
+    ]);
+    call("billing.invoice.cancel", { invoice });
+    const { id: again } = draft();
+    expect(detail(id).invoices.find((each) => each.id === again)?.payable).toBe(
+      tl(3_000)
+    );
+  });
+
+  it("gives back the rent paid ahead with the closing, or nothing is written", () => {
+    const { back, balance, close, detail, firm, id, refusal } = early(4_000);
+    back();
+    expect(
+      refusal("rental.return.close", {
+        contract: id,
+        rentCut: { amount: tl(1_000), reason: "Erken iade" },
+        refund: { amount: tl(1_001), method: "cash" },
+      })
+    ).toBe("INVALID");
+    expect(detail(id)).toMatchObject({ total: tl(4_000), isSettled: false });
+    expect(
+      close({ refund: { amount: tl(1_000), method: "wire_transfer" } }).isClosed
+    ).toBe(true);
+    expect(balance(firm)).toBe(0);
+  });
+});
+
 describe("a vehicle back as it left (S15)", () => {
   /** A company's rental of four days, paid before the vehicle left. */
   const paid = (backAt: string) => {

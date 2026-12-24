@@ -10,6 +10,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- A rent cut at the return prepares the invoice's draft anew, for the same recipient; an issued invoice
+  stays as printed and `rental.return.close` answers what it is over by (`overInvoiced`). Rent paid ahead
+  goes back in the same operation (`refund`).
 - Hesabı kapat (`rental.return.close`): the return's differences, the deposit's cut and return and the
   collection in one operation. A returned rental closes by itself when nothing is owed or held; one
   back with no difference, debt or deposit is never asked about. `rental.contract.close` is gone.

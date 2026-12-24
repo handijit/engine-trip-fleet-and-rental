@@ -15,7 +15,11 @@ type Settled = {
 /** How a rental whose vehicle came back ends. */
 type Closing = {
   /** Its differences are written: the invoice's draft is prepared, and it closes when nothing is left. */
-  readonly settle: (contract: string) => { readonly invoice: string | null };
+  readonly settle: (
+    contract: string,
+    /** Whom the draft is made out to, when it is not the renter. */
+    recipient?: string | null
+  ) => { readonly invoice: string | null };
   /** Closes it when nothing is left. */
   readonly finish: (contract: string) => void;
   /** A vehicle back as it left, in its time and with nothing owed or held, asks for nothing. */
@@ -27,7 +31,7 @@ type Closing = {
  * no deposit is held; money taken back opens it again, a debt written later (a toll) does not.
  */
 const createClosing = (world: TripWorld, contracts: Contracts): Closing => {
-  const { clock, data, deposits, hooks } = world;
+  const { clock, data, deposits, hooks, services } = world;
   const { compare } = createComparison(world, contracts);
   const settledOf = (account: string): Settled[] =>
     data.db
@@ -57,12 +61,16 @@ const createClosing = (world: TripWorld, contracts: Contracts): Closing => {
   const finish = (id: string): void => {
     watch(contracts.need(id).account_id)();
   };
-  const settle: Closing["settle"] = (id) => {
+  const settle: Closing["settle"] = (id, recipient = null) => {
     contracts.update(id, { settled_at: clock.now() });
     const invoice = draftInvoice(world, {
       type: TRIP_RECORD_TYPES.contract,
       id,
     });
+    if (invoice !== null && recipient !== null)
+      services.documents.updateDraft(invoice.id, invoice.version, {
+        accountId: recipient,
+      });
     finish(id);
     return { invoice: invoice?.id ?? null };
   };

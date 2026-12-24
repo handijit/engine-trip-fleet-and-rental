@@ -29,6 +29,7 @@ import { HELD } from "../deposits";
 import { PAY_METHODS } from "../money-source";
 import type { DepositRules, SourceRef } from "../money-source";
 import type { Payments } from "../payments";
+import { dropDrafts, invoicedOf } from "../invoicing";
 import { chargeLabel } from "../rental-money";
 import { quoteExtras } from "../quote";
 import type { TripWorld } from "../world";
@@ -240,10 +241,20 @@ const returnOperations = (
       }
     );
   };
+  const refOf = (contract: string): SourceRef => ({
+    type: TRIP_RECORD_TYPES.contract,
+    id: contract,
+  });
+  /** What of the rent stands on invoices already issued. */
+  const issuedRent = (contract: string): number =>
+    invoicedOf(world, refOf(contract), true);
+  const balanceOf = (account: string): number =>
+    services.party.ledger.accountSummary(account as never).balance;
+  /** Takes off the rent; answers whom a draft let go of was made out to. */
   const cutRent = (
     contract: ContractRow,
     cut: { readonly amount: number; readonly reason: string }
-  ): void => {
+  ): string | null => {
     if (contract.kind === "long_term")
       throw tripError(
         "INVALID",
@@ -271,6 +282,8 @@ const returnOperations = (
     contracts.setDebt(contract, total, at.slice(0, 10));
     // Rent paid already and taken off now pays the differences.
     services.party.ledger.settle(contract.account_id as never);
+    // A draft written before is of the old rent: the closing prepares it anew, for the same person.
+    return dropDrafts(world, refOf(contract.id));
   };
 
   /** What a cut of the deposit is for, in the words of the account. */
@@ -343,10 +356,10 @@ const returnOperations = (
         return {
           ...compare(contract),
           /** What of its debt the deposit may be cut for now. */
-          depositOwed: deposits.owed({
-            type: TRIP_RECORD_TYPES.contract,
-            id: contractId,
-          }),
+          depositOwed: deposits.owed(refOf(contractId)),
+          issuedRent: issuedRent(contractId),
+          /** Of the renter's whole account; below nought, it is theirs. */
+          balance: balanceOf(contract.account_id),
         };
       },
     }),
@@ -363,9 +376,24 @@ const returnOperations = (
           .object({ amount: kurus, method: z.enum(PAY_METHODS) })
           .nullable()
           .default(null),
+        /** Rent paid already that a cut makes the renter's again, given back now. */
+        refund: z
+          .object({
+            amount: kurus,
+            method: z.enum(["cash", "wire_transfer"]),
+          })
+          .nullable()
+          .default(null),
       }),
       write: true,
-      run: ({ contract: contractId, items, rentCut, deposit, collect }) => {
+      run: ({
+        contract: contractId,
+        items,
+        rentCut,
+        deposit,
+        collect,
+        refund,
+      }) => {
         const contract = contracts.need(contractId);
         const isSettled = contract.settled_at !== null;
         if (
@@ -373,6 +401,7 @@ const returnOperations = (
           (isSettled &&
             (items.length > 0 ||
               rentCut !== null ||
+              refund !== null ||
               (deposit === null && collect === null)))
         )
           throw tripError(
@@ -381,12 +410,12 @@ const returnOperations = (
               ? "Bu kiralamanın farkları kapatıldı."
               : "Önce aracı iade alın."
           );
-        const ref = { type: TRIP_RECORD_TYPES.contract, id: contractId };
+        const ref = refOf(contractId);
         const added = chargeItems(contract, items);
-        if (rentCut !== null) cutRent(contract, rentCut);
+        const recipient = rentCut === null ? null : cutRent(contract, rentCut);
         const { invoice } = isSettled
           ? { invoice: null }
-          : closing.settle(contractId);
+          : closing.settle(contractId, recipient);
         const movements =
           deposit === null
             ? []
@@ -411,12 +440,29 @@ const returnOperations = (
               })
             );
           });
+        if (refund !== null)
+          movements.push(
+            under("refund", () =>
+              payments.pay({
+                customer: contract.account_id,
+                amount: refund.amount,
+                how: refund.method,
+                note: `${contract.code} · kira iadesi`,
+              })
+            )
+          );
         closing.finish(contractId);
+        const { status, total } = contracts.need(contractId);
         return {
           charges: added,
           invoice,
           papers: movements.map((movement) => payments.paperOf(movement)),
-          isClosed: contracts.need(contractId).status === "closed",
+          isClosed: status === "closed",
+          /** What an issued invoice says over the rent as it is now. */
+          overInvoiced:
+            contract.kind === "short"
+              ? Math.max(0, issuedRent(contractId) - total)
+              : 0,
         };
       },
     }),

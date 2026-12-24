@@ -23,6 +23,13 @@ type Payments = {
     readonly how: PayMethod;
     readonly ref: SourceRef | null;
   }) => string;
+  /** Pays a customer what we owe them; answers the till's movement. */
+  readonly pay: (payment: {
+    readonly customer: string;
+    readonly amount: number;
+    readonly how: "cash" | "wire_transfer";
+    readonly note: string;
+  }) => string;
   /** The paper of a movement: a down payment's says what it is by law. */
   readonly paperOf: (movement: string) => MoneyPaper;
 };
@@ -137,6 +144,26 @@ const createPayments = (world: TripWorld): Payments => {
       );
     },
     needCustomer,
+    pay: ({ customer, amount, how, note }) => {
+      const owed = -ledger.accountSummary(customer as AccountId).balance;
+      if (amount > owed)
+        throw tripError(
+          "INVALID",
+          owed > 0
+            ? "Tutar, bu kişiye olan borcunuzu aşıyor."
+            : "Bu kişiye borcunuz yok.",
+          "amount"
+        );
+      return ledger.pay({
+        accountId: customer as AccountId,
+        date: clock.today(),
+        amount: amount as Kurus,
+        cashAccountId: treasury.accountFor({ method: how }).id,
+        method: how,
+        ...(note === "" ? {} : { description: note }),
+        allocate: "oldest",
+      }).cash.sourceId;
+    },
     paperOf,
   };
 };

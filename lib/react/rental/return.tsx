@@ -63,6 +63,8 @@ type Compared = {
   readonly days: number;
   readonly earlyDays: number;
   readonly depositOwed: number;
+  readonly issuedRent: number;
+  readonly balance: number;
   readonly sides: readonly {
     readonly line: string;
     readonly plate: string;
@@ -236,6 +238,8 @@ const Sides = ({
 type Ending = {
   readonly cut?: number | null;
   readonly collect?: number | null;
+  readonly back?: number | null;
+  readonly backBy: PaymentMethod;
   readonly isTold: boolean;
   readonly isGivenBack: boolean;
   readonly refund: PaymentMethod;
@@ -275,6 +279,7 @@ const ReturnForm = ({
     isGivenBack: true,
     refund: heldMoney?.deposit_kind === "transfer" ? "transfer" : "cash",
     method: isRegulated ? "card" : "cash",
+    backBy: "transfer",
   });
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [isDirty, setDirty] = useState(false);
@@ -321,11 +326,33 @@ const ReturnForm = ({
   const left = Math.max(0, owed - cut);
   const collected = (ending.collect === undefined ? left : ending.collect) ?? 0;
   const rest = Math.max(0, money.held - cut);
+  // Rent paid already that the cut makes the renter's again; another debt of theirs takes it first.
+  const theirs = Math.max(
+    0,
+    Math.min(
+      (discount ?? 0) - total - money.open,
+      (discount ?? 0) - total - compared.balance
+    )
+  );
+  const given =
+    theirs === 0
+      ? 0
+      : ((ending.back === undefined ? theirs : ending.back) ?? 0);
+  // An issued invoice stays as printed: what it says too much is told.
+  const overInvoiced =
+    rental.kind === "short" && (discount ?? 0) > 0
+      ? Math.max(0, compared.issuedRent - (rental.total - (discount ?? 0)))
+      : 0;
   const submit = async (): Promise<void> => {
     const isDone = await save.run(async () => {
       try {
-        const { isClosed: isOver, papers } = await call<{
+        const {
+          isClosed: isOver,
+          overInvoiced: over,
+          papers,
+        } = await call<{
           isClosed: boolean;
+          overInvoiced: number;
           papers: readonly Paper[];
         }>("rental.return.close", {
           contract: rental.id,
@@ -356,20 +383,38 @@ const ReturnForm = ({
             collected === 0
               ? null
               : { amount: collected, method: METHOD_OF[ending.method] },
+          refund:
+            given === 0
+              ? null
+              : { amount: given, method: METHOD_OF[ending.backBy] },
         });
+        const notes = [
+          given > 0
+            ? `${moneyText(given) as string} müşteriye geri verildi.`
+            : null,
+          theirs > given
+            ? `${moneyText(theirs - given) as string} müşterinin hesabında alacak kaldı.`
+            : null,
+          over > 0
+            ? `Kesilmiş fatura ${moneyText(over) as string} fazla; Hesap sekmesinden açıp iptal edin ve yeniden kesin.`
+            : null,
+        ].filter((note) => note !== null);
         say(
-          isOver
-            ? "Hesap kapandı, kiralama bitti."
-            : `Hesap yazıldı. ${[
-                left > collected
-                  ? `${moneyText(left - collected) as string} borç`
-                  : null,
-                rest > 0 && !ending.isGivenBack
-                  ? `${moneyText(rest) as string} teminat`
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(" ve ")} açık kaldı.`,
+          [
+            isOver
+              ? "Hesap kapandı, kiralama bitti."
+              : `Hesap yazıldı. ${[
+                  left > collected
+                    ? `${moneyText(left - collected) as string} borç`
+                    : null,
+                  rest > 0 && !ending.isGivenBack
+                    ? `${moneyText(rest) as string} teminat`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" ve ")} açık kaldı.`,
+            ...notes,
+          ].join(" "),
           papers.at(-1) ?? null
         );
       } catch (cause) {
@@ -623,6 +668,33 @@ const ReturnForm = ({
             </>
           )}
         </FormGrid>
+        {theirs > 0 && (
+          <FormGrid>
+            <FormGridItem span={4}>
+              <MoneyField
+                label="Müşteriye geri verilecek"
+                value={ending.back === undefined ? theirs : ending.back}
+                error={errors["refund.amount"]}
+                hint="Peşin ödenen kiradan. Sonra verilecekse boş bırakın; hesabında alacak kalır."
+                onChange={(next) => end({ back: next })}
+              />
+            </FormGridItem>
+            <FormGridItem span={6}>
+              <MethodField
+                label="Nasıl geri veriliyor?"
+                value={ending.backBy}
+                methods={["cash", "transfer"]}
+                error={errors["refund.method"]}
+                onChange={(backBy) => end({ backBy })}
+              />
+            </FormGridItem>
+          </FormGrid>
+        )}
+        {overInvoiced > 0 && (
+          <Alert tone="warning">
+            {`Kesilmiş fatura yeni kiradan ${moneyText(overInvoiced) as string} fazla. Basılı fatura değişmez: hesabı kapattıktan sonra faturanın sayfasından "Faturayı iptal et" deyin, sonra kiralamadan yeni tutarla yeniden kesin.`}
+          </Alert>
+        )}
         <TotalsList
           testId="return-account"
           items={[
@@ -637,8 +709,12 @@ const ReturnForm = ({
               ? [{ term: "Teminattan düşülen", description: moneyText(-cut) }]
               : []),
             {
-              term: "Kalan tahsilat",
-              description: moneyText(left),
+              ...(theirs > 0
+                ? {
+                    term: "Müşteriye geri verilecek",
+                    description: moneyText(theirs),
+                  }
+                : { term: "Kalan tahsilat", description: moneyText(left) }),
               isTotal: true,
             },
           ]}

@@ -46,13 +46,15 @@ const invoiceLine = (
   };
 };
 
-/** What standing invoices, drafts among them, already say of a record. */
+/** What standing invoices already say of a record, drafts among them unless only the issued count. */
 const invoicedOf = (
   { services: { documents, invoices } }: Pick<TripWorld, "services">,
-  origin: SourceRef
+  origin: SourceRef,
+  isIssuedOnly = false
 ): number =>
   invoices
     .liveInvoices({ origin: origin as RecordRef })
+    .filter(({ finalizedAt }) => !isIssuedOnly || finalizedAt !== null)
     .flatMap(({ id }) => (documents.get(id) as CommercialDocument).lines)
     .filter((line) => line.origin?.id === origin.id)
     .reduce((sum, line) => sum + line.payableAmount, 0);
@@ -118,8 +120,28 @@ const draftInvoice = (
   return { id, version };
 };
 
+/**
+ * Lets go of a record's drafts, whose amounts no longer hold; answers whom the last one was made out
+ * to. An issued invoice stays as it is printed.
+ */
+const dropDrafts = (
+  { services: { documents, invoices } }: Pick<TripWorld, "services">,
+  origin: SourceRef
+): string | null => {
+  let recipient: string | null = null;
+  for (const { id, version, finalizedAt } of invoices.liveInvoices({
+    origin: origin as RecordRef,
+  })) {
+    if (finalizedAt !== null) continue;
+    recipient = (documents.get(id) as CommercialDocument).accountId;
+    documents.removeDraft(id, version);
+  }
+  return recipient;
+};
+
 export {
   draftInvoice,
+  dropDrafts,
   invoicedCharges,
   invoicedOf,
   invoiceLine,

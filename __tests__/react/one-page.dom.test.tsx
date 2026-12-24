@@ -49,7 +49,7 @@ const rented = () => {
     kind: "cash",
     amount: tl(1_000),
   });
-  return { ...rental, id };
+  return { ...rental, firm, id };
 };
 
 describe("one page", { timeout: 60_000 }, () => {
@@ -73,6 +73,44 @@ describe("one page", { timeout: 60_000 }, () => {
         money: { open: 0, held: 0 },
       });
     });
+  });
+
+  it("says what goes back of a rent paid ahead, and gives it on the same page", async () => {
+    const {
+      back,
+      balance,
+      call,
+      contractRef,
+      detail,
+      firm,
+      go,
+      id,
+      out,
+      world,
+    } = rented();
+    out(id);
+    call("billing.collect", {
+      source: contractRef(id),
+      amount: tl(4_000),
+      method: "wire_transfer",
+    });
+    go("2026-12-25T12:00");
+    back(id);
+    show({ world }, { view: "return", id });
+    await screen.findByTestId("return-account");
+    expect(
+      screen.queryByRole("textbox", { name: /^Müşteriye geri verilecek/ })
+    ).toBeNull();
+    fireEvent.change(box(/^Kiradan indirim/), { target: { value: "1000" } });
+    fireEvent.change(box(/^İndirimin nedeni/), {
+      target: { value: "Erken iade" },
+    });
+    expect(box(/^Müşteriye geri verilecek/).value).toBe("1.000,00");
+    press("Hesabı kapat");
+    await waitFor(() => {
+      expect(detail(id).status).toBe("closed");
+    });
+    expect(balance(firm)).toBe(0);
   });
 
   it("gives and takes the vehicle with its km and fuel, the damage only when asked", async () => {
