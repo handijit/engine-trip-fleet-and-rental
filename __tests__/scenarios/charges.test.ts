@@ -336,6 +336,9 @@ describe("a month's tolls and fines (S04)", () => {
       [`gebze veli ${city}`, 1, 0],
       ["gebze", 2, 0],
       ["veli yok", 0, 0],
+      // Both words the renter's own, and one of them the gate's.
+      ["kaya veli", 1, 1],
+      ["veli/gebze", 1, 0],
       [" - ", 2, 1],
     ] as const) {
       expect([search, found(CHARGE, search)]).toEqual([search, tolls]);

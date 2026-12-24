@@ -182,9 +182,29 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
     expect(rows()).toEqual(before);
   });
 
+  it("is not stopped by what the program tells of itself; each customer has their own again", () => {
+    const { call, going, keep, list, merge, merged, stock, trip } =
+      twoCustomers();
+    merge();
+    // A vehicle both looked for comes in: the program writes down that they are to be told.
+    stock({ make: "Fiat", model: "Egea", list_price: tl(700_000) });
+    const toTell = (): unknown[] =>
+      list("wanted.wanted", { filters: { "to-tell": true } }).rows.map(
+        ({ customer }) => customer
+      );
+    expect(toTell()).toEqual([keep.id, keep.id]);
+    call("rental.longTerm.accrue");
+    const { id } = merged() as { id: string };
+    expect(trip.refusal("party.duplicates.unmerge", { merge: id })).toBe(
+      undefined
+    );
+    expect(new Set(toTell())).toEqual(new Set([keep.id, going.id]));
+  });
+
   it("is refused with its reason once the card that stayed was worked with", () => {
     const { answer, call, keep, merge, merged, rows } = twoCustomers();
     merge();
+    const { id } = merged() as { id: string };
     call("billing.collect", {
       customer: keep.id,
       amount: tl(10),
@@ -193,7 +213,7 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
     const after = rows();
     const refused = answer<{ ok: boolean; message: string }>(
       "party.duplicates.unmerge",
-      { merge: (merged() as { id: string }).id }
+      { merge: id }
     );
     expect(refused.ok).toBe(false);
     expect(refused.message).toMatch(/22\.12\.2026/);

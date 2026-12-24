@@ -1,7 +1,6 @@
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   flagClause,
-  hasWord,
   operation,
   operationTable,
   tableRecord,
@@ -26,7 +25,7 @@ import { createRoadImport, ROAD_FIELDS } from "../charges-import";
 import type { RoadRequest, RoadState } from "../charges-import";
 import { id, reason } from "../input";
 import { draftInvoice } from "../invoicing";
-import { CHARGE_TEXT, searchIn } from "../search";
+import { chargeSearch } from "../search";
 import { plateSql } from "../vehicle-card";
 import type { TodayItem } from "../hooks";
 import type { TripWorld } from "../world";
@@ -85,18 +84,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
   };
 
   const chargeRecord = (): RecordService => {
-    // The few vehicles first, then the texts, then the rentals: a row stops at the first that has it.
-    // The rentals come out of two indexes alone: a name may stand in thousands of them.
-    const text = searchIn([
-      `t.vehicle_id IN (SELECT sv.id FROM trip_vehicle sv WHERE ${hasWord("sv.search")})`,
-      CHARGE_TEXT,
-      `t.line_id IN (SELECT sl.id FROM trip_rental_contract sk
-          CROSS JOIN trip_rental_line sl ON sl.contract_id = sk.id WHERE sk.deleted_at IS NULL AND ${hasWord("sk.search")}
-        UNION ALL SELECT sl.id FROM party_account sa CROSS JOIN party_contact sc ON sc.id = sa.contact_id
-          CROSS JOIN trip_rental_contract sk ON sk.account_id = sa.id
-          CROSS JOIN trip_rental_line sl ON sl.contract_id = sk.id
-          WHERE sk.deleted_at IS NULL AND ${hasWord("sc.search")})`,
-    ]);
+    const text = chargeSearch(data.db);
     const record = tableRecord(data, {
       table: TRIP_TABLE.chargeback,
       // What only the shown rows need is joined so that the count does not read it.
