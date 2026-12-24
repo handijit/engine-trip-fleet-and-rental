@@ -28,6 +28,7 @@ import {
   DRIVER,
   fact,
   kurus,
+  look as picture,
   openCompany,
   pickCard,
   PNG,
@@ -90,6 +91,7 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     await page.getByRole("radio", { name: /Kendisi için/ }).click();
     await choose(page, "Araç güvencesi", /Kasko/);
     await fact(page, /5\.250,00 TL/);
+    await picture(page, "kiralama-yeni");
     await button(page, "Sözleşmeyi kaydet").click();
     await expect(
       page.getByRole("heading", { name: /Veli Kaya/ }).first()
@@ -100,6 +102,7 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     const box = dialog(page);
     await expect(box.getByRole("radio", { name: "Nakit" })).toHaveCount(0);
     await field(box, "Provizyon no").fill("P-1");
+    await picture(page, "kiralama-teminat");
     await button(box, "Teminatı yaz").click();
     await closed(page);
   });
@@ -133,6 +136,7 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
         }))
       );
     await page.getByRole("radio", { name: "Basılı" }).click();
+    await picture(page, "kiralama-teslim");
     await button(page, "Teslim et").last().click();
     await fact(page, "34 KRL 501 teslim edildi.");
     await tab(page, /^Teslim ve iade/);
@@ -155,6 +159,7 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     await button(page, "İade al").last().click();
     // The card was opened today with 40.000 km: the page asks about the km.
     await page.getByRole("checkbox", { name: "Km doğru" }).check();
+    await picture(page, "kiralama-iade");
     await button(page, "İade al").last().click();
     await fact(page, "34 KRL 501 iade alındı.");
   });
@@ -178,6 +183,7 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     await expect(page.getByRole("radio", { name: "Nakit" })).toHaveCount(0);
     await page.getByRole("radio", { name: "Kart" }).click();
     await page.getByRole("checkbox", { name: /kiracıya bildirildi/ }).check();
+    await picture(page, "kiralama-hesabi-kapat");
     await button(page, "Hesabı kapat").click();
     await fact(page, /[Ee]ksper raporu/);
     const report = join(tmpdir(), `eksper-${String(Date.now())}.pdf`);
@@ -187,6 +193,7 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     await fact(page, "1 belge eklendi.");
     await button(page, "Hesabı kapat").click();
     await fact(page, "Hesap kapandı, kiralama bitti.");
+    await picture(page, "kiralama-bitti");
     await tab(page, /^Bildirim/);
     await expect(row(page, /Teslim bildirimi/)).toContainText("Bekliyor");
     await expect(row(page, /İade bildirimi/)).toContainText("Bekliyor");

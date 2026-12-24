@@ -65,6 +65,14 @@ export const test = base.extend<{ picture: undefined }>({
   ],
 });
 
+/** A picture of the page as it stands, into the folder `LOOK` names; none without it. */
+export const look = async (page: Page, name: string): Promise<void> => {
+  const to = process.env["LOOK"];
+  if (to === undefined) return;
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: `${to}/${name}.png` });
+};
+
 export const start = async (company: string) => {
   const host = await launchHost();
   show(host.page);

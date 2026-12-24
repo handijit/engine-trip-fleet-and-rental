@@ -24,6 +24,7 @@ import {
   closed,
   fact,
   kurus,
+  look,
   next,
   pickCard,
   PNG,
@@ -176,6 +177,7 @@ test("S07: an appraised vehicle is bought, sold on credit and delivered", async 
     await expect(field(page, "Alış fiyatı")).toHaveValue(/^800\.?000/);
     await choose(page, "Alış belgesi", /Noter satışı/);
     await field(page, "Liste fiyatı").fill("900000");
+    await look(page, "galeri-arac-al");
     await button(page, "Stoğa al").click();
     await fact(page, "34 GLR 701 stoğa girdi.");
   });
@@ -207,6 +209,7 @@ test("S07: an appraised vehicle is bought, sold on credit and delivered", async 
     await button(page, "Teslim et").first().click();
     await button(dialog(page), "Teslim et").click();
     await expect(dialog(page)).toContainText(/Ruhsat/);
+    await look(page, "galeri-teslim");
     await button(dialog(page), "Vazgeç").click();
     await closed(page);
     await addPapers(app, page);
@@ -287,6 +290,7 @@ test("S09: the buyer's own vehicle in part payment", async () => {
   await deliver(page, "34 GLR 901");
   await tab(page, /^Tahsilat/);
   await expect(page.getByTestId("deal-money")).toContainText("Kalan0,00 TL");
+  await look(page, "galeri-satis-parasi");
   await tab(page, /^Takas/);
   await button(page, "34 TKS 902").click();
   await fact(page, "300.000,00 TL");
