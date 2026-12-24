@@ -21,4 +21,14 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   "consignment-slip": "Taşıt teslim belgesi",
 });
 
-export { OUTPUT_NAMES };
+/**
+ * The columns of an account's statement, on screen, on paper and in Excel. What stands against a
+ * debt is not always a payment: the price of a vehicle the company owes its owner is one too.
+ */
+const STATEMENT_WORDS = Object.freeze({
+  credit: "Alacak",
+  creditTotal: "Alacak toplamı",
+  balance: "Bakiye",
+} as const);
+
+export { OUTPUT_NAMES, STATEMENT_WORDS };

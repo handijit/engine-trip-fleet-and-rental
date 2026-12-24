@@ -129,7 +129,7 @@ const preContract = (key: string, name: string): TemplateDefinition => ({
 {{#if additionalDriver}}<p><strong>Ek sürücü:</strong> {{additionalDriver}}</p>{{/if}}
 <p><strong>Araç sınıfı:</strong> {{class}}{{#if vehicle}} · {{vehicle}}{{/if}} · km sınırı {{kmLimit}}</p>
 <p><strong>Alış:</strong> {{from}}, {{pickupPlace | default:"kiraya verenin adresi"}} · <strong>İade:</strong> {{to}}, {{returnPlace | default:"kiraya verenin adresi"}}</p>
-<p><strong>Bedel:</strong> {{priceText}} · <strong>Toplam (KDV dahil):</strong> {{total | money}}{{#if isReservation}} · <strong>Ön ödeme:</strong> {{paid | money}}{{/if}} · <strong>Teslimde alınacak depozito:</strong> {{deposit | money}}</p>
+<p><strong>Bedel:</strong> {{priceText}} · <strong>Toplam (KDV dahil):</strong> {{total | money}}{{#if isReservation}} · <strong>Ön ödeme:</strong> {{paid | money}}{{/if}} · <strong>Depozito:</strong> {{deposit}}</p>
 {{#if hasPayment}}<p><strong>Bu formu onayladığınızda {{paid | money}} ön ödeme yapma yükümlülüğü altına girersiniz.</strong></p>{{/if}}
 <ul>
 {{#each notes as note}}<li>{{note}}</li>{{/each}}

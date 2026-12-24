@@ -263,11 +263,29 @@ describe("Kiralama Yönetmeliği, a consumer's short rental", () => {
     expect(
       rental.refusal("billing.deposit.take", take("card_hold", tl(3_001)))
     ).toBe("INVALID");
-    const paper = () => rental.text(rental.print("rental-contract", id).html);
     const agreed = "Depozitodan 5. koşulda yazılı tutarların karşılanmasını";
-    expect(paper()).not.toContain(agreed);
-    rental.call("billing.deposit.take", take("card_hold", tl(2_000)));
+    /** Both papers the renter takes name the deposit in the same words. */
+    const both = (text: string, of = id): void => {
+      for (const output of ["rental-contract", "pre-information"])
+        expect(rental.text(rental.print(output, of).html)).toContain(
+          `Depozito: ${text}`
+        );
+    };
+    // The class asks for 9.000 TL; the regulation lets three days' rent be asked.
+    expect(rental.detail(id).money.depositAsked).toBe(tl(3_000));
+    both("3.000 TL, teslimde alınacak");
+    const paper = () => rental.text(rental.print("rental-contract", id).html);
     expect(paper()).toContain(agreed);
+    rental.call("billing.deposit.take", take("card_hold", tl(2_000)));
+    both("2.000 TL (kart provizyonu)");
+    expect(paper()).toContain(agreed);
+    const free = consumer();
+    const without = free.save();
+    for (const output of ["rental-contract", "pre-information"]) {
+      const text = free.rental.text(free.rental.print(output, without).html);
+      expect(text).toContain("Depozito: yok");
+      expect(text).not.toContain(agreed);
+    }
     // What is held already counts.
     expect(
       rental.refusal("billing.deposit.take", take("card_hold", tl(1_001)))

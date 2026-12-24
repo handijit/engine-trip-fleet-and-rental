@@ -28,7 +28,7 @@ export {
 export type { MessageText, Season, SettingKey } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { TripModule } from "./shared/modules";
-export { OUTPUT_NAMES } from "./shared/outputs";
+export { OUTPUT_NAMES, STATEMENT_WORDS } from "./shared/outputs";
 export { defineTripProgram, MENU_ITEMS } from "./shared/program";
 export type {
   MenuItemId,

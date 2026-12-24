@@ -428,12 +428,7 @@ const RentalPage = ({
           source={source}
           name={rental.customer.name}
           suggested={
-            rental.money.depositAsked === 0
-              ? null
-              : Math.min(
-                  rental.money.depositAsked,
-                  rental.money.depositMost ?? Infinity
-                )
+            rental.money.depositAsked === 0 ? null : rental.money.depositAsked
           }
           most={rental.money.depositMost}
           isCardOnly={rental.isRegulated}

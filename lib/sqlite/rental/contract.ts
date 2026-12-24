@@ -13,6 +13,7 @@ import {
   DEPOSIT,
   isCoverAllowed,
   isShortConsumer,
+  askedDeposit,
   maxDeposit,
   minDailyKm,
   rentalDays,
@@ -41,6 +42,7 @@ import { quoteExtras, quoteRental } from "../quote";
 import { CONTRACT_HAS, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
+import { depositAskedOf } from "./deposit";
 import {
   classOf,
   limitsOf,
@@ -597,9 +599,6 @@ const contractOperations = (
         in: shown("in"),
       };
     });
-    const { vehicle_class: vehicleClass } = world
-      .record(VEHICLE.id)
-      .get((lines.at(-1) as { vehicle: string }).vehicle) as RecordServiceRow;
     const renter = cardOf(contract.account_id, "customer");
     const reservation = reservationOf(contractId);
     return {
@@ -657,8 +656,7 @@ const contractOperations = (
           0
         ),
         held: deposits.heldOf(ref),
-        depositAsked:
-          classOf(world, vehicleClass as string)["deposit_amount"] ?? 0,
+        depositAsked: depositAskedOf(world, contracts, contract),
         depositMost: isRegulated ? maxDeposit(rent, days) : null,
         deposits: deposits
           .ofSource(ref)
@@ -772,7 +770,15 @@ const contractOperations = (
               ? Math.max(kmLimit, minDailyKm(days))
               : kmLimit,
             extraKmPrice: vehicleClass["extra_km_price"],
-            deposit: most === null ? deposit : Math.min(deposit, most),
+            deposit:
+              quote === null
+                ? deposit
+                : askedDeposit({
+                    asked: deposit,
+                    days,
+                    isRegulated,
+                    rent: quote.rental,
+                  }),
             depositMost: most,
           };
         },

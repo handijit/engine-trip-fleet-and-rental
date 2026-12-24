@@ -20,6 +20,7 @@ export {
   daysOfRent,
   heldUntil,
   isShortConsumer,
+  askedDeposit,
   maxDeposit,
   minDailyKm,
   moneyBackOn,

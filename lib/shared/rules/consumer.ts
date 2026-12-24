@@ -30,6 +30,19 @@ const daysOfRent = (rent: number, days: number, count: number): number =>
 const maxDeposit = (rent: number, days: number): number =>
   daysOfRent(rent, days, days <= SHORT_STEP_DAYS ? 3 : 7);
 
+/** What a rental asks for as its deposit: its class's, a consumer's no more than the law lets. */
+const askedDeposit = ({
+  asked,
+  days,
+  isRegulated,
+  rent,
+}: {
+  readonly asked: number;
+  readonly days: number;
+  readonly isRegulated: boolean;
+  readonly rent: number;
+}): number => (isRegulated ? Math.min(asked, maxDeposit(rent, days)) : asked);
+
 /** The least km a day may be limited to: 150 for 1–6 days, 100 for 7–29 (md. 13/2). */
 const minDailyKm = (days: number): number =>
   days <= SHORT_STEP_DAYS ? 150 : 100;
@@ -67,6 +80,7 @@ const moneyBackOn = (endedOn: string): string => addDays(endedOn, BACK_DAYS);
 
 export type { Booked };
 export {
+  askedDeposit,
   cancelCut,
   daysOfRent,
   heldUntil,

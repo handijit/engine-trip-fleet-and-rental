@@ -4,6 +4,7 @@ import { damageRows, damageSketchImage } from "@handijitcom/domain-vehicle";
 import type { DocumentCompany } from "@handijitcom/document-theme";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import {
+  askedDeposit,
   CONTRACT,
   COVER_KINDS,
   CUSTOMER,
@@ -35,6 +36,7 @@ import { momentText } from "./day-text";
 import { driverName } from "./modules/rental";
 import { bookedOf, isReservationRegulated } from "./rental-money";
 import { createComparison, momentOf } from "./rental/compare";
+import { depositAskedOf, depositText } from "./rental/deposit";
 import { classOf } from "./rental/plan";
 import { paidFor } from "./rental/reservations";
 import { debtLine } from "./statement";
@@ -174,11 +176,7 @@ const registerRentalOutputs = (
         type: TRIP_RECORD_TYPES.contract,
         id,
       });
-      const kinds: Readonly<Record<string, string>> = {
-        cash: "nakit",
-        card_hold: "kart provizyonu",
-        transfer: "havale",
-      };
+      const asked = depositAskedOf(world, contracts, contract);
       return {
         company,
         ...firmOf(company),
@@ -239,17 +237,9 @@ const registerRentalOutputs = (
         ),
         totalLabel: contract.kind === "long_term" ? "Aylık toplam" : "Toplam",
         total: contract.total,
-        // What it may be used for is agreed to only where one was given.
-        hasDeposit: isRegulated && held.length > 0,
-        deposit:
-          held.length === 0
-            ? "alınmadı"
-            : held
-                .map(
-                  ({ amount, kind }) =>
-                    `${money(amount)} (${kinds[kind] as string})`
-                )
-                .join(", "),
+        // What it may be used for is agreed to where there is one, taken already or not.
+        hasDeposit: isRegulated && (held.length > 0 || asked > 0),
+        deposit: depositText(asked, held),
         lateFee: `geciken her gün için ${money(daysOfRent(rent, days, 1))}`,
         cover: labelOf(COVER_KINDS, contract.cover_kind),
         deductible: contract.cover_deductible || null,
@@ -427,7 +417,14 @@ const registerRentalOutputs = (
         isReservation: true,
         paid,
         hasPayment: paid > 0,
-        deposit: vehicleClass["deposit_amount"] ?? 0,
+        deposit: depositText(
+          askedDeposit({
+            asked: (vehicleClass["deposit_amount"] ?? 0) as number,
+            days,
+            isRegulated,
+            rent,
+          })
+        ),
         notes: [...(isRegulated ? RESERVATION_TERMS : []), ...PICKUP_TERMS],
         terms: termsBefore(isRegulated, isRegulated),
       };
@@ -480,7 +477,10 @@ const registerRentalOutputs = (
         isReservation: false,
         paid: 0,
         hasPayment: false,
-        deposit: vehicleClass["deposit_amount"] ?? 0,
+        deposit: depositText(
+          depositAskedOf(world, contracts, contract),
+          deposits.ofSource({ type: TRIP_RECORD_TYPES.contract, id })
+        ),
         notes: PICKUP_TERMS,
         terms: numbered({
           isRegulated,

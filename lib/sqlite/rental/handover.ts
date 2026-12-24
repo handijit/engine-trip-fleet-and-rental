@@ -23,7 +23,8 @@ import { damageMark, id, instantOf, km, reason, wallTime } from "../input";
 import { draftInvoice } from "../invoicing";
 import { TRIP_TABLE } from "../schema";
 import type { TripWorld } from "../world";
-import { classOf, refuseBusy } from "./plan";
+import { depositAskedOf } from "./deposit";
+import { refuseBusy } from "./plan";
 
 const MONTHLY = { schema: 1, frequency: "monthly" } as const;
 /** A signature's picture, as the signature field gives it. */
@@ -217,10 +218,8 @@ const handoverOperations = (
     const vehicleClass = world.record(VEHICLE.id).get(line.vehicle_id)?.[
       "vehicle_class"
     ] as string;
-    const asked = (classOf(world, vehicleClass)["deposit_amount"] ??
-      0) as number;
     if (
-      asked > 0 &&
+      depositAskedOf(world, contracts, contract) > 0 &&
       deposits.heldOf({ type: TRIP_RECORD_TYPES.contract, id: contract.id }) ===
         0
     )
