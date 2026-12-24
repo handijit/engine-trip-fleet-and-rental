@@ -133,11 +133,6 @@ const collect = async (page: Page, lira: number): Promise<void> => {
   await button(box, /^(Kapora al|Tahsil et)$/).click();
   await closed(page);
 };
-const notary = async (page: Page): Promise<void> => {
-  await button(page, "Noter günü").first().click();
-  await button(dialog(page), "Kaydet").click();
-  await closed(page);
-};
 const deliver = async (page: Page, plate: string): Promise<void> => {
   await button(page, "Teslim et").first().click();
   await button(dialog(page), "Teslim et").click();
@@ -177,8 +172,7 @@ test("S07: an appraised vehicle is bought, sold on credit and delivered", async 
     await page.getByRole("radio", { name: "Stoğa alınacak" }).click();
     await button(page, "Kaydet ve stoğa al").click();
     await expect(field(page, "Plaka")).toHaveValue("34 GLR 701");
-    await next(page);
-    await next(page);
+    await page.getByText("Diğer bilgiler").click();
     await expect(field(page, "Alış fiyatı")).toHaveValue(/^800\.?000/);
     await choose(page, "Alış belgesi", /Noter satışı/);
     await field(page, "Liste fiyatı").fill("900000");
@@ -207,7 +201,6 @@ test("S07: an appraised vehicle is bought, sold on credit and delivered", async 
     await box.getByRole("radio", { name: "Onaylandı" }).click();
     await button(box, "Kaydet").click();
     await closed(page);
-    await notary(page);
   });
 
   await test.step("it is not delivered until its papers are there", async () => {
@@ -245,7 +238,6 @@ test("S08: a partner's part, and a consigned vehicle's owner", async () => {
   const through = async (plate: string, lira: number): Promise<void> => {
     await sell(page, "Alan Kişi", lira);
     await collect(page, 10_000);
-    await notary(page);
     await addPapers(app, page);
     await deliver(page, plate);
   };
@@ -291,7 +283,6 @@ test("S09: the buyer's own vehicle in part payment", async () => {
     await field(box, "Takas değeri").fill("300000");
   });
   await collect(page, 600_000);
-  await notary(page);
   await addPapers(app, page);
   await deliver(page, "34 GLR 901");
   await tab(page, /^Tahsilat/);

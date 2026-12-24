@@ -327,7 +327,6 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       dialogs: [
         dialog("Kredi sonucu"),
         more("Tahsil et"),
-        more("Noter gününü yaz"),
         more("Düzenle"),
         more("Satışı iptal et"),
       ],

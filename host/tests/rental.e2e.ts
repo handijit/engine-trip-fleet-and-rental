@@ -28,7 +28,6 @@ import {
   DRIVER,
   fact,
   kurus,
-  next,
   openCompany,
   pickCard,
   PNG,
@@ -75,14 +74,13 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
 
   await test.step("the contract is made of it: two drivers, a baby seat", async () => {
     await button(page, "Sözleşmeye çevir").click();
-    await next(page);
     await choose(page, "Araç", /34 KRL 501/);
+    await page.getByText("Ek kalemler ve diğer koşullar").click();
     await page
       .getByRole("group", { name: "Bebek koltuğu adedi" })
       .getByRole("button")
       .last()
       .click();
-    await next(page);
     await pickCard(page, page, "Kiracı", "Veli Kaya");
     const drivers = page.locator("fieldset.trip-driver");
     // The renter drives, until the drivers are written otherwise.
@@ -90,9 +88,8 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     await button(page, "Ek sürücü ekle").click();
     await pickCard(page, drivers.nth(1), "Ad soyad", "Ayşe Kaya");
     await page.getByRole("radio", { name: /Kendisi için/ }).click();
-    await next(page);
     await choose(page, "Araç güvencesi", /Kasko/);
-    await fact(page, "5.250,00 TL");
+    await fact(page, /5\.250,00 TL/);
     await button(page, "Sözleşmeyi kaydet").click();
     await expect(
       page.getByRole("heading", { name: /Veli Kaya/ }).first()
@@ -109,11 +106,11 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
 
   await test.step("the vehicle is given: km, fuel, two marks, four photos, the signature", async () => {
     await button(page, "Teslim et").click();
+    await page.getByText("Diğer bilgiler").click();
     await field(page, "Teslim zamanı").fill(from);
     await field(page, "Km").fill("40000");
     await page.getByRole("radio", { name: "6/8" }).click();
-    await next(page);
-    await next(page);
+    await button(page, "Hasar ekle").click();
     for (const [part, kind] of [
       [/Ön tampon/, /Çizik/],
       [/Motor kaputu/, /Ezik/],
@@ -135,7 +132,6 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
           buffer: Buffer.concat([PNG, Buffer.from(name)]),
         }))
       );
-    await next(page);
     await page.getByRole("radio", { name: "Basılı" }).click();
     await button(page, "Teslim et").last().click();
     await fact(page, "34 KRL 501 teslim edildi.");
@@ -148,24 +144,21 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     await button(page, "İade al").first().click();
     await field(page, "Km").fill("41800");
     await page.getByRole("radio", { name: "4/8" }).click();
-    await next(page);
-    await next(page);
+    await button(page, "Hasar ekle").click();
     await button(page, "Hasar ekle").first().click();
     const box = dialog(page);
     await choose(box, "Bölge", /Arka tampon/);
     await box.getByRole("radio", { name: /Ezik/ }).click();
     await button(box, "Kaydet").click();
     await closed(page);
-    await next(page);
     await page.getByRole("radio", { name: "Basılı" }).click();
     await button(page, "İade al").last().click();
-    // The card was opened today with 40.000 km: the wizard goes back to the km and asks.
+    // The card was opened today with 40.000 km: the page asks about the km.
     await page.getByRole("checkbox", { name: "Km doğru" }).check();
-    for (let step = 0; step < 3; step += 1) await next(page);
     await button(page, "İade al").last().click();
     await fact(page, "34 KRL 501 iade alındı.");
   });
-  await test.step("the differences are charged once the expert's report is there", async () => {
+  await test.step("the account is closed at once, when the expert's report is there", async () => {
     await fact(page, /300 km aşım/);
     await fact(page, /2\/8 eksik/);
     await fact(page, /3 saat geç, 1 ek gün/);
@@ -177,42 +170,23 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     await choose(damage, "Güvence", /[Ss]ürücü/);
     await menu(page, "Takvim");
     await stays(page);
-    await button(page, /^Farkları kapat/).click();
+    // The hold pays first, the card the rest; what is cut is told to the renter (md. 14/2).
+    await expect(field(page, "Teminattan düşülecek")).toHaveValue(/^3\.?000/);
+    await field(page, "Teminattan düşülecek").fill("2500");
+    await expect(field(page, "Tahsil edilecek")).toHaveValue(/^5\.?250/);
+    // A consumer's rent is never taken in cash (md. 13/1).
+    await expect(page.getByRole("radio", { name: "Nakit" })).toHaveCount(0);
+    await page.getByRole("radio", { name: "Kart" }).click();
+    await page.getByRole("checkbox", { name: /kiracıya bildirildi/ }).check();
+    await button(page, "Hesabı kapat").click();
     await fact(page, /[Ee]ksper raporu/);
     const report = join(tmpdir(), `eksper-${String(Date.now())}.pdf`);
     writeFileSync(report, "%PDF-1.4\n%%EOF\n");
     await answerDialogs(app, { open: report, save: report });
     await button(page, "Dosya ekle").first().click();
     await fact(page, "1 belge eklendi.");
-    await button(page, /^Farkları kapat/).click();
-    await fact(page, /Farklar kapatıldı: 2\.500/);
-  });
-
-  await test.step("it is paid by card and by the hold, and closed", async () => {
-    await tab(page, /^Hesap/);
-    await fact(page, "7.750,00 TL");
-    await more(page, "Tahsil et");
-    const paid = dialog(page);
-    // A consumer's rent is never taken in cash (md. 13/1).
-    await expect(paid.getByRole("radio", { name: "Nakit" })).toHaveCount(0);
-    await field(paid, "Tutar").fill("5250");
-    await paid.getByRole("radio", { name: "Kart" }).click();
-    await button(paid, "Tahsil et").click();
-    await closed(page);
-    await button(page, "Teminattan kes").click();
-    const box = dialog(page);
-    await expect(field(box, "Kesilecek tutar")).toHaveValue(/^2\.?500/);
-    await field(box, "Neden").fill("İade farkları");
-    await button(box, "Kes").click();
-    await expect(page.getByRole("dialog")).toHaveCount(1);
-    await box.getByRole("checkbox", { name: /kiracıya bildirildi/ }).check();
-    await button(box, "Kes").click();
-    await closed(page);
-    await button(page, "Teminatı serbest bırak").click();
-    await button(dialog(page), "Serbest bırak").click();
-    await closed(page);
-    await button(page, "Kiralamayı kapat").click();
-    await fact(page, "Kiralama kapandı.");
+    await button(page, "Hesabı kapat").click();
+    await fact(page, "Hesap kapandı, kiralama bitti.");
     await tab(page, /^Bildirim/);
     await expect(row(page, /Teslim bildirimi/)).toContainText("Bekliyor");
     await expect(row(page, /İade bildirimi/)).toContainText("Bekliyor");
@@ -238,21 +212,22 @@ const openRental = async (page: Page, code: string): Promise<void> => {
   await tab(page, /^Tümü/);
   await openRow(page, new RegExp(code));
 };
-/** Gives the vehicle or takes it back in the wizard, signed on paper. */
+/** Gives the vehicle or takes it back, signed on paper. */
 const look = async (
   page: Page,
   verb: "İade al" | "Teslim et",
   { at: when = "", km, fuel }: { at?: string; km: number; fuel: string }
 ): Promise<void> => {
   await button(page, verb).first().click();
-  if (when !== "")
+  if (when !== "") {
+    await page.getByText("Diğer bilgiler").click();
     await field(
       page,
       verb === "İade al" ? "İade zamanı" : "Teslim zamanı"
     ).fill(when);
+  }
   await field(page, "Km").fill(String(km));
   await page.getByRole("radio", { name: fuel }).click();
-  for (let step = 0; step < 3; step += 1) await next(page);
   await page.getByRole("radio", { name: "Basılı" }).click();
   await button(page, verb).last().click();
 };
@@ -311,14 +286,12 @@ test("S14: a commercial renter's account, deposit and invoice", async () => {
   await look(page, "İade al", { km: 41_500, fuel: "Dolu" });
   await fact(page, "34 KRL 501 iade alındı.");
   await fact(page, /300 km aşım/);
-  await button(page, /^Farkları kapat/).click();
-  await fact(page, /Farklar kapatıldı: 600/);
-  await debt("4.300,00 TL borçlu");
-  await button(page, "Teminattan kes").click();
-  await field(dialog(page), "Kesilecek tutar").fill("600");
-  await field(dialog(page), "Neden").fill("Km aşımı");
-  await button(dialog(page), "Kes").click();
-  await closed(page);
+  // The deposit pays the difference alone; the rent is paid later, the rest of it stays held.
+  await field(page, "Teminattan düşülecek").fill("600");
+  await page.getByRole("checkbox", { name: /geri verildi/ }).uncheck();
+  await field(page, "Tahsil edilecek").fill("");
+  await button(page, "Hesabı kapat").click();
+  await fact(page, /açık kaldı/);
   await debt("3.700,00 TL borçlu");
   await menu(page, "Müşteriler");
   await tab(page, /^Tümü/);
@@ -329,19 +302,16 @@ test("S14: a commercial renter's account, deposit and invoice", async () => {
   await button(dialog(page), "Tahsil et").click();
   await closed(page);
   await openRental(page, code);
-  await button(page, "Teminatı iade et").click();
+  await button(page, "Hesabı kapat").click();
   await fact(page, /4\.400,00/);
-  await button(dialog(page), "İade et").click();
-  await closed(page);
+  await button(page, "Hesabı kapat").click();
+  await fact(page, "Hesap kapandı, kiralama bitti.");
   await tab(page, /^Hesap/);
   await page.getByRole("button", { name: "Taslak" }).first().click();
   await fact(page, "4.800,00 TL");
   await button(page, "Faturayı kes").click();
   await fact(page, "Fatura kesildi.");
   await fact(page, /SFT/);
-  await openRental(page, code);
-  await button(page, "Kiralamayı kapat").click();
-  await fact(page, "Kiralama kapandı.");
   await app.close();
 });
 
@@ -464,22 +434,19 @@ test("S02, S03, S05: a taken vehicle, a young driver, a swap and an extension", 
     await field(page, "Alış").fill(at(24));
     await field(page, "Dönüş").fill(at(72));
     await choose(page, "Araç sınıfı", /Ekonomi.*1/);
-    await next(page);
     await field(page, "Araç").click();
     await expect(page.getByRole("option", { name: /34 KRL 501/ })).toHaveCount(
       0
     );
     await page.getByRole("option", { name: /34 KRL 502/ }).click();
-    await next(page);
     await pickCard(page, page, "Kiracı", "Genç Sürücü");
     const drivers = page.locator("fieldset.trip-driver");
     await expect(drivers.first()).toContainText("Kimlik");
     await page.getByRole("radio", { name: /Kendisi için/ }).click();
     await fact(page, /^Yaşı 21 yaş sınırının altında/);
-    await next(page);
-    await field(page, "Yine de eklemenin nedeni").fill("Babası da sürücü");
-    await next(page);
     await choose(page, "Araç güvencesi", /Kasko/);
+    await button(page, "Sözleşmeyi kaydet").click();
+    await field(page, "Yine de eklemenin nedeni").fill("Babası da sürücü");
     await button(page, "Sözleşmeyi kaydet").click();
     await expect(
       page.getByRole("heading", { name: /Genç Sürücü/ }).first()

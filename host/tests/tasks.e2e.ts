@@ -184,8 +184,6 @@ test("a fleet and a gallery from the first start on", async () => {
       .getByLabel(/^Model(?! yılı)/)
       .first()
       .fill("Passat");
-    await button(page, "İleri").click();
-    await button(page, "İleri").click();
     await field(page, "Alış fiyatı").fill("1180000");
     await field(page, "Liste fiyatı").fill("1365000");
     await button(page, "Stoğa al").click();
@@ -212,8 +210,6 @@ test("a fleet and a gallery from the first start on", async () => {
         .getByLabel(/^Model(?! yılı)/)
         .first()
         .fill("Golf");
-      await button(page, "İleri").click();
-      await button(page, "İleri").click();
       await field(page, "Alış fiyatı").fill("900000");
       await button(page, "Stoğa al").click();
       await menu(page, "Bugün");
