@@ -31,7 +31,7 @@ type TabOf<Row> = {
   /** A column whose key is a field of the record is typed in place. */
   readonly columns: readonly DataTableColumn<Row>[];
   /** The rows that no longer change: their cells are only read. */
-  readonly isClosed?: (row: Row) => boolean;
+  readonly isClosed?: (row: Row, key: string) => boolean;
   readonly onOpen?: (row: Row) => void;
   readonly hint?: string;
   /** What is done with several rows at once: rows are then ticked, and these stand over them. */

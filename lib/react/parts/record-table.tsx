@@ -20,7 +20,8 @@ const readOnlyAs = <Row,>(
 
 /**
  * The rows of a record: a column whose key is one of its fields is typed in place, as the record's
- * own form would take it; `isClosed` names the rows the engine no longer changes.
+ * own form would take it; `isClosed` names the rows, or a row's one column, the engine no longer
+ * changes.
  */
 const RecordTable = <Row extends { readonly id: string }>({
   record,
@@ -32,7 +33,7 @@ const RecordTable = <Row extends { readonly id: string }>({
   /** The record's id or its channel (`charges.chargeback`). */
   readonly record: string;
   readonly columns: Columns<Row>;
-  readonly isClosed?: ((row: Row) => boolean) | undefined;
+  readonly isClosed?: ((row: Row, key: string) => boolean) | undefined;
   /** A cell was saved: read the rows again. */
   readonly onChanged: () => void;
 }): ReactElement => {
@@ -52,7 +53,7 @@ const RecordTable = <Row extends { readonly id: string }>({
       ...column,
       edit: {
         draw: (slot) =>
-          isClosed?.(slot.row) === true
+          isClosed?.(slot.row, column.key) === true
             ? slot.render(slot.row)
             : edit.draw(slot),
       },

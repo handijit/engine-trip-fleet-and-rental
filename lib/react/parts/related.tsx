@@ -25,7 +25,7 @@ const Related = <Row extends { readonly id: string }>({
   readonly filters: Readonly<Record<string, unknown>>;
   readonly columns: readonly DataTableColumn<Row>[];
   /** The rows that no longer change: their cells are only read. */
-  readonly isClosed?: (row: Row) => boolean;
+  readonly isClosed?: (row: Row, key: string) => boolean;
   readonly noun: string;
   readonly empty: string;
   readonly onOpen: (row: Row) => void;

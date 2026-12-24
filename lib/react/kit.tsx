@@ -167,7 +167,7 @@ const act = async (work: () => Promise<unknown>): Promise<void> => {
   }
 };
 
-/** One cell's save: nothing when it is kept, else the sentence that says why not. */
+/** One cell's save: nothing when it is kept, else the sentence that says why not, a field's first. */
 const saveCell = async (
   save: () => Promise<unknown>
 ): Promise<string | null> => {
@@ -175,7 +175,7 @@ const saveCell = async (
     await save();
     return null;
   } catch (cause) {
-    return sayError(cause);
+    return Object.values(refusedFields(cause) ?? {})[0] ?? sayError(cause);
   }
 };
 
