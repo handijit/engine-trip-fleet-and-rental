@@ -1,12 +1,10 @@
-import { mergeTexts } from "@handijitcom/app-kit";
 import {
   accountStatementData,
   accountStatementFile,
   accountStatementTemplate,
-  PARTY_TEXTS,
 } from "@handijitcom/domain-party";
 import { customerStatement } from "@handijitcom/domain-party/sqlite";
-import type { AccountId, PartyTextOverrides } from "@handijitcom/domain-party";
+import type { AccountId } from "@handijitcom/domain-party";
 import { damageRows, damageSketchImage } from "@handijitcom/domain-vehicle";
 import type { ObjectId } from "@handijitcom/domain-asset";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
@@ -14,7 +12,6 @@ import {
   CUSTOMER,
   FUELS,
   GEARS,
-  STATEMENT_WORDS,
   STOCK_VEHICLE,
   tripError,
   VEHICLE,
@@ -47,14 +44,6 @@ import {
 import type { TripWorld } from "./world";
 
 type Params = Readonly<Record<string, unknown>>;
-
-const STATEMENT_TEXTS = mergeTexts(PARTY_TEXTS, {
-  accountStatement: {
-    paid: STATEMENT_WORDS.credit,
-    paidTotal: STATEMENT_WORDS.creditTotal,
-    owed: STATEMENT_WORDS.balance,
-  },
-} as PartyTextOverrides);
 
 const text = (value: unknown): string => String(value ?? "");
 /** What the user wrote, or that nothing was said: never a "no" the user did not write. */
@@ -102,12 +91,11 @@ const registerOutputs = (
           phone: customer["phone"] as string | null,
         },
         today: clock.today(),
-        texts: STATEMENT_TEXTS,
       };
     };
     outputs.register({
       code: "account-statement",
-      layouts: { A4: accountStatementTemplate({ texts: STATEMENT_TEXTS }) },
+      layouts: { A4: accountStatementTemplate() },
       data: (id, company, params) => ({
         company,
         ...accountStatementData(statementOf(id, params)),

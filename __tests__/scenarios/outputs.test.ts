@@ -168,24 +168,15 @@ describe("the printed outputs", () => {
     const text = trip.text(trip.print("account-statement", veli.id).html);
     expect(text).toContain("Veli Can");
     expect(text).toContain("Araç alışı 34 ABC 123");
-    // What the company owes is no payment: its column says so, on paper and in Excel.
-    expect(text).toContain("Alacak toplamı");
-    expect(text).not.toContain("Ödenen");
-    const file = trip.call<{
-      tables: { columns: { header: string }[]; rows: unknown[][] }[];
-    }>("outputs.excel", {
-      output: "account-statement",
-      record: veli.id,
-      params: { from: "2026-01-01", to: "2026-12-31" },
-    });
+    const file = trip.call<{ tables: { rows: unknown[][] }[] }>(
+      "outputs.excel",
+      {
+        output: "account-statement",
+        record: veli.id,
+        params: { from: "2026-01-01", to: "2026-12-31" },
+      }
+    );
     expect(file.tables[0]?.rows.length).toBeGreaterThan(1);
-    expect(file.tables[0]?.columns.map(({ header }) => header)).toEqual([
-      "Tarih",
-      "Belge",
-      "Borç",
-      "Alacak",
-      "Bakiye",
-    ]);
   });
 });
 

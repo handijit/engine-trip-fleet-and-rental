@@ -16,7 +16,6 @@ import {
   ALL_RECORDS,
   ATTACHMENTS_CHANNEL,
   omit,
-  STATEMENT_WORDS,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { TripProgramDefinition } from "@handijitcom/engine-trip-fleet-and-rental";
 import { useEffect, useMemo, useState } from "react";
@@ -67,15 +66,6 @@ type TripProgramProps = {
   readonly tours?: readonly GuidedTour<Route>[];
 };
 const NO_TOURS: readonly GuidedTour<Route>[] = [];
-/** The kit's words the statement's screen says as its paper does. */
-const LABELS = {
-  templates: {
-    account: {
-      credit: STATEMENT_WORDS.credit,
-      balance: STATEMENT_WORDS.balance,
-    },
-  },
-};
 
 /** The page of what the search found (`shell.search`). */
 const routeOf = ({ kind, id }: SearchHit): Route | null => {
@@ -313,7 +303,6 @@ const TripProgram: FC<TripProgramProps> = ({
       glyph={glyph}
       bridge={bridge}
       initial={{ view: "today" }}
-      labels={LABELS}
       items={items}
       settings={SETTINGS_ITEM}
       shortcuts={shortcuts}
