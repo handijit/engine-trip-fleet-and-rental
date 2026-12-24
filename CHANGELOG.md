@@ -15,6 +15,7 @@ All notable changes to this package are documented here. The format follows
 - A sale's money tells the down payment, the trade-in, what was collected after the delivery and what the buyer's
   account already had apart, and lists every payment. The preliminary protocol says the down payment alone, and
   one handed out is printed again as it was.
+- A contract made of a reservation counts the place it holds as free in the list of classes.
 - Bugün reads a large stock's missing papers in one query.
 - The road's charges of a renter's name are found by one read of their rentals, not one for each word.
 - domain-attachment 2: a paper written down without its file does not stand for a registration, a photograph, an

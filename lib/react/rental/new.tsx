@@ -160,6 +160,7 @@ const RentalForm = ({
         ? call<readonly ClassPlace[]>("rental.availability.ask", {
             startsAt,
             endsAt,
+            ...(except === null ? {} : { except }),
           })
         : Promise.resolve([]),
     [startsAt, endsAt]
@@ -577,6 +578,16 @@ const RentalForm = ({
           }
           errorOf={(field) => errors[field]}
         />
+        {/* Beside the dates that let go of it: the total itself is far below. */}
+        {typed !== null && total === null && (
+          <FormGridItem span={12}>
+            <DroppedTotal
+              typed={typed}
+              span={span}
+              price={{ days, total: quote?.total ?? null }}
+            />
+          </FormGridItem>
+        )}
         <FormGridItem span={6}>
           <ChoiceField<string>
             label={term("vehicleClass")}
@@ -784,13 +795,6 @@ const RentalForm = ({
               onChange={(manualReason) => set({ manualReason })}
             />
           ) : null}
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <DroppedTotal
-            typed={typed}
-            span={span}
-            price={{ days, total: quote?.total ?? null }}
-          />
         </FormGridItem>
       </FormGrid>
     </NewRecordPage>

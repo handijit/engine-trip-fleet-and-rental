@@ -250,8 +250,9 @@ const planOperations = (world: TripWorld): OperationTable => {
     }),
     // "Müsaitlik sor": what a caller asks on the phone, every class with its place and its price.
     "rental.availability.ask": operation({
-      input: range,
-      run: ({ startsAt, endsAt }: Range) =>
+      // `except`: the reservation or rental being written does not stand in its own way.
+      input: range.and(z.object({ except: id.optional() })),
+      run: ({ startsAt, endsAt, except }: Range & { except?: string }) =>
         world
           .record(VEHICLE_CLASS.id)
           .list({
@@ -273,7 +274,17 @@ const planOperations = (world: TripWorld): OperationTable => {
               id: row.id,
               name: row["name"],
               vehicleCount: plan.vehicles.length,
-              free: Math.max(0, classFree({ startsAt, endsAt }, plan)),
+              free: Math.max(
+                0,
+                classFree(
+                  {
+                    startsAt,
+                    endsAt,
+                    ...(except === undefined ? {} : { except }),
+                  },
+                  plan
+                )
+              ),
               days: quote?.days ?? null,
               total: quote?.total ?? null,
             };

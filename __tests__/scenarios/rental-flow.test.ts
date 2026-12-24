@@ -96,7 +96,7 @@ describe("the plan (S02)", () => {
       note: "Fren",
       until: "2026-12-24T12:00",
     });
-    rental.add(RESERVATION, booking({ vehicle: megane.id }));
+    const held = rental.add(RESERVATION, booking({ vehicle: megane.id }));
     const grid = (vehicleClass: string | null, from = DAY) =>
       rental.call<{
         vehicles: { id: string }[];
@@ -121,6 +121,10 @@ describe("the plan (S02)", () => {
       { name: "Ekonomi", vehicleCount: 2, free: 0, total: tl(1_200) },
       { name: "SUV", vehicleCount: 1, free: 0, days: null, total: null },
     ]);
+    // The one made a contract of does not stand in its own way.
+    expect(
+      rental.call("rental.availability.ask", { ...asked, except: held.id })
+    ).toMatchObject([{ name: "Ekonomi", free: 1 }, { name: "SUV" }]);
     const check = (values: Values) =>
       rental.call<{ classFree: number; vehicles: unknown[] }>(
         "rental.availability.check",
