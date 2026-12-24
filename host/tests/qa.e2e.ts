@@ -8,6 +8,8 @@ import {
   DEFAULT_ALLOW,
   defineQa,
   electronHooks,
+  engineOf,
+  keepScreenList,
   runQa,
 } from "@handijitcom/qa";
 import type { QaPage } from "@handijitcom/qa";
@@ -17,6 +19,11 @@ import type { Page } from "@playwright/test";
 import { PROGRAM } from "../program";
 import { menu as press, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
+
+/** The engine's own folder, and the folder of the runs' reports. */
+const ROOT = join(import.meta.dirname, "../..");
+const REPORTS_FOLDER = join(import.meta.dirname, "../qa-report");
+const ENGINE = engineOf(ROOT);
 
 /** Leaves a half-filled screen; it names no screen itself, as "Aç" does not. */
 const LEAVE = "Kaydetmeden devam et";
@@ -491,12 +498,13 @@ test("QA gates", async () => {
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    engine: ENGINE,
     allow,
     rules,
     routes: routes({ hasDialogs: true }),
   });
   const report = await runQa(page, qa, {
-    out: join(import.meta.dirname, "../qa-report"),
+    out: REPORTS_FOLDER,
     checks: ["tour"],
   });
   await app.close();
@@ -511,6 +519,7 @@ test("QA guided tours", async () => {
     page,
     defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+      engine: ENGINE,
       allow,
       rules,
       routes: [{ name: "Bugün", open: { menu: "Bugün" } }],
@@ -522,7 +531,7 @@ test("QA guided tours", async () => {
       },
     }),
     {
-      out: join(import.meta.dirname, "../qa-report/tours"),
+      out: join(REPORTS_FOLDER, "tours"),
       checks: ["tours"],
     }
   );
@@ -549,6 +558,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
     await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
     const qa = defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+      engine: ENGINE,
       allow,
       rules,
       routes: group,
@@ -561,10 +571,35 @@ for (let from = 0; from < ALL.length; from += GROUP) {
       page,
       { ...qa, genericVerbs: verbs },
       {
-        out: join(import.meta.dirname, `../qa-report/buttons-${from / GROUP}`),
+        out: join(REPORTS_FOLDER, `buttons-${from / GROUP}`),
         checks: ["buttons"],
       }
     );
+    await app.close();
+    assertQaPassed(report);
+  });
+}
+
+// Every field of every screen typed in, a few screens at a time.
+for (let from = 0; from < ALL.length; from += GROUP) {
+  const group = ALL.slice(from, from + GROUP);
+  test(`QA typing: ${group.map(({ name }) => name).join(", ")}`, async () => {
+    test.setTimeout(30 * 60_000);
+    const { app, page } = await launchHost();
+    await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+    const qa = defineQa({
+      app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+      engine: ENGINE,
+      allow,
+      rules,
+      routes: group,
+      viewports: [{ width: 1280, height: 800 }],
+      themes: ["light"],
+    });
+    const report = await runQa(page, qa, {
+      out: join(REPORTS_FOLDER, `typing-${from / GROUP}`),
+      checks: ["typing"],
+    });
     await app.close();
     assertQaPassed(report);
   });
@@ -580,10 +615,20 @@ test("QA gates of the read-only program", async () => {
     routes: routes({ hasDialogs: false }),
   });
   const report = await runQa(page, qa, {
-    out: join(import.meta.dirname, "../qa-report/read-only"),
+    out: join(REPORTS_FOLDER, "read-only"),
     // Its buttons are the shell test's: which are greyed, which stay open.
     checks: ["tour"],
   });
   await app.close();
   assertQaPassed(report);
+});
+
+// Last: what passed above, for the programs of this engine to leave out of their own runs.
+test("QA screen list", () => {
+  keepScreenList({
+    reports: REPORTS_FOLDER,
+    engine: ENGINE,
+    program: PROGRAM,
+    file: join(ROOT, "qa-screens.json"),
+  });
 });
