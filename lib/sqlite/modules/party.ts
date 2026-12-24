@@ -192,6 +192,22 @@ const partyModule = (world: TripWorld): OperationTable => {
           return need(keep);
         },
       }),
+      /** The last card merged into this one; null when none was. */
+      "party.duplicates.merged": operation({
+        input: z.object({ customer: id }),
+        run: ({ customer }) => party.contacts.lastMerged(contactOf(customer)),
+      }),
+      /** Two cards again, each with its own rows; refused once the one that stayed was worked with. */
+      "party.duplicates.unmerge": operation({
+        input: z.object({ merge: id }),
+        write: true,
+        run: ({ merge }) => {
+          const { contact } = party.contacts.unmerge({
+            mergeId: merge as ContactId,
+          });
+          return { name: contact.name };
+        },
+      }),
       "party.risk.flag": operation({
         input: z.object({
           customer: id,

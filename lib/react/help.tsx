@@ -227,7 +227,9 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
       <p>
         Kalacak müşterinin sayfasını açın, Diğer işlemler&apos;den Aynı kişiyi
         birleştir&apos;i seçin ve öteki kaydı gösterin. Hesabı, araçları ve
-        belgeleri kalan kayda geçer; öteki kayıt silinir.
+        belgeleri kalan kayda geçer; öteki kayıt silinir. Yanlış kaydı
+        seçtiyseniz, kalan kayda yeni bir işlem yazılana kadar aynı menüdeki
+        Birleştirmeyi geri al ile dönersiniz.
       </p>
     ),
     keywords: ["birleştir", "mükerrer", "çift kayıt"],

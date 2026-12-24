@@ -38,7 +38,8 @@ import { useState } from "react";
 
 import { CollectFor, PayDialog } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
-import { MergeDialog } from "../dialogs/customer";
+import { MergeDialog, useUnmerge } from "../dialogs/customer";
+import type { Merged } from "../dialogs/customer";
 import { Message } from "../dialogs/message";
 import type { Deal } from "../gallery/deal";
 import { NewDealDialog } from "../gallery/deal-dialogs";
@@ -120,6 +121,7 @@ type Dialog =
   | "pay"
   | "remove"
   | "risky"
+  | "unmerge"
   | "wanted";
 
 /** Müşteri: the card, the driver's papers and the account. */
@@ -138,13 +140,16 @@ const CustomerPage = ({
   // What the tabs read again after an act.
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
-    const [customer, account] = await Promise.all([
+    const [customer, account, merged] = await Promise.all([
       call<Customer>("party.account:get", id),
       call<Account>("party.account.state", { customer: id }),
+      call<Merged | null>("party.duplicates.merged", { customer: id }),
     ]);
-    return { customer, account };
+    return { customer, account, merged };
   }, [id, round]);
   const customer = load.data?.customer ?? null;
+  const merged = load.data?.merged ?? null;
+  const unmerge = useUnmerge();
   const balance = {
     balance: load.data?.account.balance ?? 0,
     dueDate: load.data?.account.dueDate ?? null,
@@ -230,6 +235,16 @@ const CustomerPage = ({
             isWrite: true,
             onSelect: () => setDialog("merge"),
           },
+          ...(merged === null
+            ? []
+            : [
+                {
+                  id: "unmerge",
+                  label: "Birleştirmeyi geri al",
+                  isWrite: true,
+                  onSelect: () => setDialog("unmerge"),
+                },
+              ]),
           {
             id: "remove",
             label: "Sil",
@@ -419,6 +434,18 @@ const CustomerPage = ({
           start={{ buyer: named }}
           onClose={close}
           onSaved={(deal) => land({ view: "deal", id: deal, isNew: true })}
+        />
+      ) : dialog === "unmerge" && merged !== null ? (
+        <AskFirst
+          title="Birleştirme geri alınsın mı?"
+          description={`${merged.name} yeniden açılır; kendi kiralamaları, satışları, belgeleri ve hesabı ona döner.`}
+          confirmLabel="Birleştirmeyi geri al"
+          isDanger={false}
+          onClose={close}
+          onConfirm={async () => {
+            await unmerge(merged);
+            changed();
+          }}
         />
       ) : dialog === "merge" ? (
         <MergeDialog

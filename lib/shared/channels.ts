@@ -21,6 +21,8 @@ const TRIP_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze({
   "outputs.keep": "write",
   "party.duplicates.find": "read",
   "party.duplicates.merge": "write",
+  "party.duplicates.merged": "read",
+  "party.duplicates.unmerge": "write",
   "party.risk.flag": "write",
   "party.account.state": "read",
   "party.account.statement": "read",

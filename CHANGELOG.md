@@ -10,6 +10,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- A merge of two customers is taken back (`party.duplicates.merged`, `party.duplicates.unmerge`): each has its
+  own rentals, deposits, sales, papers and account again, until something new is written for the one that stayed.
 - A sale's money tells the down payment, the trade-in, what was collected after the delivery and what the buyer's
   account already had apart, and lists every payment. The preliminary protocol says the down payment alone, and
   one handed out is printed again as it was.
