@@ -31,6 +31,7 @@ import type {
 
 import { createDeposits } from "./deposits";
 import type { Deposits } from "./deposits";
+import { DOCUMENT_RULES } from "./document-rules";
 import { createFleet } from "./fleet";
 import type { Fleet } from "./fleet";
 import { createHooks } from "./hooks";
@@ -123,6 +124,12 @@ const createWorld = (
     hasEInvoice: program.isModuleOn("rental"),
   });
   registerPlate(engine.db.raw);
+  const outputs = createOutputs({
+    data,
+    store: createDocTemplateStore(data),
+    company: () => companyLetterhead(data),
+    stylesheet,
+  });
   return {
     ...engine,
     program,
@@ -132,12 +139,14 @@ const createWorld = (
     wallNow,
     settings,
     setting,
-    outputs: createOutputs({
-      data,
-      store: createDocTemplateStore(data),
-      company: () => companyLetterhead(data),
-      stylesheet,
-    }),
+    outputs: {
+      ...outputs,
+      register: (provider) =>
+        outputs.register({
+          ...provider,
+          choices: DOCUMENT_RULES[provider.code] ?? {},
+        }),
+    },
     hooks,
     services,
     cards: createVehicleCards(data, services),

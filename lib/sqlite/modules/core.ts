@@ -1,3 +1,4 @@
+import { documentChoiceOps } from "@handijitcom/doc-template/sqlite";
 import {
   operation,
   operationTable,
@@ -111,6 +112,16 @@ const coreModule = ({
     terms: program.terms,
   }),
   ...operationTable(operations, "core", {
+    // app-kit's `DOCUMENT_CHOICE_CHANNELS`: Ayarlar › Belge seçenekleri asks by these names.
+    "core.document.choices": operation({
+      input: z.unknown(),
+      run: documentChoiceOps(outputs).get,
+    }),
+    "core.document.choices.save": operation({
+      input: z.unknown(),
+      undo: "Belge seçenekleri değişti",
+      run: documentChoiceOps(outputs).save,
+    }),
     "outputs.render": operation({ input: outputItem, run: outputs.render }),
     "outputs.merge": operation({
       input: z.object({ items: z.array(outputItem).min(1) }),

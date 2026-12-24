@@ -29,6 +29,9 @@ All notable changes to this package are documented here. The format follows
 - The guided tours: the general one and one for each main task; a program adds its own.
 - A merge of two cards moves every row that names the one that goes, and a test proves it over the
   file's own tables (`auditPartyMerge`).
+- Ayarlar › Belge seçenekleri: the logo, the phone, the signature boxes and a note, by a rule for each
+  document (`lib/sqlite/document-rules.ts`); a contract always has its signatures and its parties.
 - "Örnek veriyi sil" is never refused: what the company built on stays, the rest goes.
-- Requires @handijitcom/engine-kit ^2.23.0, @handijitcom/app-kit ^8.15.1, @handijitcom/data ^2.18.0,
-  @handijitcom/electron ^2.6.1 and @handijitcom/ui ^4.22.6.
+- Requires @handijitcom/engine-kit ^2.24.0, @handijitcom/app-kit ^8.17.0, @handijitcom/data ^2.18.0,
+  @handijitcom/doc-template ^1.7.0, @handijitcom/document-theme ^1.8.0, @handijitcom/electron ^2.7.0
+  and @handijitcom/ui ^4.23.0.

@@ -428,6 +428,8 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     ...[
       "Firma",
       "Mesaj metinleri",
+      "Belge seçenekleri",
+      "Görünüm",
       "İçe ve dışa aktarma",
       "Yedekleme",
       "Örnek veri",

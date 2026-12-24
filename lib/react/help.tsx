@@ -233,6 +233,22 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
     route: { view: "customers" },
   },
   {
+    id: "document-choices",
+    title: "Belgede ne görüneceğini seçmek",
+    summary:
+      "Ayarlar > Belge seçenekleri: logo, telefon, imza yeri ve alt not.",
+    body: (
+      <p>
+        Seçtikleriniz bundan sonra kesilen belgelerde geçerlidir; kesilmiş belge
+        olduğu gibi kalır. Sözleşmede, tutanakta ve bilgilendirme yazısında imza
+        yeri ile telefon hep basılır; faturada KDV hep yazar.
+      </p>
+    ),
+    keywords: ["logo", "imza", "kaşe", "not", "belge", "telefon"],
+    screens: ["settings"],
+    route: { view: "settings", section: "documents" },
+  },
+  {
     id: "import",
     title: "Excel listesini içe aktarmak",
     summary: "Ayarlar > İçe ve dışa aktarma: araç, müşteri, stok ve fiyat.",

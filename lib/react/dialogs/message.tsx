@@ -26,9 +26,6 @@ const useMessageTexts = (): {
   };
 };
 
-/** No ready text fits: the message starts empty, in the user's own words. */
-const OWN_WORDS: readonly MessageAsk[] = [{ kind: "own", values: {} }];
-
 /** "Mesaj yaz": the program sends nothing; WhatsApp opens with the text. */
 const Message = ({
   to: { name, phone, asks },
@@ -42,7 +39,7 @@ const Message = ({
 }): ReactElement => (
   <MessageDialog
     {...useMessageTexts()}
-    asks={asks.length === 0 ? OWN_WORDS : asks}
+    asks={asks}
     recipient={{ name, phone }}
     onClose={onClose}
     {...(onSent === undefined ? {} : { onOpened: onSent, onCopied: onSent })}
