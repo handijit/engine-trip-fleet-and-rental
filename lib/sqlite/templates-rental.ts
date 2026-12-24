@@ -3,10 +3,12 @@ import type { TemplateDefinition } from "@handijitcom/doc-template";
 
 /**
  * A consumer's contract is printed in 12 points at the least (6502 md. 4/1): the theme's smaller
- * labels and table heads are brought up to it inside `trip-contract`.
+ * labels and table heads are brought up to it inside `trip-contract`, and the boxes grow with them:
+ * the room between the two lines is for the signature.
  */
 const CONTRACT_CSS = `.trip-contract,.trip-contract p,.trip-contract li,.trip-contract td,.trip-contract th,.trip-contract .hd-section,.trip-contract .hd-sign__title,.trip-contract .hd-sign__caption{font-size:12pt;line-height:1.35}
 .trip-contract p{margin:0 0 1.6mm}
+.trip-contract .hd-signs>*{min-height:36mm}
 .trip-contract .trip-items{margin:0 0 1.6mm 5mm}
 .trip-sign{height:16mm;max-width:60mm;object-fit:contain;display:block}`;
 
