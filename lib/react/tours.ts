@@ -9,9 +9,9 @@ import type { Route } from "./routes";
 
 const { listRow, menu, nextStep, recordHeader, tab } = tourTargets;
 
-/** What the general tour says of each item of the sidebar; an item it leaves out speaks for itself. */
-const ITEMS: Partial<
-  Readonly<Record<MenuItemId, { readonly route: Route; readonly text: string }>>
+/** What the general tour says of each item of the sidebar. */
+const ITEMS: Readonly<
+  Record<MenuItemId, { readonly route: Route; readonly text: string }>
 > = {
   today: {
     route: { view: "today" },
@@ -56,6 +56,14 @@ const ITEMS: Partial<
   till: {
     route: { view: "till" },
     text: "Tahsilatlar, faturalar ve kasa burada. Akşam Kasa sekmesinden gün sonunu yaparsınız.",
+  },
+  prices: {
+    route: { view: "prices" },
+    text: "Günlük kira bedellerini, ek hizmetleri ve sezonları burada yazarsınız; kiralamaya kendiliğinden gelir.",
+  },
+  staff: {
+    route: { view: "staff" },
+    text: "Çalışanlarınızı yazın; satışta kimin yaptığını buradan seçersiniz.",
   },
   reports: {
     route: { view: "reports" },
@@ -136,21 +144,23 @@ const toursOf = (
     id: "general",
     title: "Programı tanıyın",
     summary: "Bölümler ve günlük işin sırası.",
-    steps: items.flatMap((id) => {
-      const item = ITEMS[id];
-      const title = labels[id] ?? "";
-      return item === undefined
-        ? []
-        : [
-            {
-              id,
-              target: menu(title),
-              title,
-              content: item.text,
-              route: item.route,
-            },
-          ];
-    }),
+    steps: [
+      ...items.map((id) => ({
+        id,
+        target: menu(labels[id] ?? ""),
+        title: labels[id] ?? "",
+        content: ITEMS[id].text,
+        route: ITEMS[id].route,
+      })),
+      {
+        id: "settings",
+        target: menu("Ayarlar"),
+        title: "Ayarlar",
+        content:
+          "Firma bilgileriniz, yedekleme ve Excel’den içe aktarma buradadır.",
+        route: { view: "settings" } as const,
+      },
+    ],
   },
   ...(items.includes("customers") && items.includes("till") ? TASKS : []),
   ...own,
