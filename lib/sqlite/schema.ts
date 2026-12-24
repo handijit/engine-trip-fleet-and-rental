@@ -186,7 +186,13 @@ const TABLES = {
     },
     search: ["code", "contact_name", "phone_e164"],
     unique: [["code_key"]],
-    index: [["class_id", "pickup_at"]],
+    index: [
+      ["class_id", "pickup_at"],
+      ["status", "pickup_at"],
+      ["vehicle_id", "pickup_at"],
+      ["account_id"],
+      ["contract_id"],
+    ],
     checks: [
       "return_at > pickup_at",
       "status NOT IN ('cancelled','no_show') OR cancel_reason <> ''",
@@ -264,6 +270,8 @@ const TABLES = {
     index: [
       ["vehicle_id", "starts_at"],
       ["contract_id", "id"],
+      // The few that are out or promised, of all there ever were.
+      ["status", "starts_at"],
     ],
     raw: [
       "CREATE INDEX $_vehicle_idx ON $ (vehicle_id, contract_id) WHERE deleted_at IS NULL",
@@ -329,6 +337,9 @@ const TABLES = {
       given_as: choiceOrEmpty(["paper", "electronic"]),
     },
     unique: [["line_id", "kind"]],
+    raw: [
+      "CREATE INDEX $_ungiven_idx ON $ (at) WHERE given_as = '' AND deleted_at IS NULL",
+    ],
     checks: ["contactless = 0 OR (kind = 'in' AND left_at IS NOT NULL)"],
   },
   // billing
@@ -468,7 +479,12 @@ const TABLES = {
     raw: [
       "CREATE UNIQUE INDEX $_open_idx ON $ (object_id) WHERE status IN ('in_stock','reserved') AND deleted_at IS NULL",
     ],
-    index: [["status", "acquired_on"], ["object_id"], ["seller_account_id"]],
+    index: [
+      ["status", "acquired_on"],
+      ["object_id"],
+      ["seller_account_id"],
+      ["appraisal_id"],
+    ],
     checks: [
       "ownership <> 'consignment' OR (consignor_account_id IS NOT NULL AND consignor_price IS NOT NULL)",
       "ownership = 'consignment' OR purchase_price IS NOT NULL",
@@ -594,7 +610,7 @@ const TABLES = {
     raw: [
       "CREATE UNIQUE INDEX $_open_idx ON $ (stock_vehicle_id) WHERE stage IN ('deposit','credit_pending','notary') AND deleted_at IS NULL",
     ],
-    index: [["stage"], ["buyer_account_id"]],
+    index: [["stage"], ["buyer_account_id"], ["tradein_appraisal_id"]],
     checks: ["stage <> 'cancelled' OR cancel_reason <> ''"],
   },
   deal_distribution: {

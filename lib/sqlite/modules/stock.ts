@@ -58,9 +58,8 @@ const REQUIRED = DOCUMENT_CATEGORIES.filter(({ isRequired }) => isRequired).map(
   ({ value }) => value
 );
 /** The papers a stock card has: its own, and those of the appraisal it came from. */
-const FILES = `attachment_document a WHERE a.deleted_at IS NULL AND (
-    (a.entity_type = '${TRIP_RECORD_TYPES.stockVehicle}' AND a.entity_id = t.id)
-    OR (a.entity_type = '${TRIP_RECORD_TYPES.appraisal}' AND a.entity_id = t.appraisal_id))`;
+const FILES = `attachment_document a WHERE a.deleted_at IS NULL AND (a.entity_type, a.entity_id) IN (
+    VALUES ('${TRIP_RECORD_TYPES.stockVehicle}', t.id), ('${TRIP_RECORD_TYPES.appraisal}', t.appraisal_id))`;
 /** The required papers a stock card lacks, as a JSON list; a report is not asked of an old vehicle. */
 const missingSql = (today: string): string => `(SELECT json_group_array(r.value)
   FROM json_each('${JSON.stringify(REQUIRED)}') r

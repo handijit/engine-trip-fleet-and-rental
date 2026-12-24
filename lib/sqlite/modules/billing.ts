@@ -178,7 +178,7 @@ const billingModule = (world: TripWorld): OperationTable => {
     data.db
       .prepare(
         `SELECT DISTINCT origin_type AS type, origin_id AS id FROM commercialdocument_line
-         WHERE document_id = ? AND origin_id IS NOT NULL ORDER BY id`
+         WHERE document_id = ? AND deleted_at IS NULL AND origin_id IS NOT NULL ORDER BY id`
       )
       .all(documentId) as SourceRef[];
   const invoiceRow = (document: {
