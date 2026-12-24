@@ -139,11 +139,42 @@ const dropDrafts = (
   return recipient;
 };
 
+/** A draft of what is not invoiced yet, made out to another than the renter when one is named. */
+const draftInvoiceFor = (
+  world: TripWorld,
+  ref: SourceRef,
+  recipient: string | null
+): { readonly id: string } | null => {
+  const invoice = draftInvoice(world, ref);
+  if (invoice !== null && recipient !== null)
+    world.services.documents.updateDraft(invoice.id, invoice.version, {
+      accountId: recipient as CommercialDocument["accountId"],
+    });
+  return invoice;
+};
+
+/**
+ * Writes a record's drafts anew after its amount changed; none is written where none was. One made
+ * out to another person than the record's own stays theirs.
+ */
+const renewDrafts = (
+  world: TripWorld,
+  ref: SourceRef,
+  /** Whose the record was when the drafts were written. */
+  account: string
+): void => {
+  const recipient = dropDrafts(world, ref);
+  if (recipient !== null)
+    draftInvoiceFor(world, ref, recipient === account ? null : recipient);
+};
+
 export {
   draftInvoice,
+  draftInvoiceFor,
   dropDrafts,
   invoicedCharges,
   invoicedOf,
   invoiceLine,
+  renewDrafts,
   SALES_INVOICE,
 };

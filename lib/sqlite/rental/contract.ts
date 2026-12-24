@@ -39,6 +39,7 @@ import { rentalCompany } from "../company";
 import { day, id, reason, wallTime } from "../input";
 import { money } from "../money";
 import { quoteExtras, quoteRental } from "../quote";
+import { renewDrafts } from "../invoicing";
 import { CONTRACT_HAS, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
@@ -532,6 +533,13 @@ const contractOperations = (
         contracts.reservations.require(booking.id)["version"] as number,
         { contract_id: saved }
       );
+    // An invoice's draft written before is of the old rent.
+    if (previous !== null)
+      renewDrafts(
+        world,
+        { type: TRIP_RECORD_TYPES.contract, id: saved },
+        previous.account_id
+      );
     return { id: saved, code };
   };
 
@@ -764,6 +772,7 @@ const contractOperations = (
               : null;
           return {
             days,
+            graceMinutes: setting("rental.graceMinutes"),
             quote,
             isRegulated,
             kmLimit: isRegulated

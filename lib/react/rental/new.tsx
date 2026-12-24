@@ -59,6 +59,7 @@ import { draftFromRental, draftFromReservation, draftFromStart } from "./draft";
 import type { Booking, Draft } from "./draft";
 import { DriverFields, driverOf, missingOfDriver } from "./drivers";
 import type { Driver, Eligibility } from "./drivers";
+import { daysOf, DroppedTotal, standingTotal } from "./typed-total";
 import type { Rental } from "./types";
 
 type ClassPlace = {
@@ -76,6 +77,7 @@ type Extra = {
 /** `rental.contract.preview`. */
 type Preview = {
   readonly days: number;
+  readonly graceMinutes: number;
   readonly quote: {
     readonly tier: string;
     readonly rental: number;
@@ -213,8 +215,18 @@ const RentalForm = ({
       ? null
       : preview.data.kmLimit * (kmLimitMode === "total" ? days : 1));
   const extraKmPrice = draft.extraKmPrice ?? preview.data?.extraKmPrice ?? null;
-  const isChanged =
-    !isLong && draft.total !== null && draft.total !== quote?.total;
+  // A month's price is not of a number of days; a short rental's typed total is.
+  const span = {
+    startsAt,
+    endsAt,
+    graceMinutes: preview.data?.graceMinutes,
+  };
+  const typed =
+    isLong || draft.total === null
+      ? null
+      : { amount: draft.total, days: draft.totalDays };
+  const total = isLong ? draft.total : standingTotal(typed, span);
+  const isChanged = !isLong && total !== null && total !== quote?.total;
   const coverKind =
     draft.coverKind ??
     ((card.data?.casco_on ?? "") >= endsAt.slice(0, 10) && endsAt !== ""
@@ -274,7 +286,7 @@ const RentalForm = ({
           extraKmPrice,
           fuelPolicy: draft.fuelPolicy,
           extras: chosen,
-          total: isLong || isChanged ? draft.total : null,
+          total: isLong || isChanged ? total : null,
           manualReason: draft.manualReason,
           specialTerms: draft.specialTerms,
           drivers: drivers.map(({ customer, facts, overrideReason }) => ({
@@ -323,9 +335,7 @@ const RentalForm = ({
       priceClass: priceClass === null && "Araç sınıfını seçin.",
       vehicle: given === null && "Boş bir araç seçin.",
       total:
-        (isLong
-          ? (draft.total ?? 0) === 0
-          : quote === null && draft.total === null) &&
+        (isLong ? (total ?? 0) === 0 : quote === null && total === null) &&
         (isLong ? "Aylık bedeli yazın." : "Bu sınıfın fiyatı yok; yazın."),
       manualReason:
         isChanged &&
@@ -366,7 +376,7 @@ const RentalForm = ({
           ? [
               `${String(days)} gün`,
               deposit === 0 ? null : `Teminat ${moneyText(deposit) as string}`,
-              `${isLong ? "Aylık" : "Toplam"} ${moneyText(draft.total ?? quote?.total ?? 0) as string}`,
+              `${isLong ? "Aylık" : "Toplam"} ${moneyText(total ?? quote?.total ?? 0) as string}`,
             ]
               .filter(Boolean)
               .join(" · ")
@@ -745,7 +755,7 @@ const RentalForm = ({
           <MoneyField
             label={isLong ? "Aylık bedel (KDV dahil)" : "Toplam (KDV dahil)"}
             isRequired
-            value={draft.total ?? (isLong ? null : (quote?.total ?? null))}
+            value={total ?? (isLong ? null : (quote?.total ?? null))}
             error={errors["total"]}
             hint={
               isLong
@@ -754,7 +764,14 @@ const RentalForm = ({
                   ? "Fiyat listesinde bu sınıfın fiyatı yok."
                   : `${String(days)} gün, ${quote.tier}: kira ${formatMoney(quote.rental)}${quote.extras.length > 0 ? `, ekler ${formatMoney(quote.extras.reduce((sum, { amount }) => sum + amount, 0))}` : ""}`
             }
-            onChange={(total) => set({ total })}
+            onChange={(next) =>
+              set({
+                total: next,
+                totalDays: daysOf(span) ?? days,
+                // What let go of the total before lets go of its reason.
+                ...(total === null ? { manualReason: "" } : {}),
+              })
+            }
           />
         </FormGridItem>
         <FormGridItem span={6}>
@@ -767,6 +784,13 @@ const RentalForm = ({
               onChange={(manualReason) => set({ manualReason })}
             />
           ) : null}
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <DroppedTotal
+            typed={typed}
+            span={span}
+            price={{ days, total: quote?.total ?? null }}
+          />
         </FormGridItem>
       </FormGrid>
     </NewRecordPage>

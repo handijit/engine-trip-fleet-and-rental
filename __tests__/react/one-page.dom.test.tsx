@@ -136,4 +136,68 @@ describe("one page", { timeout: 60_000 }, () => {
     screen.getByText("Kiracıyı seçin.");
     screen.getByText("Güvencenin türünü seçin.");
   });
+
+  const byHand = () => {
+    const rental = openRental({ program: PROGRAM });
+    rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+    const man = rental.driver("Ali Demir");
+    const { id } = rental.save({
+      customer: man.id,
+      drivers: [{ customer: man.id }],
+      endsAt: "2026-12-25T12:00",
+      total: tl(2_700),
+      manualReason: "Pazarlık",
+    });
+    return { ...rental, id };
+  };
+
+  it("lets go of a typed total when the days change, and says so before saving", async () => {
+    const { detail, id, world } = byHand();
+    show({ world }, { view: "rental-new", contract: id });
+    await screen.findByTestId("rental-new");
+    expect(box(/^Toplam/).value).toBe("2.700,00");
+    // An hour later is the same three days.
+    const end = screen.getByLabelText(/^Dönüş/);
+    fireEvent.change(end, { target: { value: "2026-12-25T13:00" } });
+    expect(box(/^Toplam/).value).toBe("2.700,00");
+    fireEvent.change(end, { target: { value: "2027-01-01T12:00" } });
+    const said = await screen.findByText(/Yeni tutar/);
+    expect(said.textContent).toMatch(
+      /3 günden 10 güne.*2\.700,00.*silindi.*10\.000,00/
+    );
+    expect(box(/^Toplam/).value).toBe("10.000,00");
+    expect(screen.queryByLabelText(/^Fiyat neden değişti/)).toBeNull();
+    // Typed again, it is of the ten days and asks its own reason.
+    fireEvent.change(box(/^Toplam/), { target: { value: "8000" } });
+    expect(screen.queryByText(/Yeni tutar/)).toBeNull();
+    expect(box(/^Fiyat neden değişti/).value).toBe("");
+    fireEvent.change(end, { target: { value: "2027-01-02T12:00" } });
+    await screen.findByText(/10 günden 11 güne.*11\.000,00/);
+    press("Sözleşmeyi kaydet");
+    await waitFor(() => {
+      expect(detail(id)).toMatchObject({
+        total: tl(11_000),
+        isPriceManual: false,
+      });
+    });
+  });
+
+  it("lets go of an extension's typed total when its end changes again", async () => {
+    const { detail, id, out, sign, world } = byHand();
+    sign(out(id));
+    show({ world }, { view: "rental", id });
+    fireEvent.click(await screen.findByRole("button", { name: "Uzat" }));
+    await waitFor(() => {
+      expect(box(/^Yeni toplam/).value).toBe("3.700,00");
+    });
+    fireEvent.change(box(/^Yeni toplam/), { target: { value: "3500" } });
+    fireEvent.change(screen.getByLabelText(/^Yeni dönüş/), {
+      target: { value: "2026-12-27T12:00" },
+    });
+    await screen.findByText(/4 günden 5 güne.*3\.500,00.*4\.700,00/);
+    fireEvent.click(screen.getAllByRole("button", { name: "Uzat" }).at(-1)!);
+    await waitFor(() => {
+      expect(detail(id)).toMatchObject({ total: tl(4_700) });
+    });
+  });
 });

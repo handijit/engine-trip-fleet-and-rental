@@ -29,7 +29,7 @@ import { HELD } from "../deposits";
 import { PAY_METHODS } from "../money-source";
 import type { DepositRules, SourceRef } from "../money-source";
 import type { Payments } from "../payments";
-import { dropDrafts, invoicedOf } from "../invoicing";
+import { dropDrafts, invoicedOf, renewDrafts } from "../invoicing";
 import { chargeLabel } from "../rental-money";
 import { quoteExtras } from "../quote";
 import type { TripWorld } from "../world";
@@ -475,6 +475,7 @@ const returnOperations = (
         const { price, total } = extended(contract, endsAt);
         return {
           days: price.days,
+          graceMinutes: setting("rental.graceMinutes"),
           tier: price.tier,
           total,
           difference: total - contract.total,
@@ -545,6 +546,8 @@ const returnOperations = (
             description: schedule.description,
           });
         }
+        if (contract.kind === "short")
+          renewDrafts(world, refOf(contractId), contract.account_id);
         return { total: next.total, difference: next.total - contract.total };
       },
     }),

@@ -10,6 +10,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- A rental's typed total is of the days it was typed for: another number of days brings the list's price
+  back, and the screen says both amounts before saving (new rental, edit, extension). An invoice's
+  draft follows a contract saved again and an extension.
 - A rent cut at the return prepares the invoice's draft anew, for the same recipient; an issued invoice
   stays as printed and `rental.return.close` answers what it is over by (`overInvoiced`). Rent paid ahead
   goes back in the same operation (`refund`).

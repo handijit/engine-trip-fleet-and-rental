@@ -27,6 +27,8 @@ import {
 } from "../kit";
 import { AFTER_RETURN, LookFields, NO_LOOK } from "./look";
 import type { AfterReturn } from "./look";
+import { daysOf, DroppedTotal, standingTotal } from "./typed-total";
+import type { TypedTotal } from "./typed-total";
 import type { Line, Rental } from "./types";
 
 type ChangeProps = {
@@ -45,21 +47,29 @@ const ExtendDialog = ({
   const [endsAt, setEndsAt] = useState(
     () => `${plusDays(rental.endsAt.slice(0, 10), 1)}${rental.endsAt.slice(10)}`
   );
-  const [typed, setTyped] = useState<number | null>(null);
+  const [typed, setTyped] = useState<TypedTotal | null>(null);
   const [reason, setReason] = useState("");
   const save = useFormSave(["endsAt", "total", "manualReason"]);
   const preview = useLoad(
     () =>
       endsAt > rental.endsAt
-        ? call<{ days: number; total: number; difference: number }>(
-            "rental.extend.preview",
-            { contract: rental.id, endsAt }
-          )
+        ? call<{
+            days: number;
+            graceMinutes: number;
+            total: number;
+            difference: number;
+          }>("rental.extend.preview", { contract: rental.id, endsAt })
         : Promise.resolve(null),
     [endsAt]
   );
-  const total = typed ?? preview.data?.total ?? null;
-  const isChanged = typed !== null && typed !== preview.data?.total;
+  const span = {
+    startsAt: rental.startsAt,
+    endsAt,
+    graceMinutes: preview.data?.graceMinutes,
+  };
+  const standing = standingTotal(typed, span);
+  const total = standing ?? preview.data?.total ?? null;
+  const isChanged = standing !== null && standing !== preview.data?.total;
   const isLong = rental.kind === "long_term";
   return (
     <WriteFormDialog
@@ -76,7 +86,7 @@ const ExtendDialog = ({
           call("rental.extend", {
             contract: rental.id,
             endsAt,
-            total: isChanged ? typed : null,
+            total: isChanged ? standing : null,
             manualReason: isChanged ? reason : "",
           })
         );
@@ -111,13 +121,28 @@ const ExtendDialog = ({
               isRequired
               value={total}
               error={save.fieldError("total")}
-              onChange={setTyped}
+              onChange={(next) => {
+                setTyped(
+                  next === null
+                    ? null
+                    : {
+                        amount: next,
+                        days: daysOf(span) ?? rental.price.days,
+                      }
+                );
+                if (standing === null) setReason("");
+              }}
               {...(preview.data === null
                 ? {}
                 : {
                     hint: `${String(preview.data.days)} gün; liste farkı ${moneyText(preview.data.difference) as string}`,
                   })}
             />
+          </FormGridItem>
+        )}
+        {preview.data !== null && (
+          <FormGridItem span={12}>
+            <DroppedTotal typed={typed} span={span} price={preview.data} />
           </FormGridItem>
         )}
         {isChanged && (

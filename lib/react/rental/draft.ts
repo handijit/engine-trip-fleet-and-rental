@@ -23,6 +23,8 @@ type Draft = {
   readonly vehicle: string | null;
   readonly extras: Readonly<Record<string, number>>;
   readonly total: number | null;
+  /** The days a short rental's typed total is of. */
+  readonly totalDays: number;
   readonly manualReason: string;
   readonly kmLimitMode: "daily" | "total" | "unlimited";
   readonly kmLimit: number | null;
@@ -51,6 +53,7 @@ const EMPTY: Draft = {
   vehicle: null,
   extras: {},
   total: null,
+  totalDays: 0,
   manualReason: "",
   kmLimitMode: "daily",
   kmLimit: null,
@@ -118,6 +121,7 @@ const draftFromRental = (rental: Rental, vehicleClass: string): Draft => ({
   ),
   total:
     rental.kind === "long_term" || rental.isPriceManual ? rental.total : null,
+  totalDays: rental.price.days,
   manualReason: rental.manualReason,
   kmLimitMode: rental.kmLimitMode,
   kmLimit: rental.kmLimit,

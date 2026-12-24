@@ -300,6 +300,81 @@ describe("a commercial renter's account, deposit and invoice (S14)", () => {
   });
 });
 
+describe("an invoice's draft of a rent that changes", () => {
+  const firmRental = () => {
+    const rental = openRental();
+    rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+    const firm = rental.customer("Demir Ltd.", {
+      kind: "company",
+      tax_number: "9876543217",
+    });
+    const values = {
+      customer: firm.id,
+      isConsumer: false,
+      drivers: [{ customer: rental.driver("Ali Demir").id }],
+      endsAt: "2026-12-25T12:00",
+      total: tl(2_700),
+      manualReason: "Pazarlık",
+    };
+    const { id } = rental.save(values);
+    const draft = () =>
+      rental.call<{ id: string; version: number }>("billing.invoice.draft", {
+        source: rental.contractRef(id),
+      });
+    return { ...rental, draft, id, values };
+  };
+
+  it("follows a contract saved again, for its new renter", () => {
+    const { call, customer, detail, draft, id, save, values } = firmRental();
+    draft();
+    const other = customer("Kaya Ltd.", {
+      kind: "company",
+      tax_number: "1234567890",
+    });
+    // The end moved to ten days: the typed 2.700 TL went, the list's price came.
+    save({
+      ...values,
+      id,
+      version: detail(id).version,
+      customer: other.id,
+      endsAt: "2027-01-01T12:00",
+      total: null,
+      manualReason: "",
+    });
+    expect(detail(id)).toMatchObject({
+      total: tl(10_000),
+      isPriceManual: false,
+      manualReason: "",
+    });
+    const { invoices } = detail(id);
+    expect(invoices).toMatchObject([{ payable: tl(10_000), isFinal: false }]);
+    expect(
+      call("billing.invoice.detail", { invoice: invoices[0]?.id })
+    ).toMatchObject({ document: { accountId: other.id } });
+  });
+
+  it("follows an extension, which writes none where none was", () => {
+    const { call, detail, draft, get, id, out, sign } = firmRental();
+    sign(out(id));
+    call("rental.extend", { contract: id, endsAt: "2026-12-26T12:00" });
+    expect(detail(id).invoices).toEqual([]);
+    const first = draft();
+    call("rental.extend", { contract: id, endsAt: "2026-12-27T12:00" });
+    // What was agreed, 2.700 TL, and the list's two days more.
+    expect(detail(id).invoices).toMatchObject([
+      { payable: tl(4_700), isFinal: false },
+    ]);
+    const renewed = detail(id).invoices[0]?.id as string;
+    const version = get("billing.invoice", renewed)["version"];
+    expect(renewed).not.toBe(first.id);
+    call("billing.invoice.issue", { invoice: renewed, version });
+    call("rental.extend", { contract: id, endsAt: "2026-12-28T12:00" });
+    expect(detail(id).invoices).toMatchObject([
+      { payable: tl(4_700), isFinal: true },
+    ]);
+  });
+});
+
 describe("a rent cut at the return", () => {
   /** A company's rental of four days, 4.000 TL, back early. */
   const early = (paid = 0) => {

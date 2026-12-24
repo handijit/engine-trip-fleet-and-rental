@@ -1,7 +1,7 @@
 import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { Contracts } from "../contracts";
-import { draftInvoice } from "../invoicing";
+import { draftInvoiceFor } from "../invoicing";
 import type { TripWorld } from "../world";
 import { createComparison } from "./compare";
 import { OPEN_AMOUNT } from "./contract";
@@ -31,7 +31,7 @@ type Closing = {
  * no deposit is held; money taken back opens it again, a debt written later (a toll) does not.
  */
 const createClosing = (world: TripWorld, contracts: Contracts): Closing => {
-  const { clock, data, deposits, hooks, services } = world;
+  const { clock, data, deposits, hooks } = world;
   const { compare } = createComparison(world, contracts);
   const settledOf = (account: string): Settled[] =>
     data.db
@@ -63,14 +63,11 @@ const createClosing = (world: TripWorld, contracts: Contracts): Closing => {
   };
   const settle: Closing["settle"] = (id, recipient = null) => {
     contracts.update(id, { settled_at: clock.now() });
-    const invoice = draftInvoice(world, {
-      type: TRIP_RECORD_TYPES.contract,
-      id,
-    });
-    if (invoice !== null && recipient !== null)
-      services.documents.updateDraft(invoice.id, invoice.version, {
-        accountId: recipient,
-      });
+    const invoice = draftInvoiceFor(
+      world,
+      { type: TRIP_RECORD_TYPES.contract, id },
+      recipient
+    );
     finish(id);
     return { invoice: invoice?.id ?? null };
   };

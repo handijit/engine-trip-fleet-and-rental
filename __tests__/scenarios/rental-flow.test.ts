@@ -320,6 +320,7 @@ describe("a rental that changes on its way (S05)", () => {
     const extend = { contract: id, endsAt: "2026-12-28T12:00" };
     expect(rental.call("rental.extend.preview", extend)).toEqual({
       days: 6,
+      graceMinutes: 120,
       tier: "4–6 gün",
       total: tl(6_000),
       difference: tl(2_400),
