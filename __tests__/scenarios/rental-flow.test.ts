@@ -251,6 +251,32 @@ describe("a driver who may not take the class (S03)", () => {
 });
 
 describe("a rental that changes on its way (S05)", () => {
+  it("extended by hand, then by the list, adds only the list's difference", () => {
+    const rental = openRental();
+    rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+    const man = rental.driver("Ali Demir");
+    const { id } = rental.save({
+      customer: man.id,
+      drivers: [{ customer: man.id }],
+      endsAt: "2026-12-25T12:00",
+    });
+    expect(rental.detail(id).total).toBe(tl(3_000));
+    rental.sign(rental.out(id));
+    rental.call("rental.extend", {
+      contract: id,
+      endsAt: "2026-12-27T12:00",
+      total: tl(4_500),
+      manualReason: "Anlaşma",
+    });
+    expect(rental.detail(id)).toMatchObject({
+      total: tl(4_500),
+      price: { days: 5, rental: tl(5_000) },
+    });
+    rental.call("rental.extend", { contract: id, endsAt: "2026-12-28T12:00" });
+    expect(rental.detail(id).total).toBe(tl(5_500));
+    expect(rental.balance(man)).toBe(tl(5_500));
+  });
+
   it("changes its vehicle, is extended by the new step and keeps its first paper", () => {
     const { rental, contract, firm } = ready();
     const megane = rental.vehicle(rental.economy, {

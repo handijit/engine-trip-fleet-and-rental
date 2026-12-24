@@ -57,6 +57,43 @@ const returnOperations = (
   const { clock, deposits, fleet, operations, services, setting } = world;
   const { compare } = createComparison(world, contracts);
 
+  /**
+   * What the list says of the rental until a later end, beside the total agreed by hand: the next
+   * extension's difference is counted from it. Without a price for those days what was agreed
+   * stands in its place.
+   */
+  const listPrice = (
+    contract: ContractRow,
+    endsAt: string,
+    agreed: number
+  ): ContractPrice => {
+    const days = rentalDays(
+      contract.starts_at,
+      endsAt,
+      setting("rental.graceMinutes")
+    );
+    const extras = quoteExtras(world, contract.price.extras, days);
+    const next = tryQuote(world, {
+      vehicleClass: contract.price.vehicleClass,
+      startsAt: contract.starts_at,
+      endsAt,
+      extras: [],
+    });
+    return {
+      ...contract.price,
+      days,
+      ...(next === null
+        ? {
+            rental: Math.max(
+              0,
+              agreed - extras.reduce((sum, { amount }) => sum + amount, 0)
+            ),
+          }
+        : { tier: next.tier, rental: next.rental }),
+      extras,
+    };
+  };
+
   /** The rental's price until a later end: the list's difference is added to what was agreed. */
   const extended = (
     contract: ContractRow,
@@ -291,22 +328,10 @@ const returnOperations = (
             "Fiyatı neden değiştirdiğinizi yazın.",
             "manualReason"
           );
-        const days = rentalDays(
-          contract.starts_at,
-          endsAt,
-          setting("rental.graceMinutes")
-        );
         const next =
           asked === null
             ? extended(contract, endsAt)
-            : {
-                price: {
-                  ...contract.price,
-                  days,
-                  extras: quoteExtras(world, contract.price.extras, days),
-                },
-                total: asked,
-              };
+            : { price: listPrice(contract, endsAt, asked), total: asked };
         const line = contracts.lastLine(contractId);
         contracts.lines.update(line.id, line.version, { ends_at: endsAt });
         contracts.update(contractId, {
