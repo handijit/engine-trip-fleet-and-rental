@@ -2,21 +2,33 @@
 
 All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package follows
-[Semantic Versioning](https://semver.org/). Nothing is published before 1.0.0.
+[Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-24
 
 ### Added
 
 - The engine's frame: its entries, the settings table, the shared operations (settings, first
   start, search, transfer, sample, reports, outputs), the program shell and the host.
-- The cards and accounts of domain-party; a merge of two cards moves every row that names the one
-  that goes, and a test proves it over the file's own tables (`auditPartyMerge`).
-- Every table of the engine in one first migration, and the pure rules of a rental: its days and
-  steps of length, availability, extension, drivers, late return and the casco deductible.
 - Customers with their identity, licence and risk; vehicles with their papers, km, expenses,
   damage sketch and maintenance plans; the price list with its seasons, draft and bulk rise.
+- Rentals: the calendar, a booking with its availability and down payment, the contract with its
+  terms, the delivery and the return with their sketch and signature, a swap, an extension, long
+  rentals charged by the month, tolls and fines given to the renter of their minute, deposits, the
+  closing and its invoice.
+- The rules of the rental regulation held by tests that name their articles: the least km, the late
+  fee, the papers before the delivery, the return of a deposit, no rent in cash and no casco
+  deductible asked of a consumer.
 - The gallery's stock: own, shared and consigned vehicles, their cost and days, who asked, the
-  listing's text and file, the introduction card and the consignment slip.
-- Requires @handijitcom/engine-kit ^2.5.0, @handijitcom/app-kit ^7.6.0, @handijitcom/data ^2.11.1 and
-  @handijitcom/domain-attachment ^1.7.0: a backup is taken at close and carries every attached file.
+  listing's text and file, the introduction card and the consignment slip; appraisals, purchases,
+  part exchange, the preliminary sale record, sales on credit and the delivery after the notary.
+- The till: receipts, debts, down payments, refunds, invoices and the day end.
+- Reports and printouts, every import and its undo, files on the cards, reminders and ready messages.
+- The guided tours: the general one and one for each main task; a program adds its own.
+- A merge of two cards moves every row that names the one that goes, and a test proves it over the
+  file's own tables (`auditPartyMerge`).
+- "Örnek veriyi sil" is never refused: what the company built on stays, the rest goes.
+- Requires @handijitcom/engine-kit ^2.23.0, @handijitcom/app-kit ^8.15.1, @handijitcom/data ^2.18.0,
+  @handijitcom/electron ^2.6.1 and @handijitcom/ui ^4.22.6.

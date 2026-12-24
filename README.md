@@ -36,8 +36,7 @@ one-line entries; everything a user sees and every rule of the data comes from h
 - The general tour follows the program's own sidebar and the tasks every program shares have theirs
   (`lib/react/tours.ts`); a program writes the tours of its own tasks and gives them to
   `TripProgram tours`. "QA guided tours" walks each one: a step without its target fails.
-- The SQL of the first migration may change until 1.0.0; a data file of an older build is then
-  thrown away.
+- A migration that was published never changes: a new table or column comes with the next one.
 
-The version stays 0.x while the engine is written; a push to `master` is then verified and never
-published. Version 1.0.0 is the first release.
+A push to `master` whose version is not on npm yet publishes it, with its section of
+`CHANGELOG.md` as the release notes.
