@@ -10,6 +10,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- A read-only program opens no form: Ctrl+N, a help link or a notice says why, and the open screen stays.
 - An extension's days are told when the list has no price for them: a total typed for other days goes, and a
   new one is asked for.
 - A merge of two customers is taken back (`party.duplicates.merged`, `party.duplicates.unmerge`): each has its

@@ -154,6 +154,30 @@ type Route =
   | { readonly view: "import" }
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
+/**
+ * The screens that are a form from the start: a read-only program opens none of them. "Hesabı kapat" shows
+ * how the vehicle left and came back beside its fields, so it stays open to be read.
+ */
+const isWriteRoute = (route: Route): boolean => {
+  switch (route.view) {
+    case "rental-new":
+    case "handover":
+    case "charges-import":
+    case "stock-new":
+    case "import":
+      return true;
+    case "appraisal":
+      return route.id === null || route.isEditing === true;
+    case "customers":
+    case "deals":
+    case "staff":
+    case "wanted":
+      return route.isAdding === true;
+    default:
+      return false;
+  }
+};
+
 export type {
   AppraisalsTab,
   ChargesTab,
@@ -169,3 +193,4 @@ export type {
   VehiclesTab,
   WantedTab,
 };
+export { isWriteRoute };

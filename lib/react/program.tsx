@@ -23,6 +23,7 @@ import { helpOf } from "./help";
 import { AttachmentsContext } from "./kit";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import { REF_FILTERS } from "./ref-filters";
+import { isWriteRoute } from "./routes";
 import type { Route } from "./routes";
 import { Screen } from "./screen";
 import { toursOf } from "./tours";
@@ -158,6 +159,7 @@ const TripProgram: FC<TripProgramProps> = ({
         label: hasRental ? "Yeni kiralama" : "Açık listeye yeni kayıt",
         group: "Program",
         run: () => setCommand("new"),
+        writes: true,
       },
       ...(hasRental
         ? [
@@ -182,6 +184,7 @@ const TripProgram: FC<TripProgramProps> = ({
       items={items}
       settings={SETTINGS_ITEM}
       shortcuts={shortcuts}
+      isWriteRoute={isWriteRoute}
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}
