@@ -620,7 +620,7 @@ describe("a handover", () => {
     expect(rental.refusal("rental.return.compare", { contract: id })).toBe(
       "WRONG_STATUS"
     );
-    expect(rental.refusal("rental.contract.close", { contract: id })).toBe(
+    expect(rental.refusal("rental.return.close", { contract: id })).toBe(
       "WRONG_STATUS"
     );
     // Left at the yard at noon, it is in time though it was taken in the evening.

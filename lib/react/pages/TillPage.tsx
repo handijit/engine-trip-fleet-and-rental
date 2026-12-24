@@ -292,7 +292,7 @@ const TillPage = ({ tab }: { readonly tab?: TillTab }): ReactElement => {
         title: "Henüz fatura yok.",
         description: isGallery
           ? "Araç teslim edilince faturasının taslağı hazırlanır."
-          : "Farkları kapatılan kiralamanın fatura taslağı hazırlanır.",
+          : "Hesabı kapatılan kiralamanın fatura taslağı hazırlanır.",
       },
     }),
     money("till", "Kasa", null, {

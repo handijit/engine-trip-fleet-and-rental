@@ -221,7 +221,14 @@ const STEPS: Readonly<
                 ]
               : [],
         })
-      : ask(world, "rental.contract.close", { contract: id });
+      : ask(world, "rental.return.close", {
+          contract: id,
+          deposit: {
+            cut: kind > 0.7 ? Math.floor(amount * 90_000) : 0,
+            isTold: true,
+            giveBack: kind > 0.3,
+          },
+        });
   },
   swap: (world, [which = 0, other = 0]) => {
     const rows = all<Id>(
@@ -878,7 +885,6 @@ describe("S13: random worlds keep section 3.4's promises", () => {
       "party.duplicates.merge",
       "rates.tariff.save",
       "rental.contract.cancel",
-      "rental.contract.close",
       "rental.contract.save",
       "rental.handover.in",
       "rental.handover.out",

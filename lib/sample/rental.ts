@@ -252,7 +252,6 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     } = {}
   ): void => {
     let contract = "";
-    let deposit = "";
     const isFuture = from > 0;
     const vehicle = (): SampleRow => vehicles[index] as SampleRow;
     const person = (): SampleRow => people[more.who ?? index] as SampleRow;
@@ -275,13 +274,13 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
         "rental.contract.detail",
         { contract }
       );
-      deposit = call<{ deposit: string }>("billing.deposit.take", {
+      call("billing.deposit.take", {
         source: { type: "trip.rental_contract", id: contract },
         kind: "card_hold",
         amount: money.depositAsked,
         holdRef: `PRV-${String(4_100 + index)}`,
         holdExpiresOn: day(Math.max(to + 5, from + 25)),
-      }).deposit;
+      });
       if (more.isWaiting === true) return;
       context.withoutPapers(() => {
         call("rental.handover.out", {
@@ -301,18 +300,18 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       kms.set(vehicle().id, km);
       call("rental.handover.in", { contract, km, fuel: 8 });
       giveNotice(contract);
-      call("rental.return.close", { contract });
       const { money } = call<{ money: { open: number } }>(
         "rental.contract.detail",
         { contract }
       );
-      call("billing.collect", {
-        source: { type: "trip.rental_contract", id: contract },
-        amount: money.open,
-        method: index % 2 === 0 ? "card" : "wire_transfer",
+      call("rental.return.close", {
+        contract,
+        deposit: { giveBack: true },
+        collect: {
+          amount: money.open,
+          method: index % 2 === 0 ? "card" : "wire_transfer",
+        },
       });
-      call("billing.deposit.release", { deposit });
-      call("rental.contract.close", { contract });
       if (to < DRAFTS_SINCE) issueOf(contract);
     });
   };

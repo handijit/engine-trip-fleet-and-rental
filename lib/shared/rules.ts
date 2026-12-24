@@ -19,6 +19,7 @@ export {
   cancelCut,
   daysOfRent,
   heldUntil,
+  DEPOSIT_CHARGES,
   isShortConsumer,
   askedDeposit,
   maxDeposit,

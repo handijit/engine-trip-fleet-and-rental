@@ -13,10 +13,11 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
     body: (
       <p>
         Yeni kiralama&apos;da kiracıyı, sürücüleri, aracı ve tarihleri yazın;
-        fiyat listeden gelir. Sınıfta teminat alınıyorsa önce Teminat al&apos;a,
-        sonra Teslim et&apos;e basıp km&apos;yi, yakıtı ve hasar krokisini
-        yazın. Sözleşmeyi ve teslim tutanağını imzaya bu adımın sonunda
-        yazdırırsınız.
+        fiyat listeden gelir. Km sınırı, yakıt ve özel şart gibi koşullar dolu
+        gelir; kapalı bölümü açıp değiştirebilirsiniz. Sınıfta teminat
+        alınıyorsa önce Teminat al&apos;a, sonra Teslim et&apos;e basıp
+        km&apos;yi ve yakıtı yazın; hasar varsa Hasar ekle&apos;ye basın. İmza
+        aynı ekranın altındadır.
       </p>
     ),
     keywords: ["kiralama", "sözleşme", "teslim", "sürücü", "teminat"],
@@ -25,14 +26,15 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
   },
   {
     id: "return",
-    title: "Aracı iade almak ve farkları kapatmak",
-    summary: "Kiralama > İade al, sonra Farkları kapat ve Kiralamayı kapat.",
+    title: "Aracı iade almak ve hesabı kapatmak",
+    summary: "Kiralama > İade al, sonra Hesabı kapat.",
     body: (
       <p>
         İade al&apos;da dönüş km&apos;sini, yakıtı ve yeni hasarı yazın. Program
-        km aşımını, eksik yakıtı ve gecikmeyi kendisi bulur; Farkları
-        kapat&apos;ta tutarları onaylarsınız. Borç kalmayınca ve teminat geri
-        verilince Kiralamayı kapat&apos;a basın.
+        km aşımını, eksik yakıtı ve gecikmeyi kendisi bulur. Hesabı
+        kapat&apos;ta farkları, teminattan düşüleni, geri verileni ve kalan
+        tahsilatı tek ekranda onaylarsınız. Borç ve teminat kalmayınca kiralama
+        kendiliğinden kapanır; fark, borç ve teminat yoksa bu ekran hiç açılmaz.
       </p>
     ),
     keywords: ["iade", "dönüş", "km aşımı", "gecikme", "yakıt", "depozito"],
@@ -78,11 +80,11 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
     body: (
       <p>
         Aracı, alıcıyı ve fiyatı yazın, Kapora al ile ödemeyi alıp makbuzu ve ön
-        protokolü yazdırın. Satış sözleşmesi noterde yapılır; noter gününü
-        yazın, ruhsat, fotoğraf ve ekspertiz raporu tamamsa Teslim et&apos;e
-        basın. Kâr ve ortak payları teslimde kendiliğinden dağıtılır. Yanlış
-        teslimi Teslimi geri al ile düzeltin; faturası kesildiyse önce iade
-        faturasını kesin.
+        protokolü yazdırın. Satış sözleşmesi noterde yapılır; ruhsat, fotoğraf
+        ve ekspertiz raporu tamamsa Teslim et&apos;e basıp noter gününü yazın.
+        Kâr ve ortak payları teslimde kendiliğinden dağıtılır. Yanlış teslimi
+        Teslimi geri al ile düzeltin; faturası kesildiyse önce faturayı iptal
+        edin.
       </p>
     ),
     keywords: ["satış", "kapora", "noter", "kredi", "takas", "ortak"],

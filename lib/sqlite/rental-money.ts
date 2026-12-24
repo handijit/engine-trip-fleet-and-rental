@@ -5,6 +5,7 @@ import type { Row } from "@handijitcom/data";
 import {
   CHARGE_KINDS,
   CUSTOMER,
+  DEPOSIT_CHARGES,
   isShortConsumer,
   maxDeposit,
   moneyBackOn,
@@ -25,16 +26,6 @@ import type { TripWorld } from "./world";
 
 const ACCRUAL = "billingschedule.accrual";
 
-/** The kinds a consumer's deposit may be cut for (Kiralama Yön. md. 14/2). */
-const FROM_DEPOSIT: ReadonlySet<string> = new Set([
-  "toll",
-  "toll_violation",
-  "traffic_fine",
-  "damage",
-  "fuel",
-  "extra_km",
-  "late_return",
-]);
 /** Penalties and compensation: they stand on the account, no invoice is cut for them. */
 const NOT_INVOICED: ReadonlySet<string> = new Set([
   "toll_violation",
@@ -305,7 +296,7 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
         const kept = new Set(
           contracts
             .chargesOf(id)
-            .filter(({ kind }) => !FROM_DEPOSIT.has(kind as string))
+            .filter(({ kind }) => !DEPOSIT_CHARGES.includes(kind as string))
             .map(({ id: charge }) => charge as string)
         );
         return contracts.debtsOf(row).filter((debt) => !kept.has(debt.id));

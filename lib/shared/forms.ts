@@ -246,43 +246,32 @@ const OWNERSHIP_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
-/** A step of a wizard and what it asks. */
-type FormStep = {
-  readonly id: string;
-  readonly label: string;
-  readonly fields: readonly string[];
-};
-
-/** What each step asks; a consigned vehicle is not bought. */
-const stockStepsOf = (ownership: string): readonly FormStep[] => [
-  {
-    id: "vehicle",
-    label: "Araç bilgisi",
-    fields: ["plate", "vin", "make", "model", "model_year", "km", "body"],
-  },
-  {
-    id: "ownership",
-    label: "Sahiplik",
+/** What "Araç al" asks, by whose the vehicle is, and what waits in its closed section. */
+const stockFormOf = (
+  ownership: string
+): { readonly fields: readonly string[]; readonly more: readonly string[] } => {
+  const isConsigned = ownership === "consignment";
+  return {
     fields: [
+      "plate",
+      "make",
+      "model",
+      "model_year",
+      "km",
       "ownership",
-      "acquired_on",
       ...(OWNERSHIP_FIELDS[ownership] ?? []),
-    ],
-  },
-  {
-    id: "price",
-    label:
-      ownership === "consignment" ? "Satış fiyatı" : "Alış ve satış fiyatı",
-    fields: [
-      ...(ownership === "consignment"
-        ? []
-        : ["purchase_price", "purchase_document", "seller"]),
+      ...(isConsigned ? [] : ["purchase_price", "seller"]),
       "list_price",
+    ],
+    more: [
+      "acquired_on",
+      "vin",
+      "body",
+      ...(isConsigned ? [] : ["purchase_document"]),
       "min_price",
       "location",
     ],
-  },
-];
+  };
+};
 
-export type { FormStep };
-export { APPRAISAL_STEPS, FORM_FIELDS, FORM_RECORDS, stockStepsOf };
+export { APPRAISAL_STEPS, FORM_FIELDS, FORM_RECORDS, stockFormOf };

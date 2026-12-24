@@ -1,9 +1,9 @@
 import {
+  NewRecordPage,
   PatternState,
   PhotoDropZone,
   SignatureField,
   useNavigation,
-  Wizard,
   WriteFormDialog,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
@@ -22,12 +22,15 @@ import {
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
+  Button,
   Checkbox,
   ChipGroup,
   DateField,
   Field,
+  FormGrid,
   FormGridItem,
   toast,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -168,16 +171,6 @@ type Form = {
   readonly signature: string | null;
   readonly givenAs: GivenAs | null;
 };
-const STEP_OF: Readonly<Record<string, number>> = {
-  at: 0,
-  km: 0,
-  fuel: 0,
-  leftAt: 0,
-  vehicleStatus: 0,
-  checklist: 1,
-  note: 1,
-  marks: 2,
-};
 
 const HandoverForm = ({
   kind,
@@ -192,7 +185,7 @@ const HandoverForm = ({
   const land = useLanding();
   const isHere = useOnScreen();
   const isBack = kind === "in";
-  const [index, setIndex] = useState(0);
+  const [isDamaged, setDamaged] = useState(false);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [isDirty, setDirty] = useState(false);
   const [form, setForm] = useState<Form>(() => ({
@@ -224,38 +217,31 @@ const HandoverForm = ({
     navigation.navigate({ view: "rental", id: rental.id, tab: "handover" });
   const save = async (): Promise<void> => {
     const { look } = form;
-    let slip: string;
+    let written: { readonly handover: string; readonly isClosed?: boolean };
     try {
-      ({ handover: slip } = await call<{ handover: string }>(
-        `rental.handover.${kind}`,
-        {
-          contract: rental.id,
-          ...(form.at === "" ? {} : { at: form.at }),
-          km: look.km,
-          isKmSure: look.isKmSure,
-          fuel: look.fuel,
-          checklist: form.items,
-          note: form.note,
-          marks: marksOf(form.drafts),
-          ...(isBack
-            ? {
-                isClean: form.isClean,
-                leftAt: form.isLeft ? form.leftAt : null,
-                vehicleStatus: form.vehicleStatus,
-              }
-            : {}),
-        }
-      ));
+      written = await call(`rental.handover.${kind}`, {
+        contract: rental.id,
+        ...(form.at === "" ? {} : { at: form.at }),
+        km: look.km,
+        isKmSure: look.isKmSure,
+        fuel: look.fuel,
+        checklist: form.items,
+        note: form.note,
+        marks: marksOf(form.drafts),
+        ...(isBack
+          ? {
+              isClean: form.isClean,
+              leftAt: form.isLeft ? form.leftAt : null,
+              vehicleStatus: form.vehicleStatus,
+            }
+          : {}),
+      });
     } catch (cause) {
       const refused = refusedFields(cause);
-      const at = Object.keys(refused ?? {})
-        .map((field) => STEP_OF[field.split(".")[0] as string])
-        .find((step) => step !== undefined);
-      if (refused === null || at === undefined || !isHere()) throw cause;
-      setErrors(refused);
-      setIndex(at);
-      return;
+      if (refused !== null && isHere()) setErrors(refused);
+      throw cause;
     }
+    const { handover: slip, isClosed = false } = written;
     // The vehicle is given from here on: a photo or a signature that fails is said, and is done
     // on the rental's page.
     await attachPhotos(
@@ -274,7 +260,9 @@ const HandoverForm = ({
         toast.error(`İmza yazılamadı: ${sayError(cause)}`);
       }
     toast.success(
-      isBack ? `${line.plate} iade alındı.` : `${line.plate} teslim edildi.`,
+      isBack
+        ? `${line.plate} iade alındı.${isClosed ? " Fark, borç ve teminat yok; kiralama kapandı." : ""}`
+        : `${line.plate} teslim edildi.`,
       {
         action: {
           label: "Belgesini yazdır",
@@ -283,216 +271,210 @@ const HandoverForm = ({
       }
     );
     land(
-      isBack
+      isBack && !isClosed
         ? { view: "return", id: rental.id }
         : { view: "rental", id: rental.id },
       "replace"
     );
   };
+  const validate = (): string | null => {
+    const found: Record<string, string> = {
+      ...(form.look.km === null ? { km: "Km'yi yazın." } : {}),
+      ...(form.look.fuel === null ? { fuel: "Yakıtı seçin." } : {}),
+      ...(form.isLeft && form.leftAt === ""
+        ? { leftAt: "Bırakıldığı zamanı yazın." }
+        : {}),
+      ...(form.signature !== null && form.givenAs === null
+        ? { givenAs: "İmzalanan belgenin nüshası nasıl verildi, seçin." }
+        : {}),
+    };
+    // The km's own refusal stays with its box until the number changes.
+    setErrors(
+      form.look.isKmSure && errors["km"] !== undefined
+        ? { ...found, km: errors["km"] }
+        : found
+    );
+    return Object.keys(found).length === 0
+      ? null
+      : "İşaretli alanları doldurun.";
+  };
   return (
-    <Wizard
+    <NewRecordPage
       title={`${isBack ? "İade al" : "Teslim et"} · ${line.plate}`}
-      stepIndex={index}
-      onStepChange={setIndex}
-      finishLabel={isBack ? "İade al" : "Teslim et"}
+      saveLabel={isBack ? "İade al" : "Teslim et"}
       isDirty={isDirty}
+      validate={validate}
+      onSave={save}
       onCancel={back}
-      onFinish={save}
-      testId="handover"
-      steps={[
-        {
-          id: "look",
-          label: "Km ve yakıt",
-          validate: () => {
-            const found: Record<string, string> = {
-              ...(form.look.km === null ? { km: "Km'yi yazın." } : {}),
-              ...(form.look.fuel === null ? { fuel: "Yakıtı seçin." } : {}),
-              ...(form.isLeft && form.leftAt === ""
-                ? { leftAt: "Bırakıldığı zamanı yazın." }
-                : {}),
-            };
-            // The km's own refusal stays with its box until the number changes.
-            setErrors(
-              form.look.isKmSure && errors["km"] !== undefined
-                ? { ...found, km: errors["km"] }
-                : found
-            );
-            return Object.keys(found).length === 0
-              ? null
-              : "İşaretli alanları doldurun.";
-          },
-          render: () => (
+      hasMoreProblem={["at", "leftAt", "note"].some(
+        (field) => errors[field] !== undefined
+      )}
+      more={
+        <FormGrid>
+          <FormGridItem span={6}>
+            <Field
+              label={isBack ? "İade zamanı" : "Teslim zamanı"}
+              error={errors["at"]}
+              hint="Şimdiyse boş bırakın."
+            >
+              {(props) => (
+                <DateField
+                  {...props}
+                  type="datetime-local"
+                  value={form.at}
+                  onChange={(event) => set({ at: event.target.value })}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          {isBack && (
             <>
-              <LookFields
-                look={form.look}
-                errors={errors}
-                kmHint={
-                  isBack
-                    ? `Teslimde ${kmText(line.out?.km) ?? "–"}`
-                    : line.km === null
-                      ? undefined
-                      : `Son okunan ${kmText(line.km) as string}`
-                }
-                onChange={(look) => {
-                  if (look.km !== form.look.km)
-                    setErrors((said) => omit(said, "km"));
-                  set({ look });
-                }}
-              >
+              <FormGridItem span={6}>
+                <ChoiceField<AfterReturn>
+                  label="Araç bundan sonra"
+                  options={AFTER_RETURN}
+                  value={form.vehicleStatus}
+                  onChange={(vehicleStatus) => set({ vehicleStatus })}
+                />
+              </FormGridItem>
+              <FormGridItem span={12}>
+                <Checkbox
+                  label="Araç kimse yokken bırakıldı"
+                  hint="Süre, bırakıldığı anda biter."
+                  checked={form.isLeft}
+                  onChange={(event) => set({ isLeft: event.target.checked })}
+                />
+              </FormGridItem>
+              {form.isLeft && (
                 <FormGridItem span={6}>
                   <Field
-                    label={isBack ? "İade zamanı" : "Teslim zamanı"}
-                    error={errors["at"]}
-                    hint="Şimdiyse boş bırakın."
+                    label="Bırakıldığı zaman"
+                    isRequired
+                    error={errors["leftAt"]}
                   >
                     {(props) => (
                       <DateField
                         {...props}
                         type="datetime-local"
-                        value={form.at}
-                        onChange={(event) => set({ at: event.target.value })}
+                        value={form.leftAt}
+                        onChange={(event) =>
+                          set({ leftAt: event.target.value })
+                        }
                       />
                     )}
                   </Field>
                 </FormGridItem>
-                {isBack && (
-                  <>
-                    <FormGridItem span={6}>
-                      <ChoiceField<AfterReturn>
-                        label="Araç bundan sonra"
-                        options={AFTER_RETURN}
-                        value={form.vehicleStatus}
-                        onChange={(vehicleStatus) => set({ vehicleStatus })}
-                      />
-                    </FormGridItem>
-                    <FormGridItem span={12}>
-                      <Checkbox
-                        label="Araç temiz döndü"
-                        checked={form.isClean}
-                        onChange={(event) =>
-                          set({ isClean: event.target.checked })
-                        }
-                      />
-                    </FormGridItem>
-                    <FormGridItem span={12}>
-                      <Checkbox
-                        label="Araç kimse yokken bırakıldı"
-                        hint="Süre, bırakıldığı anda biter."
-                        checked={form.isLeft}
-                        onChange={(event) =>
-                          set({ isLeft: event.target.checked })
-                        }
-                      />
-                    </FormGridItem>
-                    {form.isLeft && (
-                      <FormGridItem span={6}>
-                        <Field
-                          label="Bırakıldığı zaman"
-                          isRequired
-                          error={errors["leftAt"]}
-                        >
-                          {(props) => (
-                            <DateField
-                              {...props}
-                              type="datetime-local"
-                              value={form.leftAt}
-                              onChange={(event) =>
-                                set({ leftAt: event.target.value })
-                              }
-                            />
-                          )}
-                        </Field>
-                      </FormGridItem>
-                    )}
-                  </>
-                )}
-              </LookFields>
-            </>
-          ),
-        },
-        {
-          id: "checklist",
-          label: "Kontrol listesi",
-          render: () => (
-            <>
-              <fieldset className="trip-checks">
-                <legend>
-                  {isBack ? "Araçla dönenler" : "Araçla verilenler"}
-                </legend>
-                {form.items.map((item, at) => (
-                  <Checkbox
-                    key={item.name}
-                    label={item.name}
-                    checked={item.isThere}
-                    onChange={(event) =>
-                      set({
-                        items: form.items.map((each, place) =>
-                          place === at
-                            ? { ...each, isThere: event.target.checked }
-                            : each
-                        ),
-                      })
-                    }
-                  />
-                ))}
-                {form.items.length === 0 && (
-                  <p>
-                    Liste boş; Araçlar › Kontrol listesi&apos;nden
-                    ekleyebilirsiniz.
-                  </p>
-                )}
-              </fieldset>
-              <TextField
-                label="Not"
-                rows={3}
-                value={form.note}
-                error={errors["note"]}
-                hint="Belgeye basılır."
-                onChange={(note) => set({ note })}
-              />
-            </>
-          ),
-        },
-        {
-          id: "damage",
-          label: "Hasar krokisi ve fotoğraf",
-          render: () => (
-            <>
-              <DamageEditor
-                body={damage.body}
-                known={damage.marks}
-                value={form.drafts}
-                onChange={(drafts) => set({ drafts })}
-              />
-              {files !== null && (
-                <PhotoDropZone
-                  photos={form.photos}
-                  onChange={(photos) => set({ photos })}
-                />
               )}
             </>
-          ),
-        },
-        {
-          id: "sign",
-          label: "İmza ve belge",
-          render: () => (
-            <>
-              <SignatureField
-                label="Kiracının imzası"
-                hint="Kâğıtta imzalatıyorsanız boş bırakın."
-                onChange={(signature) => set({ signature })}
-              />
-              <CopyField
-                value={form.givenAs}
-                onChange={(givenAs) => set({ givenAs })}
-                hint="Seçilince belge ve sözleşme kesinleşir, bir daha değişmez. Boş bırakırsanız kiralamanın sayfasından sonra imzalatırsınız."
-              />
-            </>
-          ),
-        },
-      ]}
-    />
+          )}
+          <FormGridItem span={12}>
+            <TextField
+              label="Not"
+              rows={3}
+              value={form.note}
+              error={errors["note"]}
+              hint="Belgeye basılır."
+              onChange={(note) => set({ note })}
+            />
+          </FormGridItem>
+        </FormGrid>
+      }
+      testId="handover"
+    >
+      <LookFields
+        look={form.look}
+        errors={errors}
+        kmHint={
+          isBack
+            ? `Teslimde ${kmText(line.out?.km) ?? "–"}`
+            : line.km === null
+              ? undefined
+              : `Son okunan ${kmText(line.km) as string}`
+        }
+        onChange={(look) => {
+          if (look.km !== form.look.km) setErrors((said) => omit(said, "km"));
+          set({ look });
+        }}
+      >
+        {isBack && (
+          <FormGridItem span={12}>
+            <Checkbox
+              label="Araç temiz döndü"
+              checked={form.isClean}
+              onChange={(event) => set({ isClean: event.target.checked })}
+            />
+          </FormGridItem>
+        )}
+      </LookFields>
+      <fieldset className="trip-checks">
+        <legend>{isBack ? "Araçla dönenler" : "Araçla verilenler"}</legend>
+        {form.items.map((item, at) => (
+          <Checkbox
+            key={item.name}
+            label={item.name}
+            checked={item.isThere}
+            onChange={(event) =>
+              set({
+                items: form.items.map((each, place) =>
+                  place === at
+                    ? { ...each, isThere: event.target.checked }
+                    : each
+                ),
+              })
+            }
+          />
+        ))}
+        {form.items.length === 0 && (
+          <p>
+            Liste boş; Araçlar › Kontrol listesi&apos;nden ekleyebilirsiniz.
+          </p>
+        )}
+      </fieldset>
+
+      {isDamaged ? (
+        <DamageEditor
+          body={damage.body}
+          known={damage.marks}
+          value={form.drafts}
+          onChange={(drafts) => set({ drafts })}
+        />
+      ) : (
+        <div>
+          <Button
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={() => {
+              setDamaged(true);
+            }}
+          >
+            Hasar ekle
+          </Button>
+          {damage.marks.length > 0 && (
+            <span>{` Bilinen ${String(damage.marks.length)} hasar kayıtlı.`}</span>
+          )}
+        </div>
+      )}
+      {files !== null && (
+        <PhotoDropZone
+          photos={form.photos}
+          onChange={(photos) => set({ photos })}
+        />
+      )}
+      <SignatureField
+        label="Kiracının imzası"
+        hint="Kâğıtta imzalatıyorsanız boş bırakın."
+        onChange={(signature) => set({ signature })}
+      />
+      <CopyField
+        value={form.givenAs}
+        onChange={(givenAs) => {
+          setErrors((said) => omit(said, "givenAs"));
+          set({ givenAs });
+        }}
+        error={errors["givenAs"]}
+        hint="Seçilince belge ve sözleşme kesinleşir, bir daha değişmez. Boş bırakırsanız kiralamanın sayfasından sonra imzalatırsınız."
+      />
+    </NewRecordPage>
   );
 };
 

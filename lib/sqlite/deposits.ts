@@ -15,6 +15,7 @@ import type {
   MoneySource,
   SourceRef,
 } from "./money-source";
+import { aroundMoney } from "./payments";
 import { TRIP_TABLE } from "./schema";
 import type { TripWorld } from "./world";
 
@@ -343,16 +344,24 @@ const createDeposits = ({
     );
   };
 
+  /** A deposit's step moves its customer's money: a rental that waited for it ends. */
+  const follow = <Result>(id: string, move: () => Result): Result =>
+    aroundMoney(hooks, need(id).account_id, move);
+
   return {
-    capture,
-    giveBack,
+    capture: (id, ...cut) => follow(id, () => capture(id, ...cut)),
+    giveBack: (id, method) => follow(id, () => giveBack(id, method)),
     need,
     ofSource,
     owed,
     refOf,
     sourceOf,
     take,
-    undoLast,
+    undoLast: (id, why) => {
+      follow(id, () => {
+        undoLast(id, why);
+      });
+    },
     heldOf: (ref: SourceRef): number =>
       ofSource(ref)
         .filter(({ status }) => HELD.includes(status))

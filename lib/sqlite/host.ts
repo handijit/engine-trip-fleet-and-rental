@@ -31,6 +31,7 @@ import { upkeepModule } from "./modules/upkeep";
 import { vehiclesModule } from "./modules/vehicles";
 import { wantedModule } from "./modules/wanted";
 import { createDeals } from "./deals";
+import { createPayments } from "./payments";
 import { registerOutputs } from "./outputs";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
@@ -75,17 +76,18 @@ const createTripDataHost = ({
       const world = createWorld(engine, { program, stylesheet });
       const contracts = createContracts(world);
       const charges = createCharges(world, contracts);
+      const payments = createPayments(world);
       const appraisals = createAppraisals(world);
       const deals = createDeals(world);
       const operations = {
         ...coreModule(world),
         ...partyModule(world),
         ...attachmentsModule(world),
-        ...billingModule(world),
+        ...billingModule(world, payments),
         ...ratesModule(world),
         ...vehiclesModule(world),
         ...upkeepModule(world),
-        ...rentalModule(world, contracts, charges),
+        ...rentalModule(world, contracts, charges, payments),
         ...chargesModule(world, charges),
         ...staffModule(world),
         ...stockModule(world, appraisals),

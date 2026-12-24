@@ -7,6 +7,7 @@ import {
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
+import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
   useEngine,
   useLoad,
@@ -16,6 +17,7 @@ import type { DamageMark, VehicleBody } from "@handijitcom/domain-vehicle";
 import { DamageList, DamageSketch } from "@handijitcom/domain-vehicle/react";
 import {
   CHARGE_KINDS,
+  DEPOSIT_CHARGES,
   EXPERT_REPORT,
   OUTSIDE_COVER,
   ROAD_KINDS,
@@ -24,20 +26,26 @@ import {
 import {
   Alert,
   Button,
+  Checkbox,
+  Disclosure,
   FormGrid,
   FormGridItem,
-  toast,
+  TotalsList,
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 
+import { MethodField, usePaper } from "../dialogs/collect";
+import type { Paper } from "../dialogs/collect";
 import {
   ChoiceField,
   kmText,
   labelIn,
+  METHOD_OF,
   MoneyField,
   moneyText,
+  NO_CASH,
   refusedFields,
   TextField,
   wallText,
@@ -53,6 +61,8 @@ type Compared = {
   readonly driven: number;
   readonly lateMinutes: number;
   readonly days: number;
+  readonly earlyDays: number;
+  readonly depositOwed: number;
   readonly sides: readonly {
     readonly line: string;
     readonly plate: string;
@@ -173,6 +183,65 @@ const lateText = (minutes: number): string =>
     ? "Zamanında"
     : `${String(Math.floor(minutes / 60))} saat ${String(minutes % 60)} dk geç`;
 
+/** Teslimde / iadede: each vehicle as it left beside as it came, with its marks. */
+const Sides = ({
+  sides,
+}: {
+  readonly sides: Compared["sides"];
+}): ReactElement => (
+  <>
+    {sides.map((side) => {
+      const { added, kept } = side.damage;
+      const marks = [
+        ...kept,
+        ...added.map((mark) => ({ ...mark, isNew: true })),
+      ];
+      return (
+        <ContentCard key={side.line} title={side.plate}>
+          <Comparison
+            label={`${side.plate}: teslim ve iade`}
+            fields={[
+              { key: "at", label: "Ne zaman" },
+              { key: "km", label: "Km" },
+              { key: "fuel", label: "Yakıt" },
+            ]}
+            sides={(
+              [
+                ["out", "Teslimde"],
+                ["in", "İadede"],
+              ] as const
+            ).map(([id, title]) => ({
+              id,
+              title,
+              values: {
+                at: wallText(side[id].at),
+                km: kmText(side[id].km),
+                fuel: fuelText(side[id].fuel),
+              },
+            }))}
+          />
+          {marks.length > 0 && (
+            <>
+              <DamageSketch body={side.body} marks={marks} />
+              <DamageList body={side.body} marks={marks} />
+            </>
+          )}
+        </ContentCard>
+      );
+    })}
+  </>
+);
+
+/** What the user changed of the account's proposal; undefined: as the program proposes. */
+type Ending = {
+  readonly cut?: number | null;
+  readonly collect?: number | null;
+  readonly isTold: boolean;
+  readonly isGivenBack: boolean;
+  readonly refund: PaymentMethod;
+  readonly method: PaymentMethod;
+};
+
 const ReturnForm = ({
   rental,
   compared,
@@ -181,20 +250,32 @@ const ReturnForm = ({
   readonly compared: Compared;
 }): ReactElement => {
   const { call } = useEngine();
+  const say = usePaper();
   const navigation = useNavigation<Route>();
+  const { isRegulated, isSettled, money } = rental;
   const [items, setItems] = useState<readonly Item[]>(() =>
-    compared.differences.map(({ kind, text, amount }, index) => ({
-      key: String(index),
-      kind,
-      found: text,
-      amount,
-      note: text,
-      documentNo: "",
-      outsideCover: "",
-    }))
+    isSettled
+      ? []
+      : compared.differences.map(({ kind, text, amount }, index) => ({
+          key: String(index),
+          kind,
+          found: text,
+          amount,
+          note: text,
+          documentNo: "",
+          outsideCover: "",
+        }))
   );
-  const [cut, setCut] = useState<number | null>(null);
+  const held = money.deposits.filter(({ left }) => left > 0);
+  const heldMoney = held.find(({ deposit_kind: kind }) => kind !== "card_hold");
+  const [discount, setDiscount] = useState<number | null>(null);
   const [reason, setReason] = useState("");
+  const [ending, setEnding] = useState<Ending>({
+    isTold: false,
+    isGivenBack: true,
+    refund: heldMoney?.deposit_kind === "transfer" ? "transfer" : "cash",
+    method: isRegulated ? "card" : "cash",
+  });
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [isDirty, setDirty] = useState(false);
   const save = useFormSave();
@@ -204,19 +285,49 @@ const ReturnForm = ({
     if (isClosed)
       navigation.replace({ view: "rental", id: rental.id, tab: "account" });
   }, [isClosed, navigation, rental.id]);
-  const change = (next: readonly Item[]): void => {
+  const touch = (): void => {
     setDirty(true);
     setErrors({});
+  };
+  const change = (next: readonly Item[]): void => {
+    touch();
     setItems(next);
   };
+  const end = (patch: Partial<Ending>): void => {
+    touch();
+    setEnding((current) => ({ ...current, ...patch }));
+  };
   const asked = items.filter(({ amount }) => (amount ?? 0) > 0);
-  const total = asked.reduce((sum, { amount }) => sum + (amount ?? 0), 0);
-  const back = (): void =>
-    navigation.navigate({ view: "rental", id: rental.id });
+  const sumOf = (rows: readonly Item[]): number =>
+    rows.reduce((sum, { amount }) => sum + (amount ?? 0), 0);
+  const total = sumOf(asked);
+  // The account as it will stand once the differences are written, until the money is spoken of.
+  const owed = Math.max(0, money.open + total - (discount ?? 0));
+  const cuttable = Math.min(
+    money.held,
+    owed,
+    Math.max(
+      0,
+      compared.depositOwed +
+        sumOf(
+          asked.filter(
+            ({ kind }) => !isRegulated || DEPOSIT_CHARGES.includes(kind)
+          )
+        ) -
+        (discount ?? 0)
+    )
+  );
+  const cut = (ending.cut === undefined ? cuttable : ending.cut) ?? 0;
+  const left = Math.max(0, owed - cut);
+  const collected = (ending.collect === undefined ? left : ending.collect) ?? 0;
+  const rest = Math.max(0, money.held - cut);
   const submit = async (): Promise<void> => {
     const isDone = await save.run(async () => {
       try {
-        await call("rental.return.close", {
+        const { isClosed: isOver, papers } = await call<{
+          isClosed: boolean;
+          papers: readonly Paper[];
+        }>("rental.return.close", {
           contract: rental.id,
           items: asked.map(
             ({ amount, documentNo, kind, note, outsideCover }) => ({
@@ -227,8 +338,40 @@ const ReturnForm = ({
               outsideCover,
             })
           ),
-          rentCut: cut === null || cut === 0 ? null : { amount: cut, reason },
+          rentCut:
+            discount === null || discount === 0
+              ? null
+              : { amount: discount, reason },
+          deposit:
+            money.held === 0
+              ? null
+              : {
+                  cut,
+                  isTold: ending.isTold,
+                  giveBack: ending.isGivenBack && rest > 0,
+                  method:
+                    heldMoney === undefined ? null : METHOD_OF[ending.refund],
+                },
+          collect:
+            collected === 0
+              ? null
+              : { amount: collected, method: METHOD_OF[ending.method] },
         });
+        say(
+          isOver
+            ? "Hesap kapandı, kiralama bitti."
+            : `Hesap yazıldı. ${[
+                left > collected
+                  ? `${moneyText(left - collected) as string} borç`
+                  : null,
+                rest > 0 && !ending.isGivenBack
+                  ? `${moneyText(rest) as string} teminat`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" ve ")} açık kaldı.`,
+          papers.at(-1) ?? null
+        );
       } catch (cause) {
         const refused = refusedFields(cause);
         if (refused !== null) {
@@ -252,23 +395,55 @@ const ReturnForm = ({
     });
     if (!isDone) return;
     setDirty(false);
-    toast.success(
-      total > 0
-        ? `Farklar kapatıldı: ${moneyText(total) as string} kiracının hesabına yazıldı.`
-        : "Farklar kapatıldı."
-    );
     setClosed(true);
   };
   const hasDamage = items.some(isDamage);
+  const discountFields = (
+    <FormGrid>
+      <FormGridItem span={4}>
+        <MoneyField
+          label="Kiradan indirim"
+          value={discount}
+          error={errors["rentCut.amount"]}
+          hint={
+            compared.earlyDays > 0
+              ? `Araç ${String(compared.earlyDays)} gün erken döndü; indirim yoksa boş bırakın.`
+              : "Yoksa boş bırakın."
+          }
+          onChange={(next) => {
+            touch();
+            setDiscount(next);
+          }}
+        />
+      </FormGridItem>
+      {(discount ?? 0) > 0 && (
+        <FormGridItem span={6}>
+          <TextField
+            label="İndirimin nedeni"
+            isRequired
+            value={reason}
+            error={errors["rentCut.reason"]}
+            onChange={setReason}
+          />
+        </FormGridItem>
+      )}
+    </FormGrid>
+  );
   return (
     <Page
-      title={`Farkları kapat · ${rental.customer.name}`}
+      title={`Hesabı kapat · ${rental.customer.name}`}
       subtitle={`${rental.code} · ${compared.sides.map(({ plate }) => plate).join(", ")}`}
       layout="scroll"
       testId="return"
       footer={
         <>
-          <Button type="button" variant={UIVariant.SECONDARY} onClick={back}>
+          <Button
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={() =>
+              navigation.navigate({ view: "rental", id: rental.id })
+            }
+          >
             Vazgeç
           </Button>
           <WriteButton
@@ -277,116 +452,93 @@ const ReturnForm = ({
             isLoading={save.isSaving}
             onClick={() => void submit()}
           >
-            {total > 0
-              ? `Farkları kapat (${moneyText(total) as string})`
-              : "Farkları kapat"}
+            Hesabı kapat
           </WriteButton>
         </>
       }
     >
       <LeaveQuestion isDirty={isDirty} />
       {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
-      {compared.sides.map((side) => {
-        const { added, kept } = side.damage;
-        const marks = [
-          ...kept,
-          ...added.map((mark) => ({ ...mark, isNew: true })),
-        ];
-        return (
-          <ContentCard key={side.line} title={side.plate}>
-            <Comparison
-              label={`${side.plate}: teslim ve iade`}
-              fields={[
-                { key: "at", label: "Ne zaman" },
-                { key: "km", label: "Km" },
-                { key: "fuel", label: "Yakıt" },
-              ]}
-              sides={(
-                [
-                  ["out", "Teslimde"],
-                  ["in", "İadede"],
-                ] as const
-              ).map(([id, title]) => ({
-                id,
-                title,
-                values: {
-                  at: wallText(side[id].at),
-                  km: kmText(side[id].km),
-                  fuel: fuelText(side[id].fuel),
-                },
-              }))}
+      {!isSettled && compared.differences.length > 0 && (
+        <Sides sides={compared.sides} />
+      )}
+      {!isSettled && (
+        <ContentCard
+          title="Kiracıya yansıtılacaklar"
+          actions={
+            <Button
+              type="button"
+              variant={UIVariant.SECONDARY}
+              onClick={() =>
+                change([
+                  ...items,
+                  {
+                    key: crypto.randomUUID(),
+                    kind: "cleaning",
+                    found: null,
+                    amount: null,
+                    note: "",
+                    documentNo: "",
+                    outsideCover: "",
+                  },
+                ])
+              }
+            >
+              Kalem ekle
+            </Button>
+          }
+        >
+          <p>
+            {[
+              `${compared.driven.toLocaleString("tr")} km yapıldı`,
+              `${String(compared.days)} gün`,
+              lateText(compared.lateMinutes),
+              compared.differences.length === 0 ? "Fark yok" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {hasDamage && compared.isRegulated && (
+            <Alert tone="info">
+              Tüketiciden güvence kapsamındaki hasar için ücret istenmez.
+              Güvence dışındaysa nedenini seçin; eksper raporu bu sayfadan
+              eklenir.
+            </Alert>
+          )}
+          {items.map((item) => (
+            <ItemFields
+              key={item.key}
+              item={item}
+              errors={Object.fromEntries(
+                Object.entries(errors).flatMap(([field, message]) =>
+                  field.startsWith(`${item.key}.`)
+                    ? [[field.slice(item.key.length + 1), message]]
+                    : []
+                )
+              )}
+              onChange={(next) =>
+                change(
+                  items.map((each) => (each.key === item.key ? next : each))
+                )
+              }
+              {...(item.found === null
+                ? {
+                    onRemove: () =>
+                      change(items.filter(({ key }) => key !== item.key)),
+                  }
+                : {})}
             />
-            {marks.length > 0 && (
-              <>
-                <DamageSketch body={side.body} marks={marks} />
-                <DamageList body={side.body} marks={marks} />
-              </>
-            )}
-          </ContentCard>
-        );
-      })}
-      <ContentCard
-        title="Kiracıya yansıtılacaklar"
-        actions={
-          <Button
-            type="button"
-            variant={UIVariant.SECONDARY}
-            onClick={() =>
-              change([
-                ...items,
-                {
-                  key: crypto.randomUUID(),
-                  kind: "cleaning",
-                  found: null,
-                  amount: null,
-                  note: "",
-                  documentNo: "",
-                  outsideCover: "",
-                },
-              ])
-            }
-          >
-            Kalem ekle
-          </Button>
-        }
-      >
-        <p>
-          {[
-            `${compared.driven.toLocaleString("tr")} km yapıldı`,
-            `${String(compared.days)} gün`,
-            lateText(compared.lateMinutes),
-          ].join(" · ")}
-        </p>
-        {items.length === 0 && <p>Fark bulunmadı.</p>}
-        {hasDamage && compared.isRegulated && (
-          <Alert tone="info">
-            Tüketiciden güvence kapsamındaki hasar için ücret istenmez. Güvence
-            dışındaysa nedenini seçin; eksper raporu bu sayfadan eklenir.
-          </Alert>
-        )}
-        {items.map((item) => (
-          <ItemFields
-            key={item.key}
-            item={item}
-            errors={Object.fromEntries(
-              Object.entries(errors).flatMap(([field, message]) =>
-                field.startsWith(`${item.key}.`)
-                  ? [[field.slice(item.key.length + 1), message]]
-                  : []
-              )
-            )}
-            onChange={(next) =>
-              change(items.map((each) => (each.key === item.key ? next : each)))
-            }
-            {...(item.found === null
-              ? {
-                  onRemove: () =>
-                    change(items.filter(({ key }) => key !== item.key)),
-                }
-              : {})}
-          />
-        ))}
-      </ContentCard>
+          ))}
+          {rental.kind === "short" &&
+            (compared.earlyDays > 0 ? (
+              discountFields
+            ) : (
+              <Disclosure variant="plain" summary="Diğer bilgiler">
+                {discountFields}
+              </Disclosure>
+            ))}
+        </ContentCard>
+      )}
       {hasDamage && (
         <FilesTab
           type={TRIP_RECORD_TYPES.contract}
@@ -395,40 +547,108 @@ const ReturnForm = ({
           category={EXPERT_REPORT}
         />
       )}
-      {rental.kind === "short" && (
-        <ContentCard title="Kiradan indirim">
-          <FormGrid>
-            <FormGridItem span={4}>
-              <MoneyField
-                label="İndirim"
-                value={cut}
-                error={errors["rentCut.amount"]}
-                hint="Erken dönen araç için; yoksa boş bırakın."
-                onChange={(next) => {
-                  setDirty(true);
-                  setCut(next);
-                }}
-              />
-            </FormGridItem>
-            {(cut ?? 0) > 0 && (
-              <FormGridItem span={6}>
-                <TextField
-                  label="Neden"
-                  isRequired
-                  value={reason}
-                  error={errors["rentCut.reason"]}
-                  onChange={setReason}
+      <ContentCard title="Hesap">
+        <FormGrid>
+          {money.held > 0 && owed > 0 && (
+            <>
+              <FormGridItem span={4}>
+                <MoneyField
+                  label="Teminattan düşülecek"
+                  value={ending.cut === undefined ? cuttable : ending.cut}
+                  error={errors["deposit.amount"] ?? errors["deposit.cut"]}
+                  hint={`Tutulan ${moneyText(money.held) as string}`}
+                  onChange={(next) => end({ cut: next })}
                 />
               </FormGridItem>
-            )}
-          </FormGrid>
-        </ContentCard>
-      )}
+              <FormGridItem span={6}>
+                {isRegulated && cut > 0 ? (
+                  <Checkbox
+                    label="Düşülen tutar ve nedeni kiracıya bildirildi"
+                    checked={ending.isTold}
+                    error={errors["deposit.isTold"]}
+                    onChange={(event) => end({ isTold: event.target.checked })}
+                  />
+                ) : null}
+              </FormGridItem>
+            </>
+          )}
+          {rest > 0 && (
+            <>
+              <FormGridItem span={12}>
+                <Checkbox
+                  label={`Kalan ${moneyText(rest) as string} teminat geri verildi`}
+                  checked={ending.isGivenBack}
+                  hint={
+                    heldMoney === undefined
+                      ? "Provizyonu POS'tan da serbest bırakın; program yalnız kaydını kapatır."
+                      : undefined
+                  }
+                  onChange={(event) =>
+                    end({ isGivenBack: event.target.checked })
+                  }
+                />
+              </FormGridItem>
+              {heldMoney !== undefined && ending.isGivenBack && (
+                <FormGridItem span={12}>
+                  <MethodField
+                    label="Teminat nasıl geri verildi?"
+                    value={ending.refund}
+                    methods={["cash", "transfer"]}
+                    error={errors["deposit.method"]}
+                    onChange={(refund) => end({ refund })}
+                  />
+                </FormGridItem>
+              )}
+            </>
+          )}
+          {left > 0 && (
+            <>
+              <FormGridItem span={4}>
+                <MoneyField
+                  label="Tahsil edilecek"
+                  value={ending.collect === undefined ? left : ending.collect}
+                  error={errors["collect.amount"]}
+                  hint="Sonra alınacaksa boş bırakın."
+                  onChange={(next) => end({ collect: next })}
+                />
+              </FormGridItem>
+              <FormGridItem span={6}>
+                <MethodField
+                  value={ending.method}
+                  {...(isRegulated ? { methods: NO_CASH } : {})}
+                  error={errors["collect.method"]}
+                  onChange={(method) => end({ method })}
+                />
+              </FormGridItem>
+            </>
+          )}
+        </FormGrid>
+        <TotalsList
+          testId="return-account"
+          items={[
+            { term: "Kiranın borcu", description: moneyText(money.open) },
+            ...(total > 0
+              ? [{ term: "Farklar", description: moneyText(total) }]
+              : []),
+            ...((discount ?? 0) > 0
+              ? [{ term: "İndirim", description: moneyText(-(discount ?? 0)) }]
+              : []),
+            ...(cut > 0
+              ? [{ term: "Teminattan düşülen", description: moneyText(-cut) }]
+              : []),
+            {
+              term: "Kalan tahsilat",
+              description: moneyText(left),
+              isTotal: true,
+            },
+          ]}
+        />
+      </ContentCard>
     </Page>
   );
 };
 
-/** Farkları kapat: the vehicle as it left beside as it came, and what the renter owes for it. */
+/** Hesabı kapat: what differs, what the deposit pays, what goes back and what is collected, at once. */
 const ReturnPage = ({ id }: { readonly id: string }): ReactElement => {
   const { call } = useEngine();
   const load = useLoad(async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { openRental } from "../support/rental";
 import { attach, price, tl } from "../support/trip";
+import type { Values } from "../support/trip";
 
 const NOW = "2026-12-22T12:00";
 const mark = (partCode: string, kind: string) => ({
@@ -63,7 +64,7 @@ describe("a rental from its reservation to its closing (S01)", () => {
         fuel: 6,
       })
     ).toBe("BLOCKED");
-    const { deposit } = call<{ deposit: string }>("billing.deposit.take", {
+    call("billing.deposit.take", {
       source: rental.contractRef(id),
       kind: "card_hold",
       amount: tl(3_000),
@@ -129,30 +130,51 @@ describe("a rental from its reservation to its closing (S01)", () => {
     );
     expect(rental.detail(id).charges).toEqual([]);
     attach(rental.trip, "trip.rental_contract", id, "expert_report");
-    expect(
-      call<{ suggestedCut: number }>("rental.return.close", {
-        contract: id,
-        items,
-      }).suggestedCut
-    ).toBe(tl(3_000));
+    // The differences, the cut, the collection and the hold let go are one: a refused part of it
+    // leaves nothing of the others.
+    const end = (deposit: Values, collect: Values) => ({
+      contract: id,
+      items,
+      deposit: { cut: tl(2_500), giveBack: true, ...deposit },
+      collect: { amount: tl(5_250), method: "card", ...collect },
+    });
+    const refused = (deposit: Values, collect: Values = {}) =>
+      rental.answer<{ code: string; fields: { field: string }[] }>(
+        "rental.return.close",
+        end(deposit, collect)
+      );
+    expect(refused({})).toMatchObject({
+      code: "BLOCKED",
+      fields: [{ field: "deposit.isTold" }],
+    });
+    expect(refused({ isTold: true, cut: tl(3_001) })).toMatchObject({
+      code: "INVALID",
+      fields: [{ field: "deposit.amount" }],
+    });
+    expect(refused({ isTold: true }, { method: "cash" })).toMatchObject({
+      code: "INVALID",
+      fields: [{ field: "collect.method" }],
+    });
+    expect(refused({ isTold: true }, { amount: tl(5_251) })).toMatchObject({
+      code: "INVALID",
+      fields: [{ field: "collect.amount" }],
+    });
+    expect(rental.detail(id)).toMatchObject({
+      isSettled: false,
+      charges: [],
+      invoices: [],
+      money: { open: tl(5_250), held: tl(3_000) },
+    });
+    const { papers, isClosed } = call<{
+      papers: { output: string }[];
+      isClosed: boolean;
+    }>("rental.return.close", end({ isTold: true }, {}));
+    expect(isClosed).toBe(true);
+    expect(papers.map(({ output }) => output)).toEqual(["payment", "payment"]);
     expect(rental.detail(id)).toMatchObject({
       isSettled: true,
-      money: { open: tl(7_750) },
       invoices: [{ payable: tl(7_350), isFinal: false }],
     });
-    expect(rental.refusal("rental.contract.close", { contract: id })).toBe(
-      "BLOCKED"
-    );
-    call("billing.collect", {
-      source: rental.contractRef(id),
-      amount: tl(5_250),
-      method: "card",
-    });
-    const cut = { deposit, amount: tl(2_500), reason: "Farklar" };
-    expect(rental.refusal("billing.deposit.capture", cut)).toBe("BLOCKED");
-    call("billing.deposit.capture", { ...cut, isTold: true });
-    call("billing.deposit.release", { deposit });
-    call("rental.contract.close", { contract: id });
     expect(rental.detail(id)).toMatchObject({
       status: "closed",
       money: {
@@ -220,7 +242,23 @@ describe("a commercial renter's account, deposit and invoice (S14)", () => {
     });
     expect(rental.balance(firm)).toBe(0);
     call("billing.deposit.refund", { deposit, method: "cash" });
-    expect(rental.detail(id).money).toMatchObject({ open: 0, held: 0 });
+    // Nothing is owed or held any more: the rental closed by itself.
+    expect(rental.detail(id)).toMatchObject({
+      status: "closed",
+      money: { open: 0, held: 0 },
+    });
+    // The deposit's return written by mistake is taken back: it is held, and the rental open again.
+    call("billing.deposit.reverse", { deposit, reason: "Verilmedi" });
+    expect(rental.detail(id)).toMatchObject({
+      status: "returned",
+      isSettled: true,
+      money: { held: tl(4_400) },
+    });
+    call("rental.return.close", {
+      contract: id,
+      deposit: { giveBack: true, method: "cash" },
+    });
+    expect(rental.detail(id).status).toBe("closed");
     const [invoice] = rental.detail(id).invoices;
     expect(invoice?.payable).toBe(tl(4_800));
     const { number } = call<{ number: string }>("billing.invoice.issue", {
@@ -259,5 +297,74 @@ describe("a commercial renter's account, deposit and invoice (S14)", () => {
         version: 1,
       }).number
     ).toMatch(/^EFT/);
+  });
+});
+
+describe("a vehicle back as it left (S15)", () => {
+  /** A company's rental of four days, paid before the vehicle left. */
+  const paid = (backAt: string) => {
+    const rental = openRental();
+    rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+    const firm = rental.customer("Demir Ltd.", {
+      kind: "company",
+      tax_number: "9876543217",
+    });
+    const { id } = rental.save({
+      customer: firm.id,
+      isConsumer: false,
+      drivers: [{ customer: rental.driver("Ali Demir").id }],
+    });
+    const { id: movement } = rental.call<{ id: string }>("billing.collect", {
+      source: rental.contractRef(id),
+      amount: tl(4_000),
+      method: "card",
+    });
+    rental.out(id);
+    rental.go(backAt);
+    const { isClosed } = rental.call<{ isClosed: boolean }>(
+      "rental.handover.in",
+      { contract: id, km: 40_500, fuel: 8 }
+    );
+    return { id, isClosed, movement, rental };
+  };
+
+  it("closes by itself, its invoice prepared, and opens again with its money taken back", () => {
+    const { id, isClosed, movement, rental } = paid("2026-12-26T12:00");
+    expect(isClosed).toBe(true);
+    expect(rental.detail(id)).toMatchObject({
+      status: "closed",
+      isSettled: true,
+      invoices: [{ payable: tl(4_000), isFinal: false }],
+    });
+    // The renter's copy of the papers is still asked for.
+    expect(
+      rental.today().items.filter(({ group }) => group === "papers")
+    ).toHaveLength(2);
+    rental.call("billing.collect.reverse", { movement, reason: "Kart iptal" });
+    expect(rental.detail(id)).toMatchObject({
+      status: "returned",
+      money: { open: tl(4_000) },
+    });
+    // Money taken on the customer's page closes it as well.
+    rental.call("billing.collect", {
+      customer: rental.get("rental.contract", id)["customer"],
+      amount: tl(4_000),
+      method: "wire_transfer",
+    });
+    expect(rental.detail(id).status).toBe("closed");
+  });
+
+  it("a day early waits for the user: a discount may be given", () => {
+    const { id, isClosed, rental } = paid("2026-12-25T12:00");
+    expect(isClosed).toBe(false);
+    expect(
+      rental.call<{ earlyDays: number }>("rental.return.compare", {
+        contract: id,
+      }).earlyDays
+    ).toBe(1);
+    expect(rental.detail(id)).toMatchObject({
+      status: "returned",
+      isSettled: false,
+    });
   });
 });

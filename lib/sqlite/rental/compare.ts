@@ -11,6 +11,7 @@ import {
   extraKm,
   kmAmount,
   missingFuel,
+  rentalDays,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 
@@ -43,6 +44,8 @@ type ReturnComparison = {
   readonly driven: number;
   readonly lateMinutes: number;
   readonly days: number;
+  /** The days paid for and not used: of a short rental brought back early. */
+  readonly earlyDays: number;
   readonly sides: readonly {
     readonly line: string;
     readonly plate: string;
@@ -156,6 +159,18 @@ const createComparison = (
       driven,
       lateMinutes,
       days: contract.price.days,
+      earlyDays:
+        contract.kind === "short"
+          ? Math.max(
+              0,
+              contract.price.days -
+                rentalDays(
+                  contract.starts_at,
+                  last.line.returned_at as string,
+                  contracts.graceOf()
+                )
+            )
+          : 0,
       sides: lines.map(({ line, out, back, added, kept, plate, bodyType }) => ({
         line: line.id,
         plate,

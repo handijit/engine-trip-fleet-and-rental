@@ -100,9 +100,6 @@ describe("S07: a vehicle bought after an appraisal and sold", () => {
       g.refusal("deals.stage", { deal: deal.id, ...more });
     expect(stage({ stage: "credit_pending" })).toBeUndefined();
     expect(stage({ stage: "notary", notaryOn: DAY })).toBe("BLOCKED");
-    expect(stage({ stage: "notary", creditStatus: "approved" })).toBe(
-      "INVALID"
-    );
     expect(
       stage({ stage: "notary", creditStatus: "approved", notaryOn: DAY })
     ).toBeUndefined();

@@ -1,8 +1,8 @@
 import { todayIso } from "@handijitcom/app-kit";
 import {
+  NewRecordPage,
   PatternState,
   useNavigation,
-  Wizard,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
@@ -13,7 +13,7 @@ import {
 } from "@handijitcom/app-kit/records";
 import {
   STOCK_VEHICLE,
-  stockStepsOf,
+  stockFormOf,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { FieldMap } from "@handijitcom/engine-kit";
 import { toast } from "@handijitcom/ui";
@@ -46,14 +46,17 @@ const StockForm = ({
   const isHere = useOnScreen();
   const [values, setValues] = useState<Values>(initial);
   const [errors, setErrors] = useState<Errors>({});
-  const [index, setIndex] = useState(0);
   const ownership = values["ownership"];
-  const steps = stockStepsOf(ownership as string);
+  const { fields, more } = stockFormOf(ownership as string);
+  const required = [...fields, ...more].filter((name) =>
+    isNeeded(name, ownership)
+  );
   const save = async (): Promise<void> => {
     const known = new Set([
       "is_foreign_plate",
       "appraisal",
-      ...steps.flatMap((step) => step.fields),
+      ...fields,
+      ...more,
     ]);
     try {
       const row = rowOf(
@@ -76,23 +79,38 @@ const StockForm = ({
           message,
         ])
       );
-      setErrors(found);
-      const at = steps.findIndex(({ fields }) =>
-        fields.some((field) => found[field] !== undefined)
-      );
-      if (at < 0 || !isHere()) throw cause;
-      setIndex(at);
+      if (isHere()) setErrors(found);
+      throw cause;
     }
   };
+  const drawn = (names: readonly string[]): ReactElement => (
+    <RecordFields
+      record={STOCK_VEHICLE}
+      names={names}
+      values={values}
+      errors={errors}
+      displays={displays}
+      required={required}
+      onChange={(changed, name) => {
+        setValues(changed);
+        setErrors({ ...errors, [name]: undefined });
+      }}
+    />
+  );
   return (
-    <Wizard
+    <NewRecordPage
       title="Araç al"
-      stepIndex={index}
-      onStepChange={setIndex}
-      finishLabel="Stoğa al"
+      saveLabel="Stoğa al"
       isDirty={Object.entries(values).some(
         ([name, value]) => !isBlank(value) && value !== initial[name]
       )}
+      validate={() => {
+        const missing = missingOf(required, values);
+        setErrors(missing);
+        return Object.keys(missing).length === 0
+          ? null
+          : "İşaretli alanları doldurun.";
+      }}
       onCancel={() =>
         navigation.navigate(
           typeof initial["appraisal"] === "string"
@@ -100,37 +118,13 @@ const StockForm = ({
             : { view: "stock" }
         )
       }
-      onFinish={save}
+      onSave={save}
+      hasMoreProblem={more.some((name) => errors[name] !== undefined)}
+      more={drawn(more)}
       testId="stock-new"
-      steps={steps.map(({ id, label, fields }) => {
-        const required = fields.filter((name) => isNeeded(name, ownership));
-        return {
-          id,
-          label,
-          validate: () => {
-            const missing = missingOf(required, values);
-            setErrors(missing);
-            return Object.keys(missing).length === 0
-              ? null
-              : "İşaretli alanları doldurun.";
-          },
-          render: () => (
-            <RecordFields
-              record={STOCK_VEHICLE}
-              names={fields}
-              values={values}
-              errors={errors}
-              displays={displays}
-              required={required}
-              onChange={(changed, name) => {
-                setValues(changed);
-                setErrors({ ...errors, [name]: undefined });
-              }}
-            />
-          ),
-        };
-      })}
-    />
+    >
+      {drawn(fields)}
+    </NewRecordPage>
   );
 };
 

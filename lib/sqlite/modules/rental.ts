@@ -21,6 +21,8 @@ import {
   isReservationRegulated,
   registerRentalMoney,
 } from "../rental-money";
+import type { Payments } from "../payments";
+import { createClosing } from "../rental/closing";
 import { contractOperations } from "../rental/contract";
 import { handoverOperations } from "../rental/handover";
 import { planOperations } from "../rental/plan";
@@ -53,10 +55,12 @@ type Line = {
 const rentalModule = (
   world: TripWorld,
   contracts: Contracts,
-  charges: Charges
+  charges: Charges,
+  payments: Payments
 ): OperationTable => {
   const { clock, data, hooks, operations, services, wallNow } = world;
   registerRentalMoney(world, contracts);
+  const closing = createClosing(world, contracts);
 
   const linesWhere = (where: string, ...params: string[]): Line[] =>
     data.db
@@ -201,7 +205,7 @@ const rentalModule = (
                     t.code AS code
              FROM trip_handover h JOIN trip_rental_line l ON l.id = h.line_id
              JOIN trip_rental_contract t ON t.id = l.contract_id
-             WHERE h.given_as = '' AND h.deleted_at IS NULL AND t.status <> 'closed'
+             WHERE h.given_as = '' AND h.deleted_at IS NULL
              ORDER BY h.at, h.id`
           )
           .all() as {
@@ -276,8 +280,8 @@ const rentalModule = (
     ...planOperations(world),
     ...reservationOperations(world, contracts),
     ...contractOperations(world, contracts),
-    ...handoverOperations(world, contracts),
-    ...returnOperations(world, contracts, charges),
+    ...handoverOperations(world, contracts, closing),
+    ...returnOperations(world, { charges, closing, contracts, payments }),
     ...operationTable(operations, "rental", {
       "rental.notice.text": operation({
         input: z.object({ notice: id }),

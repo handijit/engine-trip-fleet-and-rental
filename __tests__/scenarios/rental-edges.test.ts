@@ -365,11 +365,6 @@ describe("a rental's own terms", () => {
     );
     expect(() => close([{ kind: "fuel", amount: tl(100) }])).toThrow("disk");
     db.exec("DROP TRIGGER broken");
-    expect(
-      rental.answer<{ message: string }>("rental.contract.close", {
-        contract: id,
-      }).message
-    ).toContain("iade farkları, 3.001,01 TL borç");
     // After it came back, a toll is nobody's.
     expect(
       rental.add("charges.chargeback", {

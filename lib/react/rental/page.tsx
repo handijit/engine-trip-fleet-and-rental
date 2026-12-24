@@ -166,7 +166,6 @@ const RentalPage = ({
   });
 
   const stepOf = ({
-    isSettled,
     money,
     status,
   }: Rental): { label: string; onClick: () => void } | null => {
@@ -182,34 +181,9 @@ const RentalPage = ({
         label: "İade al",
         onClick: go({ view: "handover", id, kind: "in" }),
       };
-    if (status !== "returned") return null;
-    if (!isSettled)
-      return { label: "Farkları kapat", onClick: go({ view: "return", id }) };
-    const held = money.deposits.find(({ left }) => left > 0);
-    if (held !== undefined && money.held > 0)
-      return money.open > 0
-        ? {
-            label: "Teminattan kes",
-            onClick: () => setDialog({ deposit: held, kind: "cut" }),
-          }
-        : {
-            label:
-              held.deposit_kind === "card_hold"
-                ? "Teminatı serbest bırak"
-                : "Teminatı iade et",
-            onClick: () => setDialog({ deposit: held, kind: "back" }),
-          };
-    return money.open > 0
-      ? { label: "Tahsil et", onClick: () => setDialog("collect") }
-      : {
-          label: "Kiralamayı kapat",
-          onClick: () =>
-            void act(async () => {
-              await call("rental.contract.close", { contract: id });
-              toast.success("Kiralama kapandı.");
-              changed();
-            }),
-        };
+    return status === "returned"
+      ? { label: "Hesabı kapat", onClick: go({ view: "return", id }) }
+      : null;
   };
   const step = rental === null ? null : stepOf(rental);
   const actionsOf = ({
@@ -220,7 +194,7 @@ const RentalPage = ({
   }: Rental): RecordAction[] => {
     const isLive = status !== "cancelled";
     return [
-      ...(isLive && step?.label !== "Tahsil et"
+      ...(isLive
         ? [write("collect", "Tahsil et", () => setDialog("collect"))]
         : []),
       ...(status === "open"

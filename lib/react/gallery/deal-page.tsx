@@ -51,7 +51,6 @@ import {
   CreditDialog,
   DeliverDialog,
   EditDealDialog,
-  NotaryDialog,
 } from "./deal-dialogs";
 import { readOnlyAs } from "../parts/record-table";
 
@@ -80,7 +79,6 @@ type Dialog =
   | "credit"
   | "deliver"
   | "edit"
-  | "notary"
   | { readonly payment: string };
 
 /** Satış: one sale from its down payment to the delivery, with one next step at a time. */
@@ -125,7 +123,7 @@ const DealPage = ({
       land({ view: "invoice", id: draft.id });
     });
   const stepOf = ({
-    deal: { credit_status, notary_on, payment_way, stage },
+    deal: { credit_status, payment_way, stage },
     invoices,
     money,
   }: DealDetail): { label: string; onClick: () => void } | null => {
@@ -141,9 +139,7 @@ const DealPage = ({
       return { label: "Kapora al", onClick: ask("collect") };
     if (isByCredit({ payment_way }) && credit_status !== "approved")
       return { label: "Kredi sonucu", onClick: ask("credit") };
-    return stage !== "notary" || notary_on === null
-      ? { label: "Noter günü", onClick: ask("notary") }
-      : { label: "Teslim et", onClick: ask("deliver") };
+    return { label: "Teslim et", onClick: ask("deliver") };
   };
   const step = data === null ? null : stepOf(data);
   const write = (which: Dialog & string, label: string): RecordAction => ({
@@ -166,9 +162,6 @@ const DealPage = ({
                 ...(step?.label === "Kapora al"
                   ? []
                   : [write("collect", "Tahsil et")]),
-                ...(step?.label === "Noter günü"
-                  ? []
-                  : [write("notary", "Noter gününü yaz")]),
                 write("edit", "Düzenle"),
               ]
             : []),
@@ -299,8 +292,6 @@ const DealPage = ({
         />
       ) : dialog === "credit" ? (
         <CreditDialog deal={deal} onClose={close} onDone={changed} />
-      ) : dialog === "notary" ? (
-        <NotaryDialog deal={deal} onClose={close} onDone={changed} />
       ) : dialog === "deliver" ? (
         <DeliverDialog
           deal={deal}

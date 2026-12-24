@@ -90,6 +90,30 @@ const CASES: Readonly<Record<string, Undo>> = {
       };
     },
   },
+  "a deposit given back": {
+    channel: "billing.deposit.reverse",
+    open: () => {
+      const rental = rented();
+      const { deposit } = rental.call<{ deposit: string }>(
+        "billing.deposit.take",
+        {
+          source: rental.contractRef(rental.id),
+          kind: "card_hold",
+          amount: tl(500),
+          holdRef: "P-1",
+        }
+      );
+      return {
+        read: () => rental.detail(rental.id).money.held,
+        run: () => {
+          rental.call("billing.deposit.release", { deposit });
+        },
+        back: () => {
+          rental.call("billing.deposit.reverse", { deposit, reason: "Yanlış" });
+        },
+      };
+    },
+  },
   "a customer's collection": {
     channel: "billing.collect.reverse",
     open: () => {

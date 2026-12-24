@@ -143,8 +143,7 @@ const CreditDialog = ({
         const isDone = await save.run(() =>
           call("deals.stage", {
             deal: deal.id,
-            stage:
-              isApproved && notaryOn !== null ? "notary" : "credit_pending",
+            stage: isApproved ? "notary" : "credit_pending",
             creditStatus: status,
             notaryOn,
           })
@@ -190,48 +189,6 @@ const CreditDialog = ({
           </FormGridItem>
         )}
       </FormGrid>
-    </WriteFormDialog>
-  );
-};
-
-/** Noter günü: when the sale is made at the notary. */
-const NotaryDialog = ({
-  deal,
-  onClose,
-  onDone,
-}: DialogProps & { readonly deal: DealFacts }): ReactElement => {
-  const { call } = useEngine();
-  const [day, setDay] = useState<string | null>(deal.notary_on ?? todayIso());
-  const save = useFormSave(["notaryOn"]);
-  return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={`Noter günü · ${deal.plate}`}
-      submitLabel="Kaydet"
-      isSubmitting={save.isSaving}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("deals.stage", {
-            deal: deal.id,
-            stage: "notary",
-            notaryOn: day,
-          })
-        );
-        if (!isDone) return;
-        toast.success("Noter günü yazıldı.");
-        onDone();
-      }}
-      size="compact"
-      testId="notary-dialog"
-    >
-      <DayField
-        label="Noter günü"
-        value={day}
-        onChange={setDay}
-        error={save.fieldError("notaryOn")}
-      />
     </WriteFormDialog>
   );
 };
@@ -394,22 +351,18 @@ const CancelDealDialog = ({
 const stepTo = (
   deal: DealFacts & Pick<Deal, "stage">,
   stage: string
-): "credit" | "deliver" | "notary" | "stage" | { readonly why: string } => {
+): "credit" | "deliver" | "stage" | { readonly why: string } => {
   if (stage === "credit_pending")
     return isByCredit(deal)
       ? "stage"
       : { why: "Bu satışın ödeme yolunda kredi yok." };
-  if (stage === "notary")
-    return isByCredit(deal) && deal.credit_status !== "approved"
-      ? "credit"
-      : deal.notary_on === null
-        ? "notary"
-        : "stage";
-  if (stage === "delivered")
-    return deal.stage === "notary"
-      ? "deliver"
-      : { why: "Önce noter gününü yazın." };
-  return "stage";
+  if (
+    (stage === "notary" || stage === "delivered") &&
+    isByCredit(deal) &&
+    deal.credit_status !== "approved"
+  )
+    return "credit";
+  return stage === "delivered" ? "deliver" : "stage";
 };
 
 export {
@@ -418,7 +371,6 @@ export {
   DeliverDialog,
   EditDealDialog,
   NewDealDialog,
-  NotaryDialog,
   stepTo,
 };
 export type { SaleStart };

@@ -1,7 +1,7 @@
 import {
+  NewRecordPage,
   PatternState,
   useNavigation,
-  Wizard,
   WriteButton,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
@@ -32,7 +32,6 @@ import {
   QuantityStepper,
   ScaledInput,
   toast,
-  TotalsList,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
@@ -51,7 +50,6 @@ import {
   moneyText,
   refusedFields,
   TextField,
-  wallText,
   WholeField,
 } from "../kit";
 import { isBlank } from "../parts/fields";
@@ -100,28 +98,18 @@ type Contact = {
   readonly idNo: string | null;
 };
 
-/** The step each refused field is on. */
-const STEP_OF: Readonly<Record<string, number>> = {
-  startsAt: 0,
-  endsAt: 0,
-  vehicleClass: 0,
-  priceClass: 0,
-  pickupPlace: 0,
-  returnPlace: 0,
-  vehicle: 1,
-  extras: 1,
-  total: 1,
-  manualReason: 1,
-  kmLimit: 1,
-  extraKmPrice: 1,
-  customer: 2,
-  drivers: 2,
-  coverKind: 3,
-  coverDeductible: 3,
-  specialTerms: 3,
-};
+/** The fields of the closed section: a refusal of one opens it. */
+const MORE_FIELDS: ReadonlySet<string> = new Set([
+  "pickupPlace",
+  "returnPlace",
+  "extras",
+  "kmLimit",
+  "extraKmPrice",
+  "coverDeductible",
+  "specialTerms",
+]);
 
-const WizardForm = ({
+const RentalForm = ({
   initial,
   contact,
 }: {
@@ -133,7 +121,6 @@ const WizardForm = ({
   const land = useLanding();
   const isHere = useOnScreen();
   const [draft, setDraft] = useState(initial);
-  const [index, setIndex] = useState(0);
   // What the limits said of each driver, by its key.
   const checked = useRef(new Map<string, Eligibility | null>());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
@@ -311,12 +298,8 @@ const WizardForm = ({
       );
     } catch (cause) {
       const refused = refusedFields(cause);
-      const at = Object.keys(refused ?? {})
-        .map((field) => STEP_OF[field.split(".")[0] as string])
-        .find((step) => step !== undefined);
-      if (refused === null || at === undefined || !isHere()) throw cause;
-      setErrors(refused);
-      setIndex(at);
+      if (refused !== null && isHere()) setErrors(refused);
+      throw cause;
     }
   };
 
@@ -333,17 +316,67 @@ const WizardForm = ({
   const nameOfClass = (id: string | null): string =>
     classes.data?.find((row) => row.id === id)?.name ?? "";
 
-  const steps = [
-    {
-      id: "range",
-      label: "Tarih ve sınıf",
-      validate: () =>
-        missing({
-          startsAt: startsAt === "" && "Alış zamanını yazın.",
-          endsAt: !isRange && "Dönüş alıştan sonra olmalı.",
-          priceClass: priceClass === null && "Araç sınıfını seçin.",
-        }),
-      render: () => (
+  const validate = (): string | null =>
+    missing({
+      startsAt: startsAt === "" && "Alış zamanını yazın.",
+      endsAt: !isRange && "Dönüş alıştan sonra olmalı.",
+      priceClass: priceClass === null && "Araç sınıfını seçin.",
+      vehicle: given === null && "Boş bir araç seçin.",
+      total:
+        (isLong
+          ? (draft.total ?? 0) === 0
+          : quote === null && draft.total === null) &&
+        (isLong ? "Aylık bedeli yazın." : "Bu sınıfın fiyatı yok; yazın."),
+      manualReason:
+        isChanged &&
+        draft.manualReason.trim() === "" &&
+        "Fiyatı neden değiştirdiğinizi yazın.",
+      kmLimit:
+        kmLimitMode !== "unlimited" && kmLimit === null && "Km sınırını yazın.",
+      coverKind: coverKind === null && "Güvencenin türünü seçin.",
+      customer: draft.customer === null && "Kiracıyı seçin.",
+      ...(drivers.length === 0 ? { drivers: "En az bir sürücü ekleyin." } : {}),
+      ...Object.fromEntries(
+        drivers.flatMap((driver, at) =>
+          Object.entries(
+            missingOfDriver(driver, checked.current.get(driver.key))
+          ).map(([name, message]) => [`drivers.${String(at)}.${name}`, message])
+        )
+      ),
+    });
+  const deposit = preview.data?.deposit ?? 0;
+  return (
+    <NewRecordPage
+      title={draft.id === null ? "Yeni kiralama" : "Kiralamayı düzenle"}
+      saveLabel="Sözleşmeyi kaydet"
+      isDirty={draft !== initial}
+      validate={validate}
+      onSave={save}
+      onCancel={() =>
+        navigation.navigate(
+          draft.id !== null
+            ? { view: "rental", id: draft.id }
+            : draft.reservation !== null
+              ? { view: "reservation", id: draft.reservation }
+              : { view: "rentals" }
+        )
+      }
+      summary={
+        isRange
+          ? [
+              `${String(days)} gün`,
+              deposit === 0 ? null : `Teminat ${moneyText(deposit) as string}`,
+              `${isLong ? "Aylık" : "Toplam"} ${moneyText(draft.total ?? quote?.total ?? 0) as string}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined
+      }
+      moreLabel={`${term("extra.plural")} ve diğer koşullar`}
+      hasMoreProblem={Object.keys(errors).some((field) =>
+        MORE_FIELDS.has(field.split(".")[0] as string)
+      )}
+      more={
         <FormGrid>
           <FormGridItem span={12}>
             <Field label="Kiralama türü">
@@ -366,108 +399,6 @@ const WizardForm = ({
                 />
               )}
             </Field>
-          </FormGridItem>
-          <RangeFields
-            range={{ startsAt, endsAt }}
-            onChange={(range) =>
-              set({ ...range, ...(initial.vehicle ? {} : { vehicle: null }) })
-            }
-            errorOf={(field) => errors[field]}
-          />
-          <FormGridItem span={12}>
-            <ChoiceField<string>
-              label={term("vehicleClass")}
-              isRequired
-              options={classOptions}
-              value={priceClass}
-              error={errors["priceClass"] ?? errors["vehicleClass"]}
-              hint="Boş araç sayısı ve tutar seçtiğiniz tarihlere göredir."
-              onChange={(next) =>
-                set({
-                  priceClass: next,
-                  vehicleClass: next,
-                  vehicle: null,
-                  total: null,
-                  kmLimit: null,
-                  extraKmPrice: null,
-                })
-              }
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <TextField
-              label="Teslim yeri"
-              value={draft.pickupPlace}
-              onChange={(pickupPlace) => set({ pickupPlace })}
-              placeholder="Ofis"
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <TextField
-              label="İade yeri"
-              value={draft.returnPlace}
-              onChange={(returnPlace) => set({ returnPlace })}
-              placeholder="Ofis"
-            />
-          </FormGridItem>
-        </FormGrid>
-      ),
-    },
-    {
-      id: "vehicle",
-      label: "Araç ve fiyat",
-      validate: () =>
-        missing({
-          vehicle: given === null && "Boş bir araç seçin.",
-          total:
-            (isLong
-              ? (draft.total ?? 0) === 0
-              : quote === null && draft.total === null) &&
-            (isLong ? "Aylık bedeli yazın." : "Bu sınıfın fiyatı yok; yazın."),
-          manualReason:
-            isChanged &&
-            draft.manualReason.trim() === "" &&
-            "Fiyatı neden değiştirdiğinizi yazın.",
-          kmLimit:
-            kmLimitMode !== "unlimited" &&
-            kmLimit === null &&
-            "Km sınırını yazın.",
-        }),
-      render: () => (
-        <FormGrid>
-          <FormGridItem span={6}>
-            <ChoiceField<string>
-              label="Verilecek aracın sınıfı"
-              options={(classes.data ?? []).map(({ id, name }) => ({
-                value: id,
-                label: name,
-              }))}
-              value={vehicleClass}
-              hint={
-                vehicleClass === priceClass
-                  ? "Başka sınıftan araç verilirse fiyat değişmez."
-                  : `${nameOfClass(priceClass)} fiyatıyla verilir.`
-              }
-              onChange={(next) => set({ vehicleClass: next, vehicle: null })}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            <ChoiceField<string>
-              label="Araç"
-              isRequired
-              options={free.map(({ id, plate, title }) => ({
-                value: id,
-                label: `${plate} · ${title}`,
-              }))}
-              value={free.some(({ id }) => id === given) ? given : null}
-              error={errors["vehicle"]}
-              hint={
-                vehicles.data?.length === 0
-                  ? "Bu sınıfta o tarihlerde boş araç yok."
-                  : undefined
-              }
-              onChange={(next) => set({ vehicle: next })}
-            />
           </FormGridItem>
           {(list.data?.length ?? 0) > 0 && (
             <FormGridItem span={12}>
@@ -516,33 +447,6 @@ const WizardForm = ({
               </Field>
             </FormGridItem>
           )}
-          <FormGridItem span={6}>
-            <MoneyField
-              label={isLong ? "Aylık bedel (KDV dahil)" : "Toplam (KDV dahil)"}
-              isRequired
-              value={draft.total ?? (isLong ? null : (quote?.total ?? null))}
-              error={errors["total"]}
-              hint={
-                isLong
-                  ? "Her ay bu bedel hesaba yazılır."
-                  : quote === null
-                    ? "Fiyat listesinde bu sınıfın fiyatı yok."
-                    : `${String(days)} gün, ${quote.tier}: kira ${formatMoney(quote.rental)}${quote.extras.length > 0 ? `, ekler ${formatMoney(quote.extras.reduce((sum, { amount }) => sum + amount, 0))}` : ""}`
-              }
-              onChange={(total) => set({ total })}
-            />
-          </FormGridItem>
-          <FormGridItem span={6}>
-            {isChanged ? (
-              <TextField
-                label="Fiyat neden değişti?"
-                isRequired
-                value={draft.manualReason}
-                error={errors["manualReason"]}
-                onChange={(manualReason) => set({ manualReason })}
-              />
-            ) : null}
-          </FormGridItem>
           <FormGridItem span={4}>
             <ChoiceField<Draft["kmLimitMode"]>
               label="Km sınırı"
@@ -580,284 +484,292 @@ const WizardForm = ({
               </FormGridItem>
             </>
           )}
-        </FormGrid>
-      ),
-    },
-    {
-      id: "drivers",
-      label: "Kiracı ve sürücüler",
-      validate: () =>
-        missing({
-          customer: draft.customer === null && "Kiracıyı seçin.",
-          ...(drivers.length === 0
-            ? { drivers: "En az bir sürücü ekleyin." }
-            : {}),
-          ...Object.fromEntries(
-            drivers.flatMap((driver, at) =>
-              Object.entries(
-                missingOfDriver(driver, checked.current.get(driver.key))
-              ).map(([name, message]) => [
-                `drivers.${String(at)}.${name}`,
-                message,
-              ])
-            )
-          ),
-        }),
-      render: () => (
-        <>
-          <FormGrid>
-            {contact !== null && draft.customer === null && (
-              <FormGridItem span={12}>
-                <Alert tone="info">
-                  {`Rezervasyon ${contact.name} adına; henüz kartı yok.`}{" "}
-                  <WriteButton
-                    type="button"
-                    variant={UIVariant.SECONDARY}
-                    size={UISize.XSMALL}
-                    isLoading={opening.isSaving}
-                    onClick={() =>
-                      void act(async () => {
-                        const row = rowOf(
-                          await createRecordClient(
-                            CUSTOMER,
-                            client.answer
-                          ).save({
-                            kind: "person",
-                            name: contact.name,
-                            phone: contact.phone,
-                            ...(contact.idNo === null
-                              ? {}
-                              : { id_no: contact.idNo }),
-                          } as never)
-                        );
-                        withRenter(row as unknown as CustomerCard);
-                      })
-                    }
-                  >
-                    Kartını aç
-                  </WriteButton>
-                </Alert>
-              </FormGridItem>
-            )}
-            <FormGridItem span={6}>
-              <CustomerField
-                label="Kiracı"
-                isRequired
-                value={draft.customer}
-                error={errors["customer"]}
-                onChange={(customer) => {
-                  set({ customer });
-                  if (customer !== null)
-                    void act(async () =>
-                      withRenter(
-                        await call<CustomerCard>(
-                          "party.account:get",
-                          customer.id
-                        )
-                      )
-                    );
-                }}
-              />
-            </FormGridItem>
-            <FormGridItem span={4}>
-              <Field label="Kartı yoksa">
-                {() => <AddCustomer onAdded={withRenter} />}
-              </Field>
-            </FormGridItem>
-            <FormGridItem span={12}>
-              <Field
-                label="Ne için kiralıyor?"
-                hint="Tüketicide Araç Kiralama Yönetmeliği'nin km, teminat ve iptal sınırları uygulanır."
-              >
-                {({ id }) => (
-                  <ChipGroup<"business" | "consumer">
-                    id={id}
-                    label="Ne için kiralıyor?"
-                    options={[
-                      { value: "consumer", label: "Kendisi için (tüketici)" },
-                      { value: "business", label: "İşi için (ticari)" },
-                    ]}
-                    value={isConsumer ? "consumer" : "business"}
-                    onChange={(next) => {
-                      if (next !== null)
-                        set({ isConsumer: next === "consumer" });
-                    }}
-                  />
-                )}
-              </Field>
-            </FormGridItem>
-          </FormGrid>
-          {drivers.map((driver, at) => (
-            <DriverFields
-              key={driver.key}
-              driver={driver}
-              title={at === 0 ? "Sürücü" : `Ek sürücü ${String(at)}`}
-              vehicleClass={vehicleClass as string}
-              pickupOn={startsAt.slice(0, 10)}
-              errors={Object.fromEntries(
-                Object.entries(errors).flatMap(([field, message]) => {
-                  const [list_, place, name] = field.split(".");
-                  return list_ === "drivers" &&
-                    place === String(at) &&
-                    name !== undefined
-                    ? [[name, message]]
-                    : [];
-                })
-              )}
-              onChange={(next) => setDriver(at, next)}
-              onChecked={(answer) => checked.current.set(driver.key, answer)}
-              {...(drivers.length > 1
-                ? { onRemove: () => setDriver(at, null) }
-                : {})}
-            />
-          ))}
-          {errors["drivers"] !== undefined && (
-            <Alert tone="danger">{errors["drivers"]}</Alert>
-          )}
-          <div>
-            <WriteButton
-              type="button"
-              variant={UIVariant.SECONDARY}
-              onClick={() =>
-                set({
-                  drivers: [
-                    ...drivers,
-                    {
-                      key: crypto.randomUUID(),
-                      customer: null,
-                      facts: {},
-                      overrideReason: "",
-                      isKnown: false,
-                    },
-                  ],
-                })
+          <FormGridItem span={6}>
+            <ChoiceField<string>
+              label="Verilecek aracın sınıfı"
+              options={(classes.data ?? []).map(({ id, name }) => ({
+                value: id,
+                label: name,
+              }))}
+              value={vehicleClass}
+              hint={
+                vehicleClass === priceClass
+                  ? "Başka sınıftan araç verilirse fiyat değişmez."
+                  : `${nameOfClass(priceClass)} fiyatıyla verilir.`
               }
-            >
-              {drivers.length === 0 ? "Sürücü ekle" : "Ek sürücü ekle"}
-            </WriteButton>
-          </div>
-        </>
-      ),
-    },
-    {
-      id: "terms",
-      label: "Teminat, özel şartlar ve özet",
-      validate: () =>
-        missing({
-          coverKind: coverKind === null && "Güvencenin türünü seçin.",
-        }),
-      render: () => (
-        <>
-          <FormGrid>
-            <FormGridItem span={6}>
-              <ChoiceField<NonNullable<Draft["coverKind"]>>
-                label="Araç güvencesi"
-                isRequired
-                options={COVER_KINDS}
-                value={coverKind}
-                error={errors["coverKind"]}
-                onChange={(next) => set({ coverKind: next })}
+              onChange={(next) => set({ vehicleClass: next, vehicle: null })}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <TextField
+              label="Teslim yeri"
+              value={draft.pickupPlace}
+              onChange={(pickupPlace) => set({ pickupPlace })}
+              placeholder="Ofis"
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <TextField
+              label="İade yeri"
+              value={draft.returnPlace}
+              onChange={(returnPlace) => set({ returnPlace })}
+              placeholder="Ofis"
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            {hasDeductible ? (
+              <MoneyField
+                label="Kasko muafiyeti"
+                value={draft.coverDeductible}
+                error={errors["coverDeductible"]}
+                hint="Yalnız ticari kiralamada yazılır; hasarda kiracıdan en çok bu tutar istenir."
+                onChange={(coverDeductible) => set({ coverDeductible })}
               />
-            </FormGridItem>
-            <FormGridItem span={6}>
-              {hasDeductible ? (
-                <MoneyField
-                  label="Kasko muafiyeti"
-                  value={draft.coverDeductible}
-                  error={errors["coverDeductible"]}
-                  hint="Yalnız ticari kiralamada yazılır; hasarda kiracıdan en çok bu tutar istenir."
-                  onChange={(coverDeductible) => set({ coverDeductible })}
-                />
-              ) : null}
-            </FormGridItem>
-            <FormGridItem span={6}>
-              <ChoiceField<Draft["fuelPolicy"]>
-                label="Yakıt"
-                options={FUEL_POLICIES}
-                value={draft.fuelPolicy}
-                onChange={(fuelPolicy) => set({ fuelPolicy })}
-              />
-            </FormGridItem>
-            <FormGridItem span={6}>
-              <Checkbox
-                label="Ferdi kaza sigortası var"
-                checked={draft.personalAccident}
-                onChange={(event) =>
-                  set({ personalAccident: event.target.checked })
-                }
-              />
-            </FormGridItem>
-            <FormGridItem span={12}>
-              <TextField
-                label="Özel şartlar"
-                rows={3}
-                value={draft.specialTerms}
-                error={errors["specialTerms"]}
-                placeholder="Araç yurt dışına çıkarılmaz."
-                hint="Genel şartların yanına sözleşmeye basılır."
-                onChange={(specialTerms) => set({ specialTerms })}
-              />
-            </FormGridItem>
-          </FormGrid>
-          <TotalsList
-            testId="rental-summary"
-            items={[
-              {
-                term: "Kiracı",
-                description: draft.customer?.name ?? "–",
-              },
-              {
-                term: "Araç",
-                description:
-                  free
-                    .filter(({ id }) => id === given)
-                    .map(({ plate, title }) => `${plate} · ${title}`)
-                    .join("") || "–",
-              },
-              {
-                term: "Süre",
-                description: isRange
-                  ? `${wallText(startsAt)} – ${wallText(endsAt)}, ${String(days)} gün`
-                  : "–",
-              },
-              {
-                term: "Alınacak teminat",
-                description:
-                  (preview.data?.deposit ?? 0) === 0
-                    ? "Yok"
-                    : `${moneyText(preview.data?.deposit) as string}${preview.data?.depositMost == null ? "" : ` (en çok ${moneyText(preview.data.depositMost) as string})`}`,
-              },
-              {
-                term: isLong ? "Aylık bedel" : "Toplam",
-                description: moneyText(draft.total ?? quote?.total ?? 0),
-                isTotal: true,
-              },
-            ]}
-          />
-        </>
-      ),
-    },
-  ];
-  return (
-    <Wizard
-      title={draft.id === null ? "Yeni kiralama" : "Kiralamayı düzenle"}
-      steps={steps}
-      stepIndex={index}
-      onStepChange={setIndex}
-      finishLabel="Sözleşmeyi kaydet"
-      isDirty={draft !== initial}
-      onFinish={save}
-      onCancel={() =>
-        navigation.navigate(
-          draft.id !== null
-            ? { view: "rental", id: draft.id }
-            : draft.reservation !== null
-              ? { view: "reservation", id: draft.reservation }
-              : { view: "rentals" }
-        )
+            ) : null}
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <ChoiceField<Draft["fuelPolicy"]>
+              label="Yakıt"
+              options={FUEL_POLICIES}
+              value={draft.fuelPolicy}
+              onChange={(fuelPolicy) => set({ fuelPolicy })}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <Checkbox
+              label="Ferdi kaza sigortası var"
+              checked={draft.personalAccident}
+              onChange={(event) =>
+                set({ personalAccident: event.target.checked })
+              }
+            />
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <TextField
+              label="Özel şartlar"
+              rows={3}
+              value={draft.specialTerms}
+              error={errors["specialTerms"]}
+              placeholder="Araç yurt dışına çıkarılmaz."
+              hint="Genel şartların yanına sözleşmeye basılır."
+              onChange={(specialTerms) => set({ specialTerms })}
+            />
+          </FormGridItem>
+        </FormGrid>
       }
       testId="rental-new"
-    />
+    >
+      <FormGrid>
+        <RangeFields
+          range={{ startsAt, endsAt }}
+          onChange={(range) =>
+            set({ ...range, ...(initial.vehicle ? {} : { vehicle: null }) })
+          }
+          errorOf={(field) => errors[field]}
+        />
+        <FormGridItem span={6}>
+          <ChoiceField<string>
+            label={term("vehicleClass")}
+            isRequired
+            options={classOptions}
+            value={priceClass}
+            error={errors["priceClass"] ?? errors["vehicleClass"]}
+            hint="Boş araç sayısı ve tutar seçtiğiniz tarihlere göredir."
+            onChange={(next) =>
+              set({
+                priceClass: next,
+                vehicleClass: next,
+                vehicle: null,
+                total: null,
+                kmLimit: null,
+                extraKmPrice: null,
+              })
+            }
+          />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <ChoiceField<string>
+            label="Araç"
+            isRequired
+            options={free.map(({ id, plate, title }) => ({
+              value: id,
+              label: `${plate} · ${title}`,
+            }))}
+            value={free.some(({ id }) => id === given) ? given : null}
+            error={errors["vehicle"]}
+            hint={
+              vehicles.data?.length === 0
+                ? "Bu sınıfta o tarihlerde boş araç yok."
+                : undefined
+            }
+            onChange={(next) => set({ vehicle: next })}
+          />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <ChoiceField<NonNullable<Draft["coverKind"]>>
+            label="Araç güvencesi"
+            isRequired
+            options={COVER_KINDS}
+            value={coverKind}
+            error={errors["coverKind"]}
+            onChange={(next) => set({ coverKind: next })}
+          />
+        </FormGridItem>
+      </FormGrid>
+      <FormGrid>
+        {contact !== null && draft.customer === null && (
+          <FormGridItem span={12}>
+            <Alert tone="info">
+              {`Rezervasyon ${contact.name} adına; henüz kartı yok.`}{" "}
+              <WriteButton
+                type="button"
+                variant={UIVariant.SECONDARY}
+                size={UISize.XSMALL}
+                isLoading={opening.isSaving}
+                onClick={() =>
+                  void act(async () => {
+                    const row = rowOf(
+                      await createRecordClient(CUSTOMER, client.answer).save({
+                        kind: "person",
+                        name: contact.name,
+                        phone: contact.phone,
+                        ...(contact.idNo === null
+                          ? {}
+                          : { id_no: contact.idNo }),
+                      } as never)
+                    );
+                    withRenter(row as unknown as CustomerCard);
+                  })
+                }
+              >
+                Kartını aç
+              </WriteButton>
+            </Alert>
+          </FormGridItem>
+        )}
+        <FormGridItem span={6}>
+          <CustomerField
+            label="Kiracı"
+            isRequired
+            value={draft.customer}
+            error={errors["customer"]}
+            onChange={(customer) => {
+              set({ customer });
+              if (customer !== null)
+                void act(async () =>
+                  withRenter(
+                    await call<CustomerCard>("party.account:get", customer.id)
+                  )
+                );
+            }}
+          />
+        </FormGridItem>
+        <FormGridItem span={4}>
+          <Field label="Kartı yoksa">
+            {() => <AddCustomer onAdded={withRenter} />}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field
+            label="Ne için kiralıyor?"
+            hint="Tüketicide Araç Kiralama Yönetmeliği'nin km, teminat ve iptal sınırları uygulanır."
+          >
+            {({ id }) => (
+              <ChipGroup<"business" | "consumer">
+                id={id}
+                label="Ne için kiralıyor?"
+                options={[
+                  { value: "consumer", label: "Kendisi için (tüketici)" },
+                  { value: "business", label: "İşi için (ticari)" },
+                ]}
+                value={isConsumer ? "consumer" : "business"}
+                onChange={(next) => {
+                  if (next !== null) set({ isConsumer: next === "consumer" });
+                }}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
+      {drivers.map((driver, at) => (
+        <DriverFields
+          key={driver.key}
+          driver={driver}
+          title={at === 0 ? "Sürücü" : `Ek sürücü ${String(at)}`}
+          vehicleClass={vehicleClass as string}
+          pickupOn={startsAt.slice(0, 10)}
+          errors={Object.fromEntries(
+            Object.entries(errors).flatMap(([field, message]) => {
+              const [list_, place, name] = field.split(".");
+              return list_ === "drivers" &&
+                place === String(at) &&
+                name !== undefined
+                ? [[name, message]]
+                : [];
+            })
+          )}
+          onChange={(next) => setDriver(at, next)}
+          onChecked={(answer) => checked.current.set(driver.key, answer)}
+          {...(drivers.length > 1
+            ? { onRemove: () => setDriver(at, null) }
+            : {})}
+        />
+      ))}
+      {errors["drivers"] !== undefined && (
+        <Alert tone="danger">{errors["drivers"]}</Alert>
+      )}
+      <div>
+        <WriteButton
+          type="button"
+          variant={UIVariant.SECONDARY}
+          onClick={() =>
+            set({
+              drivers: [
+                ...drivers,
+                {
+                  key: crypto.randomUUID(),
+                  customer: null,
+                  facts: {},
+                  overrideReason: "",
+                  isKnown: false,
+                },
+              ],
+            })
+          }
+        >
+          {drivers.length === 0 ? "Sürücü ekle" : "Ek sürücü ekle"}
+        </WriteButton>
+      </div>
+      <FormGrid>
+        <FormGridItem span={6}>
+          <MoneyField
+            label={isLong ? "Aylık bedel (KDV dahil)" : "Toplam (KDV dahil)"}
+            isRequired
+            value={draft.total ?? (isLong ? null : (quote?.total ?? null))}
+            error={errors["total"]}
+            hint={
+              isLong
+                ? "Her ay bu bedel hesaba yazılır."
+                : quote === null
+                  ? "Fiyat listesinde bu sınıfın fiyatı yok."
+                  : `${String(days)} gün, ${quote.tier}: kira ${formatMoney(quote.rental)}${quote.extras.length > 0 ? `, ekler ${formatMoney(quote.extras.reduce((sum, { amount }) => sum + amount, 0))}` : ""}`
+            }
+            onChange={(total) => set({ total })}
+          />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          {isChanged ? (
+            <TextField
+              label="Fiyat neden değişti?"
+              isRequired
+              value={draft.manualReason}
+              error={errors["manualReason"]}
+              onChange={(manualReason) => set({ manualReason })}
+            />
+          ) : null}
+        </FormGridItem>
+      </FormGrid>
+    </NewRecordPage>
   );
 };
 
@@ -927,7 +839,7 @@ const RentalNewPage = ({
       onRetry={load.reload}
     >
       {load.data !== null && (
-        <WizardForm initial={load.data.draft} contact={load.data.contact} />
+        <RentalForm initial={load.data.draft} contact={load.data.contact} />
       )}
     </PatternState>
   );

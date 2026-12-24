@@ -15,6 +15,7 @@ import {
 import { isUnderRegulation } from "./contracts";
 import type { ContractRow, Contracts } from "./contracts";
 import { money } from "./money";
+import { aroundMoney } from "./payments";
 import { chargeLabel } from "./rental-money";
 import { TRIP_TABLE } from "./schema";
 import type { TripWorld } from "./world";
@@ -52,7 +53,7 @@ type Charges = {
 
 /** The renters' charges: a toll, a fine, a difference of the return; each a debt of its own. */
 const createCharges = (
-  { clock, data, services }: TripWorld,
+  { clock, data, hooks, services }: TripWorld,
   contracts: Contracts
 ): Charges => {
   const store = createStore(data, TRIP_TABLE.chargeback);
@@ -196,9 +197,18 @@ const createCharges = (
       const row = need(id);
       if (row.status === "waived")
         throw tripError("WRONG_STATUS", "Bu kayıttan zaten vazgeçilmiş.");
-      if (row.status === "charged" || row.status === "disputed")
-        setDebt(row, 0);
-      store.update(id, row.version, { status: "waived", waive_reason: why });
+      const isAsked = row.status === "charged" || row.status === "disputed";
+      aroundMoney(
+        hooks,
+        isAsked ? contractOf(row.line_id as string).account_id : null,
+        () => {
+          if (isAsked) setDebt(row, 0);
+          store.update(id, row.version, {
+            status: "waived",
+            waive_reason: why,
+          });
+        }
+      );
     },
   };
 };

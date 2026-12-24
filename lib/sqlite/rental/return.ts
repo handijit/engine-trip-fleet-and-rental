@@ -25,9 +25,14 @@ import type {
   HandoverRow,
 } from "../contracts";
 import { id, kurus, reason, wallTime } from "../input";
-import { draftInvoice } from "../invoicing";
+import { HELD } from "../deposits";
+import { PAY_METHODS } from "../money-source";
+import type { DepositRules, SourceRef } from "../money-source";
+import type { Payments } from "../payments";
+import { chargeLabel } from "../rental-money";
 import { quoteExtras } from "../quote";
 import type { TripWorld } from "../world";
+import type { Closing } from "./closing";
 import { createComparison } from "./compare";
 import { refuseBusy, tryQuote } from "./plan";
 
@@ -36,25 +41,38 @@ const RETURN_KINDS = CHARGE_KINDS.map(({ value }) => value).filter(
   (kind) => !["toll", "toll_violation", "traffic_fine"].includes(kind)
 );
 
-/** A refusal of one item of the list, its fields named by the item's place. */
-const atItem = (error: unknown, index: number): unknown =>
-  error instanceof EngineError
-    ? new EngineError(error.message, error.code, {
-        fields: error.fields.map(({ field, message }) => ({
-          field: `items.${String(index)}.${field}`,
-          message,
-        })),
-        details: error.details as Readonly<Record<string, JsonValue>>,
-      })
-    : error;
+/** Runs a part of the closing: its refusal names the fields by the part's own place. */
+const under = <Result>(place: string, run: () => Result): Result => {
+  try {
+    return run();
+  } catch (error) {
+    if (!(error instanceof EngineError)) throw error;
+    throw new EngineError(error.message, error.code, {
+      fields: error.fields.map(({ field, message }) => ({
+        field: `${place}.${field}`,
+        message,
+      })),
+      details: error.details as Readonly<Record<string, JsonValue>>,
+    });
+  }
+};
 
 /** The return's differences, their charging, and the change of a rental that goes on. */
 const returnOperations = (
   world: TripWorld,
-  contracts: Contracts,
-  charges: Charges
+  {
+    charges,
+    closing,
+    contracts,
+    payments,
+  }: {
+    readonly charges: Charges;
+    readonly closing: Closing;
+    readonly contracts: Contracts;
+    readonly payments: Payments;
+  }
 ): OperationTable => {
-  const { clock, deposits, fleet, operations, services, setting } = world;
+  const { deposits, fleet, operations, services, setting } = world;
   const { compare } = createComparison(world, contracts);
 
   /**
@@ -193,6 +211,128 @@ const returnOperations = (
     line: id.optional(),
   });
 
+  type Items = readonly z.infer<typeof item>[];
+  /** The return's differences, each a charge on the renter's account. */
+  const chargeItems = (contract: ContractRow, items: Items): string[] => {
+    const line = contracts.lastLine(contract.id);
+    return items.map(
+      (
+        { line: of = line.id, note, documentNo, outsideCover, ...each },
+        index
+      ) => {
+        const row = contracts.lines.get(of);
+        if (row?.["contract_id"] !== contract.id)
+          throw tripError("INVALID", "Araç bu kiralamanın değil.", "line");
+        const chargeId = charges.add({
+          ...each,
+          vehicle_id: row["vehicle_id"],
+          line_id: of,
+          occurred_at: line.returned_at,
+          source: "return",
+          note,
+          document_no: documentNo,
+          outside_cover: outsideCover,
+        });
+        under(`items.${String(index)}`, () => {
+          charges.charge(chargeId);
+        });
+        return chargeId;
+      }
+    );
+  };
+  const cutRent = (
+    contract: ContractRow,
+    cut: { readonly amount: number; readonly reason: string }
+  ): void => {
+    if (contract.kind === "long_term")
+      throw tripError(
+        "INVALID",
+        "Uzun dönemde kira gün sayısıyla kendiliğinden kesilir.",
+        "rentCut.amount"
+      );
+    const { rent } = rentBasis(contract);
+    if (cut.amount > rent)
+      throw tripError(
+        "INVALID",
+        "İndirim kira bedelini aşamaz.",
+        "rentCut.amount"
+      );
+    const total = contract.total - cut.amount;
+    contracts.update(contract.id, {
+      total,
+      price_manual: true,
+      manual_reason: cut.reason,
+    });
+    const [first] = contracts.linesOf(contract.id);
+    const { at } = contracts.handoverOf(
+      (first as { id: string }).id,
+      "out"
+    ) as HandoverRow;
+    contracts.setDebt(contract, total, at.slice(0, 10));
+    // Rent paid already and taken off now pays the differences.
+    services.party.ledger.settle(contract.account_id as never);
+  };
+
+  /** What a cut of the deposit is for, in the words of the account. */
+  const cutReason = (ref: SourceRef): string => {
+    const kinds = new Map(
+      contracts
+        .chargesOf(ref.id)
+        .map(({ id: charge, kind }) => [charge as string, kind as string])
+    );
+    return [
+      ...new Set(
+        (deposits.sourceOf(ref).deposit as DepositRules)
+          .debts(ref.id)
+          .filter((debt) => contracts.openOf([debt]) > 0)
+          .map(({ id: debt }) => {
+            const kind = kinds.get(debt);
+            return kind === undefined ? "Kira bedeli" : chargeLabel(kind);
+          })
+      ),
+    ].join(", ");
+  };
+  const heldBy = (ref: SourceRef) =>
+    deposits
+      .ofSource(ref)
+      .filter(({ status }) => HELD.includes(status))
+      .map((row) => ({ ...row, left: row.amount - row.captured }));
+  /** Takes what is owed from the deposit and gives the rest back; answers the money's movements. */
+  const endDeposit = (
+    ref: SourceRef,
+    { cut, isTold, giveBack, method }: z.infer<typeof depositEnd>
+  ): string[] => {
+    const movements: (string | null)[] = [];
+    let left = cut;
+    const why = cut > 0 ? cutReason(ref) : "";
+    for (const { id: deposit, left: held } of heldBy(ref)) {
+      const part = Math.min(left, held);
+      if (part === 0) break;
+      movements.push(deposits.capture(deposit, part, why, isTold).movement);
+      left -= part;
+    }
+    if (left > 0)
+      throw tripError("INVALID", "Kesinti tutulan teminatı aşıyor.", "amount");
+    if (giveBack)
+      for (const { id: deposit, kind } of heldBy(ref))
+        movements.push(
+          deposits.giveBack(deposit, kind === "card_hold" ? null : method)
+            .movement
+        );
+    return movements.filter((movement) => movement !== null);
+  };
+
+  const depositEnd = z.object({
+    /** What of the renter's debt is taken from it. */
+    cut: z.number().int().min(0).default(0),
+    /** The renter was told what is cut and why (md. 14/2). */
+    isTold: z.boolean().default(false),
+    /** The rest goes back now; else it stays held. */
+    giveBack: z.boolean().default(false),
+    /** How money goes back; null: the way it came. */
+    method: z.enum(["cash", "wire_transfer"]).nullable().default(null),
+  });
+
   return operationTable(operations, "rental", {
     "rental.return.compare": operation({
       input: z.object({ contract: id }),
@@ -200,92 +340,83 @@ const returnOperations = (
         const contract = contracts.need(contractId);
         if (contract.status !== "returned" && contract.status !== "closed")
           throw tripError("WRONG_STATUS", "Önce aracı iade alın.");
-        return compare(contract);
+        return {
+          ...compare(contract),
+          /** What of its debt the deposit may be cut for now. */
+          depositOwed: deposits.owed({
+            type: TRIP_RECORD_TYPES.contract,
+            id: contractId,
+          }),
+        };
       },
     }),
+    // Hesabı kapat: the differences, the deposit's cut and return and what is collected are
+    // written together or not at all; what is left waits, and the rental closes when nothing is.
     "rental.return.close": operation({
       input: z.object({
         contract: id,
         items: z.array(item).max(100).default([]),
         /** What an early return takes off the rent, with why. */
         rentCut: z.object({ amount: kurus, reason }).nullable().default(null),
+        deposit: depositEnd.nullable().default(null),
+        collect: z
+          .object({ amount: kurus, method: z.enum(PAY_METHODS) })
+          .nullable()
+          .default(null),
       }),
       write: true,
-      run: ({ contract: contractId, items, rentCut }) => {
+      run: ({ contract: contractId, items, rentCut, deposit, collect }) => {
         const contract = contracts.need(contractId);
-        if (contract.status !== "returned" || contract.settled_at !== null)
+        const isSettled = contract.settled_at !== null;
+        if (
+          contract.status !== "returned" ||
+          (isSettled &&
+            (items.length > 0 ||
+              rentCut !== null ||
+              (deposit === null && collect === null)))
+        )
           throw tripError(
             "WRONG_STATUS",
-            contract.settled_at === null
-              ? "Önce aracı iade alın."
-              : "Bu kiralamanın farkları kapatıldı."
+            isSettled
+              ? "Bu kiralamanın farkları kapatıldı."
+              : "Önce aracı iade alın."
           );
-        const line = contracts.lastLine(contractId);
-        const added = items.map(
-          (
-            { line: of = line.id, note, documentNo, outsideCover, ...each },
-            index
-          ) => {
-            const row = contracts.lines.get(of);
-            if (row?.["contract_id"] !== contractId)
-              throw tripError("INVALID", "Araç bu kiralamanın değil.", "line");
-            const chargeId = charges.add({
-              ...each,
-              vehicle_id: row["vehicle_id"],
-              line_id: of,
-              occurred_at: line.returned_at,
-              source: "return",
-              note,
-              document_no: documentNo,
-              outside_cover: outsideCover,
-            });
-            try {
-              charges.charge(chargeId);
-            } catch (error) {
-              throw atItem(error, index);
-            }
-            return chargeId;
-          }
-        );
-        if (rentCut !== null) {
-          if (contract.kind === "long_term")
-            throw tripError(
-              "INVALID",
-              "Uzun dönemde kira gün sayısıyla kendiliğinden kesilir.",
-              "rentCut.amount"
-            );
-          const { rent } = rentBasis(contract);
-          if (rentCut.amount > rent)
-            throw tripError(
-              "INVALID",
-              "İndirim kira bedelini aşamaz.",
-              "rentCut.amount"
-            );
-          const total = contract.total - rentCut.amount;
-          contracts.update(contractId, {
-            total,
-            price_manual: true,
-            manual_reason: rentCut.reason,
-          });
-          contracts.setDebt(
-            contract,
-            total,
-            (
-              contracts.handoverOf(
-                (contracts.linesOf(contractId)[0] as { id: string }).id,
-                "out"
-              ) as HandoverRow
-            ).at.slice(0, 10)
-          );
-        }
-        contracts.update(contractId, { settled_at: clock.now() });
         const ref = { type: TRIP_RECORD_TYPES.contract, id: contractId };
-        const invoice = draftInvoice(world, ref);
+        const added = chargeItems(contract, items);
+        if (rentCut !== null) cutRent(contract, rentCut);
+        const { invoice } = isSettled
+          ? { invoice: null }
+          : closing.settle(contractId);
+        const movements =
+          deposit === null
+            ? []
+            : under("deposit", () => endDeposit(ref, deposit));
+        if (collect !== null)
+          under("collect", () => {
+            if (
+              collect.amount >
+              contracts.openOf(contracts.debtsOf(contracts.need(contractId)))
+            )
+              throw tripError(
+                "INVALID",
+                "Tahsilat kalan borcu aşıyor.",
+                "amount"
+              );
+            movements.push(
+              payments.collect({
+                customer: null,
+                amount: collect.amount,
+                how: collect.method,
+                ref,
+              })
+            );
+          });
+        closing.finish(contractId);
         return {
           charges: added,
-          invoice: invoice?.id ?? null,
-          // What may be cut now, of what is held.
-          suggestedCut: Math.min(deposits.heldOf(ref), deposits.owed(ref)),
+          invoice,
+          papers: movements.map((movement) => payments.paperOf(movement)),
+          isClosed: contracts.need(contractId).status === "closed",
         };
       },
     }),

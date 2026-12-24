@@ -638,8 +638,6 @@ const dealsModule = (
               "creditStatus"
             );
           const date = notaryOn === undefined ? deal["notary_on"] : notaryOn;
-          if (stage === "notary" && date === null)
-            throw tripError("INVALID", "Noter gününü yazın.", "notaryOn");
           store.update(dealId, deal.version, {
             stage,
             credit_status: credit,

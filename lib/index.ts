@@ -2,7 +2,7 @@ export {
   APPRAISAL_STEPS,
   FORM_FIELDS,
   FORM_RECORDS,
-  stockStepsOf,
+  stockFormOf,
 } from "./shared/forms";
 export {
   ATTACHMENT_RECORDS_CHANNEL,

@@ -10,6 +10,11 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- Hesabı kapat (`rental.return.close`): the return's differences, the deposit's cut and return and the
+  collection in one operation. A returned rental closes by itself when nothing is owed or held; one
+  back with no difference, debt or deposit is never asked about. `rental.contract.close` is gone.
+- A new rental, a handover, a return and a vehicle bought are each one page (`NewRecordPage`); the
+  notary's day is asked by the delivery alone.
 - An issued invoice is cancelled alone (`billing.invoice.cancel`): the record, its debt and its payment stay, and a
   draft may be made out to another customer (`billing.invoice.recipient`).
 - Ayarlar › Firma › "KDV oranı" (`vatRate` in the program's definition, %20 by default): what has no card's rate takes it.

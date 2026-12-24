@@ -841,39 +841,6 @@ const contractOperations = (
           });
         },
       }),
-      "rental.contract.close": operation({
-        input: z.object({ contract: id }),
-        write: true,
-        run: ({ contract: contractId }) => {
-          const contract = contracts.need(contractId);
-          if (contract.status !== "returned")
-            throw tripError(
-              "WRONG_STATUS",
-              "Yalnız iadesi alınan kiralama kapatılır."
-            );
-          const open = contracts.openOf(contracts.debtsOf(contract));
-          const held = deposits.heldOf({
-            type: TRIP_RECORD_TYPES.contract,
-            id: contractId,
-          });
-          const waiting = [
-            ...(contract.settled_at === null ? ["iade farkları"] : []),
-            ...(open > 0 ? [`${money(open)} borç`] : []),
-            ...(held > 0 ? [`${money(held)} teminat`] : []),
-          ];
-          if (waiting.length > 0)
-            throw tripError(
-              "BLOCKED",
-              `Kapatmadan önce bitirin: ${waiting.join(", ")}.`,
-              undefined,
-              { waiting }
-            );
-          contracts.update(contractId, {
-            status: "closed",
-            closed_at: clock.now(),
-          });
-        },
-      }),
     }),
   };
 };

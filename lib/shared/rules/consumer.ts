@@ -30,6 +30,17 @@ const daysOfRent = (rent: number, days: number, count: number): number =>
 const maxDeposit = (rent: number, days: number): number =>
   daysOfRent(rent, days, days <= SHORT_STEP_DAYS ? 3 : 7);
 
+/** The kinds of charge a consumer's deposit may be cut for (md. 14/2). */
+const DEPOSIT_CHARGES: readonly string[] = Object.freeze([
+  "toll",
+  "toll_violation",
+  "traffic_fine",
+  "damage",
+  "fuel",
+  "extra_km",
+  "late_return",
+]);
+
 /** What a rental asks for as its deposit: its class's, a consumer's no more than the law lets. */
 const askedDeposit = ({
   asked,
@@ -83,6 +94,7 @@ export {
   askedDeposit,
   cancelCut,
   daysOfRent,
+  DEPOSIT_CHARGES,
   heldUntil,
   isShortConsumer,
   maxDeposit,

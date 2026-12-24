@@ -23,6 +23,7 @@ import { damageMark, id, instantOf, km, reason, wallTime } from "../input";
 import { draftInvoice } from "../invoicing";
 import { TRIP_TABLE } from "../schema";
 import type { TripWorld } from "../world";
+import type { Closing } from "./closing";
 import { depositAskedOf } from "./deposit";
 import { refuseBusy } from "./plan";
 
@@ -67,7 +68,8 @@ type LookRow = Look & {
 /** The vehicle's way to the renter, to another vehicle's place and back. */
 const handoverOperations = (
   world: TripWorld,
-  contracts: Contracts
+  contracts: Contracts,
+  closing: Closing
 ): OperationTable => {
   const { cards, clock, deposits, fleet, operations, outputs, services } =
     world;
@@ -318,7 +320,9 @@ const handoverOperations = (
     accrueRent(world, schedule.id);
   };
 
-  const takeBack = (input: z.infer<typeof back>): { handover: string } => {
+  const takeBack = (
+    input: z.infer<typeof back>
+  ): { handover: string; isClosed: boolean } => {
     const contract = contracts.need(input.contract);
     const line = contracts.lastLine(contract.id);
     if (contract.status !== "open")
@@ -354,7 +358,11 @@ const handoverOperations = (
       endSchedule(contract, returnedAt);
     contracts.notice(contract.id, line.id, "end");
     setVehicle(line.vehicle_id, input.vehicleStatus, input.note);
-    return { handover: slip };
+    closing.settleClean(contract.id);
+    return {
+      handover: slip,
+      isClosed: contracts.need(contract.id).status === "closed",
+    };
   };
   const setVehicle = (vehicle: string, status: string, note: string): void => {
     if (status !== "available")

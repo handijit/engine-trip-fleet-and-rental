@@ -64,6 +64,11 @@ type TripHooks = {
   readonly advances: ((account: string) => readonly (readonly SourceRef[])[])[];
   /** Why an account's debts may not be paid in cash; null: nothing against it. */
   readonly cashGuards: ((account: string) => string | null)[];
+  /**
+   * What follows an account's money: called before it moves, and what that answers after it, so a
+   * record that waited for the money ends and one that no longer has it opens again.
+   */
+  readonly closings: ((account: string) => () => void)[];
 };
 
 const createHooks = (events: EventBus): TripHooks => ({
@@ -74,6 +79,7 @@ const createHooks = (events: EventBus): TripHooks => ({
   moneySources: new Map(),
   advances: [],
   cashGuards: [],
+  closings: [],
 });
 
 export type { MaintenanceDue, TodayFigures, TodayItem, TripEvent, TripHooks };

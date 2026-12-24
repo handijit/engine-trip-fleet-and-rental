@@ -4,7 +4,7 @@ import {
   FORM_FIELDS,
   FORM_RECORDS,
   STOCK_VEHICLE,
-  stockStepsOf,
+  stockFormOf,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { describe, expect, it } from "vitest";
 
@@ -103,15 +103,12 @@ describe("a form", () => {
   });
 
   it("of a vehicle bought asks by whose it is", () => {
+    const asked = (ownership: string): string[] => {
+      const { fields, more } = stockFormOf(ownership);
+      return [...fields, ...more];
+    };
     for (const ownership of ["own", "partnership", "consignment"])
-      expect(
-        strangers(
-          STOCK_VEHICLE.id,
-          stockStepsOf(ownership).flatMap(({ fields }) => fields)
-        )
-      ).toEqual([]);
-    const asked = (ownership: string): string[] =>
-      stockStepsOf(ownership).flatMap(({ fields }) => fields);
+      expect(strangers(STOCK_VEHICLE.id, asked(ownership))).toEqual([]);
     expect(asked("consignment")).toContain("consignor");
     expect(asked("consignment")).not.toContain("purchase_price");
     expect(asked("partnership")).toContain("shares");

@@ -18,7 +18,6 @@ import {
   CreditDialog,
   DeliverDialog,
   NewDealDialog,
-  NotaryDialog,
   stepTo,
 } from "./deal-dialogs";
 
@@ -109,7 +108,7 @@ const DealsPage = ({
   const [isAdding, setAdding] = useState(isAsked);
   const [asked, setAsked] = useState<{
     readonly deal: Deal;
-    readonly step: "credit" | "deliver" | "notary";
+    readonly step: "credit" | "deliver";
   } | null>(null);
   const [round, setRound] = useState(0);
   const close = (): void => setAsked(null);
@@ -219,8 +218,6 @@ const DealsPage = ({
       )}
       {asked === null ? null : asked.step === "credit" ? (
         <CreditDialog deal={asked.deal} onClose={close} onDone={changed} />
-      ) : asked.step === "notary" ? (
-        <NotaryDialog deal={asked.deal} onClose={close} onDone={changed} />
       ) : (
         <DeliverDialog
           deal={asked.deal}

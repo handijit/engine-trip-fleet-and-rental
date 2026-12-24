@@ -56,18 +56,20 @@ const MethodField = ({
   value,
   onChange,
   methods = ["cash", "card", "transfer"],
+  label = "Ödeme türü",
   error,
 }: {
   readonly value: PaymentMethod;
   readonly onChange: (method: PaymentMethod) => void;
   readonly methods?: readonly PaymentMethod[];
+  readonly label?: string;
   readonly error?: string | undefined;
 }): ReactElement => (
-  <Field label="Ödeme türü" error={error}>
+  <Field label={label} error={error}>
     {({ id }) => (
       <ChipGroup<PaymentMethod>
         id={id}
-        label="Ödeme türü"
+        label={label}
         options={METHODS.filter(({ value: way }) => methods.includes(way))}
         value={value}
         onChange={(method) => {

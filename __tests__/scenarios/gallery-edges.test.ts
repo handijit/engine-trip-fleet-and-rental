@@ -324,9 +324,10 @@ describe("a sale", () => {
     expect(
       g.refusal("deals.stage", { deal: deal.id, stage: "credit_pending" })
     ).toBe("INVALID");
-    expect(g.refusal("deals.stage", { deal: deal.id, stage: "notary" })).toBe(
-      "INVALID"
-    );
+    // The notary's day may not be known yet: the delivery asks it.
+    expect(
+      g.refusal("deals.stage", { deal: deal.id, stage: "notary" })
+    ).toBeUndefined();
     expect(g.remove("deals.deal", deal)).toBe("CONFLICT");
     expect(
       g.refusal("stock.returnToOwner", { vehicle: vehicle.id, day: DAY })
