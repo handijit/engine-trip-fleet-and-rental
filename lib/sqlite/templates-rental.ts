@@ -40,12 +40,12 @@ const RENTAL_CONTRACT: TemplateDefinition = {
 {{#if stamp}}<p><strong>{{stamp}}</strong></p>{{/if}}
 <p>No: <strong>{{code}}</strong> · Düzenleme: {{today | day}} · {{copy}}</p>
 ${FIRM}
-<p><strong>Kiracı:</strong> {{renter.name}}, {{renter.idNo | default:"–"}}, {{renter.address | default:"–"}}, {{renter.phone | phone | default:"–"}}{{#if renter.email}}, {{renter.email}}{{/if}}</p>
+<p><strong>Kiracı:</strong> {{renter.name}}, {{renter.idNo | default:"........................"}}, {{renter.address | default:"........................"}}, {{renter.phone | phone | default:"........................"}}{{#if renter.email}}, {{renter.email}}{{/if}}</p>
 <p><strong>Sürücüler:</strong></p>
 {{#each drivers as driver}}
 <p>{{driver.role}}: {{driver.name}} · {{driver.idKind}} {{driver.idNo}}{{#if driver.country}} ({{driver.country}}){{/if}} · doğum {{driver.birthOn | day}} · ehliyet {{driver.licenceNo}}, sınıf {{driver.licenceClass}}, veriliş {{driver.issuedOn | day}}{{#if driver.validUntil}}, geçerlilik {{driver.validUntil | day}}{{/if}} · {{driver.address}}{{#if driver.phone}} · {{driver.phone | phone}}{{/if}}</p>
 {{/each}}
-<p><strong>Araç:</strong> {{vehicle.plate}} · {{vehicle.title}} · {{vehicle.year | default:"–"}} · {{vehicle.gear | default:"–"}} · {{vehicle.fuel | default:"–"}} · teslim km {{vehicle.km | default:"teslimde yazılır"}} · enerji {{vehicle.level | default:"teslimde yazılır"}}</p>
+<p><strong>Araç:</strong> {{vehicle.plate}} · {{vehicle.title}} · {{vehicle.year | default:"........"}} · {{vehicle.gear | default:"........"}} · {{vehicle.fuel | default:"........"}} · teslim km {{vehicle.km | default:"teslimde yazılır"}} · enerji {{vehicle.level | default:"teslimde yazılır"}}</p>
 {{#if changes}}{{#each changes as change}}<p>{{change}}</p>{{/each}}{{/if}}
 <p><strong>Süre:</strong> {{from}} – {{to}} · Teslim: {{pickupPlace | default:"kiraya verenin adresi"}} · İade: {{returnPlace | default:"kiraya verenin adresi"}}</p>
 {{#if extension}}<p><strong>{{extension}}</strong></p>{{/if}}
@@ -59,7 +59,7 @@ ${ACCOUNT_LINE_PARTIAL}
 ${TERMS}
 {{#if specialTerms}}<p style="white-space:pre-line"><strong>Özel şartlar:</strong> {{specialTerms}}</p>{{/if}}
 <div class="hd-keep">
-{{#if isRegulated}}<p>Depozitodan 5. koşulda yazılı tutarların karşılanmasını onaylıyorum. Kiracı imza ........</p>{{/if}}
+{{#if hasDeposit}}<p>Depozitodan 5. koşulda yazılı tutarların karşılanmasını onaylıyorum. Kiracı imza ........</p>{{/if}}
 <p>Sözleşmenin bir nüshasını araç teslim edilmeden aldım.</p>
 ${signs("Kiraya veren", "Kiracı")}
 </div>

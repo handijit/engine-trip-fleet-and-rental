@@ -7,7 +7,6 @@ import { customerStatement } from "@handijitcom/domain-party/sqlite";
 import type { AccountId } from "@handijitcom/domain-party";
 import { damageRows, damageSketchImage } from "@handijitcom/domain-vehicle";
 import type { ObjectId } from "@handijitcom/domain-asset";
-import { toDecimalText } from "@handijitcom/decimal";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   CUSTOMER,
@@ -241,7 +240,6 @@ const registerOutputs = (
           row["consignor"] as string,
           "Aracın sahibi bulunamadı."
         );
-        const commission = row["commission"] as number | null;
         return {
           company,
           ...heading("Taşıt teslim belgesi"),
@@ -274,12 +272,6 @@ const registerOutputs = (
             restriction: said(row["restriction"]),
           },
           price: money(row["consignor_price"] as number),
-          commission:
-            commission === null || commission === 0
-              ? "Yok"
-              : `%${toDecimalText(commission, 2)
-                  .replace(/\.?0+$/, "")
-                  .replace(".", ",")}`,
           until: row["consigned_until"],
         };
       },

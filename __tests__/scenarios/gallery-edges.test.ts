@@ -405,6 +405,9 @@ describe("a sale", () => {
     expect(bare).toContain(
       "garantinin kapsamı dışındadır; nedeni: araç 8 yaşın üstünde"
     );
+    // What nobody entered is written by hand: a signed paper has no dash.
+    expect(bare).toContain("........................");
+    expect(bare).not.toMatch(/, –|şasi –/);
     expect(bare).toContain("Ekspertiz raporu: araç dosyasında.");
     expect(bare).toContain("hasar bilgisi: belirtilmedi");
     const worn = g.open(g.bought({ km: 200_000 }), buyer, 200_000);

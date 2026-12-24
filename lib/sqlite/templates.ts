@@ -104,7 +104,7 @@ const SMALL_PLATE_LABEL = plateLabel("trip.plate-label-40x30", "label-40x30", [
 
 const SLIP_TERMS = [
   "Araç satılmak üzere işletmeye bırakılmıştır; mülkiyeti sahibinde kalır. Satış noterde yapılır.",
-  "Araç satılırsa yukarıdaki tutar, noter satışından sonra sahibine ödenir.",
+  "Araç satılırsa yukarıdaki tutar, noter satışından sonra sahibine ödenir; aracılık ücreti bu tutardan düşülmez.",
   "Süre bitince araç, sahibine geri verilir. Sahibi aracı daha önce de isteyebilir.",
   "İşletme aracı özenle saklar; deneme sürüşü dışında kullanmaz. Araç işletmedeyken doğan arıza ve hasardan işletme sorumludur.",
   "Tarafların bu belgedeki adresleri tebligat adresidir.",
@@ -123,38 +123,38 @@ const CONSIGNMENT_SLIP: TemplateDefinition = {
 <div class="hd-section">01 · İŞLETME</div>
 <div class="hd-boxes">
 ${field("Unvan", "{{company.legalName | default:company.name}}", WIDE)}
-${field("Vergi no", '{{company.taxNumber | default:"–"}}')}
-${field("Yetki belgesi no", '{{licenceNo | default:"–"}}')}
-${field("Adres", '{{company.address | default:"–"}}', " hd-field--3")}
-${field("Telefon", '{{company.phone | default:"–"}}')}
+${field("Vergi no", '{{company.taxNumber | default:"........................"}}')}
+${field("Yetki belgesi no", '{{licenceNo | default:"........................"}}')}
+${field("Adres", '{{company.address | default:"........................"}}', " hd-field--3")}
+${field("Telefon", '{{company.phone | default:"........................"}}')}
 </div>
 <div class="hd-section">02 · ARAÇ SAHİBİ</div>
 <div class="hd-boxes">
 ${field("Ad soyad", "{{owner.name}}", WIDE)}
-${field("Kimlik ya da vergi no", '{{owner.idNo | default:"–"}}')}
-${field("Telefon", '{{owner.phone | phone | default:"–"}}')}
-${field("Adres", '{{owner.address | default:"–"}}', FULL)}
+${field("Kimlik ya da vergi no", '{{owner.idNo | default:"........................"}}')}
+${field("Telefon", '{{owner.phone | phone | default:"........................"}}')}
+${field("Adres", '{{owner.address | default:"........................"}}', FULL)}
 </div>
 <div class="hd-section">03 · ARAÇ</div>
 <div class="hd-boxes">
 ${field("Plaka", "{{vehicle.plate}}", " hd-field--key")}
 ${field("Marka, tip ve model yılı", "{{vehicle.title}}", WIDE)}
-${field("Km", '{{vehicle.km | default:"–"}}')}
-${field("Şasi no", '{{vehicle.vin | default:"–"}}', WIDE)}
-${field("Tescil belgesi", '{{vehicle.registration | default:"–"}}', WIDE)}
+${field("Km", '{{vehicle.km | default:"........................"}}')}
+${field("Şasi no", '{{vehicle.vin | default:"........................"}}', WIDE)}
+${field("Tescil belgesi", '{{vehicle.registration | default:"........................"}}', WIDE)}
 ${field("Boyalı ve değişen parçalar", "{{vehicle.paint}}", FULL)}
 ${field("Sahibinin bildirdiği arıza, hasar ve donanım", "{{vehicle.statement}}", FULL)}
 ${field("Rehin, haciz ve benzeri kısıtlama", "{{vehicle.restriction}}", FULL)}
 ${field("Sahibine ödenecek tutar", "{{price}}", WIDE)}
-${field("Aracılık ücreti", "{{commission}}")}
-${field("İşletmede kalacağı son gün", "{{until | day}}")}
+${field("İşletmede kalacağı son gün", "{{until | day}}", WIDE)}
+${field("Aracılık ücreti", "Satış bedelinin sahibine ödenecek tutarı aşan kısmı. Sahibinden ayrıca ücret alınmaz.", FULL)}
 </div>
 <div class="hd-section">04 · KOŞULLAR</div>
 <ol>
 ${SLIP_TERMS.map((term) => `<li>${term}</li>`).join("\n")}
 </ol>
 <div class="hd-signs">
-<div><div class="hd-sign__title">İşletme</div><div class="hd-sign__caption">{{company.name}}</div></div>
+<div><div class="hd-sign__title">İşletme</div><div class="hd-sign__caption">{{company.legalName | default:company.name}}</div></div>
 <div><div class="hd-sign__title">Araç sahibi</div><div class="hd-sign__caption">{{owner.name}}</div></div>
 </div>
 {{> footer}}

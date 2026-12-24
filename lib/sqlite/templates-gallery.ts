@@ -4,7 +4,7 @@ import type { TemplateDefinition } from "@handijitcom/doc-template";
 import { field, FULL, WIDE } from "./templates";
 
 const signs = (left: string, right: string): string =>
-  `<div class="hd-signs"><div><div class="hd-sign__title">${left}</div><div class="hd-sign__caption">{{company.name}}</div></div>
+  `<div class="hd-signs"><div><div class="hd-sign__title">${left}</div><div class="hd-sign__caption">{{company.legalName | default:company.name}}</div></div>
 <div><div class="hd-sign__title">${right}</div><div class="hd-sign__caption">{{buyer.name}}</div></div></div>`;
 
 /**
@@ -19,16 +19,16 @@ const SALE_PROTOCOL: TemplateDefinition = {
   source: `{{> letterhead}}
 {{#if stamp}}<p><strong>{{stamp}}</strong></p>{{/if}}
 <p>No: <strong>{{code}}</strong> · Tarih: {{today | day}}</p>
-<p><strong>İşletme:</strong> {{company.legalName | default:company.name}}, {{company.address | default:"–"}}, {{company.phone | default:"–"}}, yetki belgesi no {{licenceNo | default:"–"}}</p>
-<p><strong>Alıcı adayı:</strong> {{buyer.name}}, {{buyer.idNo | default:"–"}}, {{buyer.address | default:"–"}}, {{buyer.phone | phone | default:"–"}}</p>
-<p><strong>Araç:</strong> {{vehicle.plate}}, {{vehicle.title}}, şasi {{vehicle.vin | default:"–"}}, {{vehicle.km | default:"–"}}</p>
+<p><strong>İşletme:</strong> {{company.legalName | default:company.name}}, {{company.address | default:"........................"}}, {{company.phone | default:"........................"}}, yetki belgesi no {{licenceNo | default:"........................"}}</p>
+<p><strong>Alıcı adayı:</strong> {{buyer.name}}, {{buyer.idNo | default:"........................"}}, {{buyer.address | default:"........................"}}, {{buyer.phone | phone | default:"........................"}}</p>
+<p><strong>Araç:</strong> {{vehicle.plate}}, {{vehicle.title}}, şasi {{vehicle.vin | default:"........................"}}, {{vehicle.km | default:"........................"}}</p>
 <div class="hd-boxes hd-boxes--3">
 ${field("Satış bedeli", "{{price | money}}", " hd-field--key")}
 ${field("Ödeme yolu", "{{paymentWay}}")}
 ${field("Takas", '{{tradein | default:"Yok"}}')}
 ${field("Alınan kapora", "{{paid | money}}")}
 ${field("Kalan", "{{left | money}}")}
-${field("Öngörülen noter günü", '{{notaryOn | day | default:"–"}}')}
+${field("Öngörülen noter günü", '{{notaryOn | day | default:"........................"}}')}
 </div>
 <ol>
 <li><strong>Bu belge satış sözleşmesi değildir ve aracın mülkiyetini devretmez. Satış yalnız noterde yapılır.</strong></li>

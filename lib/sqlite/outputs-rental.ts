@@ -239,6 +239,8 @@ const registerRentalOutputs = (
         ),
         totalLabel: contract.kind === "long_term" ? "Aylık toplam" : "Toplam",
         total: contract.total,
+        // What it may be used for is agreed to only where one was given.
+        hasDeposit: isRegulated && held.length > 0,
         deposit:
           held.length === 0
             ? "alınmadı"

@@ -134,15 +134,14 @@ describe("the printed outputs", () => {
       "10000000146",
       "Bahar Sok. 3, İstanbul",
       "400.000 TL",
-      "%2,5",
+      "Satış bedelinin sahibine ödenecek tutarı aşan kısmı",
+      "aracılık ücreti bu tutardan düşülmez",
+      // What nobody entered is written by hand: a signed paper has no dash.
+      "Şasi no ........................",
       "22.03.2027",
       "mülkiyeti sahibinde kalır",
     ])
       expect(text).toContain(part);
-    trip.change("stock.vehicle", car, { commission: null });
-    expect(trip.text(trip.print("consignment-slip", car.id).html)).toContain(
-      "Aracılık ücreti Yok"
-    );
     trip.call("stock.returnToOwner", { vehicle: car.id, day: DAY });
     trip.call("outputs.keep", {
       items: [{ output: "consignment-slip", record: car.id }],

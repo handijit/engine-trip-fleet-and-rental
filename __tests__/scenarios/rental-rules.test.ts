@@ -263,7 +263,11 @@ describe("Kiralama Yönetmeliği, a consumer's short rental", () => {
     expect(
       rental.refusal("billing.deposit.take", take("card_hold", tl(3_001)))
     ).toBe("INVALID");
+    const paper = () => rental.text(rental.print("rental-contract", id).html);
+    const agreed = "Depozitodan 5. koşulda yazılı tutarların karşılanmasını";
+    expect(paper()).not.toContain(agreed);
     rental.call("billing.deposit.take", take("card_hold", tl(2_000)));
+    expect(paper()).toContain(agreed);
     // What is held already counts.
     expect(
       rental.refusal("billing.deposit.take", take("card_hold", tl(1_001)))
