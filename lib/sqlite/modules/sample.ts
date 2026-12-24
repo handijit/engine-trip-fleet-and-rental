@@ -94,15 +94,16 @@ const sampleModule = (
   const load = sample[SAMPLE_CHANNELS.load] as OperationTable[string];
   return {
     ...sample,
-    [SAMPLE_CHANNELS.load]: (input) => {
-      const answer = load(input);
-      // The till, the bank and the POS it opened stay the company's: a day counted or money
-      // taken on them after the sample is not the sample's to take away.
-      data.db.exec(
-        "DELETE FROM data_sample WHERE table_name IN ('treasury_account', 'treasury_balance')"
-      );
-      return answer;
-    },
+    [SAMPLE_CHANNELS.load]: (input) =>
+      data.transaction(() => {
+        const answer = load(input);
+        // The till, the bank and the POS it opened stay the company's: a day counted or money
+        // taken on them after the sample is not the sample's to take away.
+        data.db.exec(
+          "DELETE FROM data_sample WHERE table_name IN ('treasury_account', 'treasury_balance')"
+        );
+        return answer;
+      }),
   };
 };
 
