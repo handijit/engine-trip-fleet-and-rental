@@ -123,7 +123,6 @@ describe("the printed outputs", () => {
       purchase_price: null,
       consignor: owner.id,
       consignor_price: tl(400_000),
-      commission: 250,
       consigned_until: "2027-03-22",
     });
     const { html } = trip.print("consignment-slip", car.id);

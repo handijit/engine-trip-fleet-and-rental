@@ -444,10 +444,6 @@ const TABLES = {
       ]),
       consignor_account_id: optionalRef("party_account"),
       consignor_price: optionalScaled("kurus"),
-      commission_pct: {
-        sql: "INTEGER CHECK ($ BETWEEN 0 AND 10000)",
-        spec: { type: "integer", scale: "pct2", nullable: true },
-      },
       list_price: optionalScaled("kurus"),
       min_price: optionalScaled("kurus"),
       km_at_intake: optionalWhole(),
@@ -606,7 +602,7 @@ const TABLES = {
     columns: {
       deal_id: ref("trip_deal"),
       account_id: ref("party_account"),
-      role: choice(["partner", "consignor", "commission", "gallery"]),
+      role: choice(["partner", "consignor", "gallery"]),
       amount: {
         sql: "INTEGER NOT NULL",
         spec: { type: "integer", scale: "kurus" },

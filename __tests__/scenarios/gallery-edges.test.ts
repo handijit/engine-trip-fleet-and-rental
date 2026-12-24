@@ -27,7 +27,6 @@ describe("the distribution", () => {
       price: 1_000,
       cost: 0,
       consignorPrice: 0,
-      commission: 0,
       consignor: "",
       gallery: "g",
       shares: [

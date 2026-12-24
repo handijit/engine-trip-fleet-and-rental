@@ -102,7 +102,6 @@ const FORM_FIELDS = Object.freeze({
     "shares",
     "consignor",
     "consignor_price",
-    "commission",
     "consigned_until",
     "registration_no",
     "owner_statement",
@@ -241,7 +240,6 @@ const OWNERSHIP_FIELDS: Readonly<Record<string, readonly string[]>> = {
   consignment: [
     "consignor",
     "consignor_price",
-    "commission",
     "consigned_until",
     "registration_no",
     "owner_statement",

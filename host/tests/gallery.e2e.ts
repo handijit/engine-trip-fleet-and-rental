@@ -241,7 +241,6 @@ test("S08: a partner's part, and a consigned vehicle's owner", async () => {
     ownership: "consignment",
     consignor: owner.id,
     consignor_price: kurus(500_000),
-    commission: 300,
   });
   const through = async (plate: string, lira: number): Promise<void> => {
     await sell(page, "Alan Kişi", lira);
@@ -260,8 +259,7 @@ test("S08: a partner's part, and a consigned vehicle's owner", async () => {
   await openStock(page, "34 GLR 802");
   await through("34 GLR 802", 550_000);
   await expect(share(page, /Araç Sahibi/)).toContainText("500.000,00");
-  await expect(share(page, /Komisyonumuz/)).toContainText("16.500,00");
-  await expect(share(page, /Bizim payımız/)).toContainText("33.500,00");
+  await expect(share(page, /Bizim payımız/)).toContainText("50.000,00");
   await owes(page, "Ortak Kişi", "32.000,00 TL");
   await owes(page, "Araç Sahibi", "500.000,00 TL");
   await app.close();

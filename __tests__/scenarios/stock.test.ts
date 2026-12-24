@@ -182,7 +182,6 @@ describe("a stock vehicle", () => {
       purchase_price: null,
       consignor: owner.id,
       consignor_price: tl(400_000),
-      commission: 200,
       km: 90_000,
       color: "Gri",
     };

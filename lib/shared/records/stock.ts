@@ -161,13 +161,6 @@ const STOCK_VEHICLE = defineRecord({
     },
     consignor: customer("Aracın sahibi"),
     consignor_price: money("Sahibine ödenecek"),
-    commission: {
-      kind: "number",
-      label: "Komisyon oranı",
-      scale: "pct2",
-      min: 0,
-      max: WHOLE,
-    },
     consigned_until: { kind: "date", label: "Bizde kalacağı son gün" },
     registration_no: {
       kind: "text",

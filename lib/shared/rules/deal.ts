@@ -38,8 +38,6 @@ type DealTerms = {
   /** What the vehicle cost with its expenses; a consigned one's expenses only. */
   readonly cost: number;
   readonly consignorPrice: number;
-  /** `Pct2` of the price. */
-  readonly commission: number;
   readonly consignor: string;
   readonly gallery: string;
   /** Every owner with their share (`Pct2`), the gallery among them. */
@@ -51,30 +49,28 @@ type DealTerms = {
 
 type DealShare = {
   readonly account: string;
-  readonly role: "commission" | "consignor" | "gallery" | "partner";
+  readonly role: "consignor" | "gallery" | "partner";
   readonly amount: number;
 };
 
 /**
  * Who gets what of a sale (engine document section 3.4/6). The profit of a shared vehicle, or its
  * loss, goes by the shares and the kuruş left over to the largest; a consigned one pays its owner
- * and the rest is the gallery's: its commission and what is over it.
+ * and the rest is the gallery's commission.
  */
 const distribute = (deal: DealTerms): readonly DealShare[] => {
   const { price, gallery } = deal;
   if (deal.ownership === "consignment") {
-    const commission = Math.round((price * deal.commission) / WHOLE);
     return [
       {
         account: deal.consignor,
         role: "consignor",
         amount: deal.consignorPrice,
       },
-      { account: gallery, role: "commission", amount: commission },
       {
         account: gallery,
         role: "gallery",
-        amount: price - deal.consignorPrice - commission,
+        amount: price - deal.consignorPrice,
       },
     ];
   }

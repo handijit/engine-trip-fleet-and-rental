@@ -247,9 +247,9 @@ describe("S08: a shared and a consigned vehicle", () => {
     const g = openGallery();
     const owner = g.customer("Araç Sahibi", { kind: "owner" });
     const buyer = g.customer("Alan Kişi");
-    const consigned = (commission: number | null): Row => {
+    const consigned = (plate: string): Row => {
       const vehicle = g.trip.add("stock.vehicle", {
-        plate: `34 KNS ${commission === null ? "11" : "12"}`,
+        plate,
         make: "Fiat",
         model: "Egea",
         model_year: 2021,
@@ -258,16 +258,14 @@ describe("S08: a shared and a consigned vehicle", () => {
         acquired_on: DAY,
         consignor: owner.id,
         consignor_price: tl(500_000),
-        commission,
       });
       g.file(vehicle);
       return vehicle;
     };
-    const deal = g.open(consigned(300), buyer, 550_000);
+    const deal = g.open(consigned("34 KNS 12"), buyer, 550_000);
     expect(g.sharesOf(deal).rows).toMatchObject([
       { role: "consignor", amount: tl(500_000), name: "Araç Sahibi" },
-      { role: "commission", amount: tl(16_500) },
-      { role: "gallery", amount: tl(33_500) },
+      { role: "gallery", amount: tl(50_000) },
     ]);
     const { invoice } = g.deliver(deal);
     expect(g.balance(owner)).toBe(-tl(500_000));
@@ -290,7 +288,7 @@ describe("S08: a shared and a consigned vehicle", () => {
       "Araç sahibine ödenecek -500.000,00 TL"
     );
     // One sold for what its owner gets has no brokerage to invoice.
-    const even = g.open(consigned(null), buyer, 500_000);
+    const even = g.open(consigned("34 KNS 11"), buyer, 500_000);
     expect(g.deliver(even).invoice).toBeNull();
   });
 });

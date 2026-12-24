@@ -142,7 +142,6 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
           ownership: "consignment",
           consignor: owner.id,
           consignor_price: lira(price),
-          commission: 300,
           consigned_until: day(60),
         }
       : {

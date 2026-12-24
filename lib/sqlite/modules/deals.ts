@@ -237,7 +237,7 @@ const dealsModule = (
   /** Writes who gets what; what is a partner's or the owner's goes to their account. */
   const writeShares = (deal: RecordServiceRow, date: string): void => {
     for (const { account, role, amount } of deals.sharesOf(deal)) {
-      const isOurs = role === "gallery" || role === "commission";
+      const isOurs = role === "gallery";
       const row = shares.insert({
         deal_id: deal.id,
         account_id: isOurs ? ownAccount(world) : account,
@@ -595,7 +595,7 @@ const dealsModule = (
             cost: vehicle["cost"],
             rows: (written.length > 0 ? written : deals.sharesOf(deal)).map(
               ({ account, role, amount }) => {
-                const isOurs = role === "gallery" || role === "commission";
+                const isOurs = role === "gallery";
                 return {
                   role,
                   amount,

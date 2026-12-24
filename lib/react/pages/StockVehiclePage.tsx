@@ -75,7 +75,6 @@ type StockVehicle = StockRow & {
   readonly consignor: string | null;
   readonly consignor_name: string | null;
   readonly consigned_until: string | null;
-  readonly commission: number | null;
   readonly location: string | null;
   readonly equipment: string | null;
   readonly listing_no: string | null;
@@ -573,11 +572,6 @@ const SummaryTab = ({
                   text={row.consignor_name}
                   onOpen={open("customer", row.consignor)}
                 />
-              </Fact>
-              <Fact label="Komisyon">
-                {row.commission === null
-                  ? null
-                  : formatPct(row.commission as never)}
               </Fact>
               <Fact label="Bizde kalacağı son gün">
                 {dayText(row.consigned_until)}

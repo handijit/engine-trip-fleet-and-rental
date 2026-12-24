@@ -95,7 +95,6 @@ const createDeals = (world: TripWorld): Deals => {
         price: deal["price"] as number,
         cost: vehicle["cost"] as number,
         consignorPrice: (vehicle["consignor_price"] ?? 0) as number,
-        commission: (vehicle["commission"] ?? 0) as number,
         consignor: vehicle["consignor"] as string,
         // A partnership has written its own share's account already; elsewhere nobody is owed it.
         gallery: world.setting<string>("stock.ownAccount"),

@@ -68,7 +68,6 @@ type Distribution = {
 };
 const ROLES: Readonly<Record<string, string>> = {
   gallery: "Bizim payımız",
-  commission: "Komisyonumuz",
   partner: "Ortak",
   consignor: "Aracın sahibi",
 };

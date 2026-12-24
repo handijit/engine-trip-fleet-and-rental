@@ -25,7 +25,6 @@ import type { TripWorld } from "./world";
 const ROLES: Readonly<Record<string, string>> = {
   partner: "Ortak payı",
   consignor: "Araç sahibine ödenecek",
-  commission: "Komisyon",
   gallery: "Galerinin payı",
 };
 const kmText = (value: unknown): string =>
@@ -240,9 +239,7 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
         ],
         shares: rows.map(({ account, role, amount }) => ({
           name:
-            role === "gallery" || role === "commission"
-              ? company.name
-              : personOf(world, account).name,
+            role === "gallery" ? company.name : personOf(world, account).name,
           role: ROLES[role],
           amount,
         })),
