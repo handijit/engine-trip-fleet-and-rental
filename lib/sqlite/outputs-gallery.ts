@@ -60,8 +60,11 @@ const registerAppraisalOutput = (world: TripWorld): void => {
     code: "appraisal-form",
     layouts: { A4: APPRAISAL_FORM },
     title: (id) => `Değerlendirme formu ${appraisalOf(id)["code"] as string}`,
-    // An offer that was taken or refused stays as it was made.
-    frozen: (id) => appraisalOf(id)["status"] !== "open",
+    // An offer that was taken or refused stays as it was made; one opened again has a new paper.
+    frozen: (id) => {
+      const { status, version } = appraisalOf(id);
+      return status !== "open" && String(version);
+    },
     data: (id, company) => {
       const row = appraisalOf(id);
       if (row["offered_price"] === null)

@@ -374,8 +374,12 @@ const registerRentalOutputs = (
     layouts: { A4: RESERVATION_FORM },
     title: (id) =>
       `Rezervasyon formu ${text(record(RESERVATION.id).get(id)?.["code"])}`,
-    // The paper of a reservation that ended or became a contract stays as it was.
-    frozen: (id) => record(RESERVATION.id).get(id)?.["is_open"] === false,
+    // The paper of a reservation that ended or became a contract stays as it was; one opened again
+    // has a new paper.
+    frozen: (id) => {
+      const row = record(RESERVATION.id).get(id);
+      return row?.["is_open"] === false && String(row.version);
+    },
     data: (id, company) => {
       const row = record(RESERVATION.id).get(id);
       if (row === null) throw tripError("NOT_FOUND", "Rezervasyon bulunamadı.");

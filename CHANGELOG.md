@@ -31,7 +31,9 @@ All notable changes to this package are documented here. The format follows
   file's own tables (`auditPartyMerge`).
 - Ayarlar › Belge seçenekleri: the logo, the phone, the signature boxes and a note, by a rule for each
   document (`lib/sqlite/document-rules.ts`); a contract always has its signatures and its parties.
+- A paper is kept in the step that issues it, whole or not at all; one only looked at follows its
+  record, and one printed or saved as a PDF stays as it was given (`outputs.keep`).
 - "Örnek veriyi sil" is never refused: what the company built on stays, the rest goes.
-- Requires @handijitcom/engine-kit ^2.24.0, @handijitcom/app-kit ^8.17.0, @handijitcom/data ^2.18.0,
+- Requires @handijitcom/engine-kit ^2.24.0, @handijitcom/app-kit ^8.18.0, @handijitcom/data ^2.18.0,
   @handijitcom/doc-template ^1.7.0, @handijitcom/document-theme ^1.8.0, @handijitcom/electron ^2.7.0
-  and @handijitcom/ui ^4.23.0.
+  and @handijitcom/ui ^4.23.1.

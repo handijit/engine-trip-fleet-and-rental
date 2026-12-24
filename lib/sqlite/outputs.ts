@@ -223,8 +223,12 @@ const registerOutputs = (
       code: "consignment-slip",
       layouts: { A4: CONSIGNMENT_SLIP },
       title: (id) => `Taşıt teslim belgesi ${text(stockOf(id)["plate"])}`,
-      // Its record no longer changes once the vehicle has left: nor does its paper.
-      frozen: (id) => stockOf(id)["left_on"] !== null,
+      // Its record no longer changes once the vehicle has left: nor does its paper. A vehicle that
+      // came back from a sale and leaves again has a new one.
+      frozen: (id) => {
+        const { left_on: leftOn, version } = stockOf(id);
+        return leftOn !== null && String(version);
+      },
       data: (id, company) => {
         const row = stockOf(id);
         if (row["ownership"] !== "consignment")

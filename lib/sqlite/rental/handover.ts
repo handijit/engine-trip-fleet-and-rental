@@ -418,7 +418,7 @@ const handoverOperations = (
         const { contract_id: contract } = contracts.lines.require(
           row["line_id"] as string
         );
-        // The sample has no company's facts to print yet; its papers are kept when first opened.
+        // The sample has no company's facts to print yet; its papers are kept when first printed.
         if (!world.hooks.papers.isAsked) return;
         outputs.render({
           output: "rental-contract",

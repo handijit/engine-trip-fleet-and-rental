@@ -144,7 +144,9 @@ describe("the printed outputs", () => {
       "Aracılık ücreti Yok"
     );
     trip.call("stock.returnToOwner", { vehicle: car.id, day: DAY });
-    trip.print("consignment-slip", car.id);
+    trip.call("outputs.keep", {
+      items: [{ output: "consignment-slip", record: car.id }],
+    });
     trip.change("party.account", owner, {
       name: "Başka Ad",
       id_kind: "tckn",
