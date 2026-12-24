@@ -31,7 +31,6 @@ import { damageMark, day, id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
 import { CARD_JOINS, cardSelect, plateSql, vehicleUse } from "../vehicle-card";
 import { ONE_VEHICLE_BINDS, ONE_VEHICLE_MONEY } from "../vehicle-money";
-import { EVERY_ROW } from "../search";
 import type { Named, TripWorld } from "../world";
 
 /** A date no document ends on: an empty one never comes first. */
@@ -47,6 +46,10 @@ const stateSql = (today: string): string => `CASE
     WHERE l.vehicle_id = t.id AND l.status = 'reserved' AND l.deleted_at IS NULL
       AND l.starts_at < '${addDays(today, 1)}') THEN 'reserved'
   ELSE t.status END`;
+
+/** The fleet's own vehicles (`t`): one that is only for sale is the stock's. */
+const IN_FLEET = `(t.class_id IS NOT NULL OR NOT EXISTS (
+  SELECT 1 FROM trip_stock_vehicle k WHERE k.object_id = t.object_id AND k.deleted_at IS NULL))`;
 
 /** Every vehicle an expense may be of: the fleet's and those in stock, by their plates. */
 const everyVehicle = (
@@ -76,9 +79,7 @@ const vehicleRecord = (world: TripWorld): RecordService => {
   const record = tableView(data, {
     table: TRIP_TABLE.vehicle,
     joins: CARD_JOINS,
-    // A vehicle that is only for sale is the stock's.
-    where:
-      "(t.class_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM trip_stock_vehicle k WHERE k.object_id = t.object_id AND k.deleted_at IS NULL))",
+    where: IN_FLEET,
     select: () => `${cardSelect("t")}, t.object_id AS object_id,
       t.class_id AS vehicle_class,
       (SELECT g.name FROM trip_vehicle_class g WHERE g.id = t.class_id) AS vehicle_class_name,
@@ -359,16 +360,17 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
       });
   };
 
-  hooks.today.push(() => {
-    const { rows } = world.record(VEHICLE.id).list({
-      search: "",
-      filters: {},
-      sort: { field: "plate", direction: "asc" },
-      offset: 0,
-      limit: EVERY_ROW,
-    });
-    const count = (...states: string[]): number =>
-      rows.filter((row) => states.includes(row["state"] as string)).length;
+  hooks.today.push((today) => {
+    const states = data.db
+      .prepare(
+        `SELECT ${stateSql(today)} AS state, COUNT(*) AS vehicles FROM trip_vehicle t
+         WHERE t.deleted_at IS NULL AND ${IN_FLEET} GROUP BY 1`
+      )
+      .all() as { state: string; vehicles: number }[];
+    const count = (...asked: string[]): number =>
+      states
+        .filter(({ state }) => asked.includes(state))
+        .reduce((sum, { vehicles }) => sum + vehicles, 0);
     return {
       figures: {
         available: count("available"),

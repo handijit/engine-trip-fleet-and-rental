@@ -59,7 +59,7 @@ const reservationRecord = (world: TripWorld): RecordService => {
     filters: {
       status: "t.status",
       open: (value) => ({
-        sql: `(t.status IN ${OPEN}) = ${value === true ? "1" : "0"}`,
+        sql: `t.status ${value === true ? "IN" : "NOT IN"} ${OPEN}`,
         params: [],
       }),
       "plate-missing": (value) => ({
