@@ -64,7 +64,7 @@ All notable changes to this package are documented here. The format follows
 - A paper is kept in the step that issues it, whole or not at all; one only looked at follows its
   record, and one printed or saved as a PDF stays as it was given (`outputs.keep`).
 - "Örnek veriyi sil" is never refused: what the company built on stays, the rest goes.
-- Requires @handijitcom/engine-kit ^2.28.0, @handijitcom/app-kit ^8.21.0, @handijitcom/data ^2.19.0,
+- Requires @handijitcom/engine-kit ^2.28.0, @handijitcom/app-kit ^8.21.1, @handijitcom/data ^2.19.0,
   @handijitcom/doc-template ^1.8.0, @handijitcom/document-theme ^1.9.0, @handijitcom/electron ^2.7.0,
   @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.0 and @handijitcom/ui ^4.25.0.
 
