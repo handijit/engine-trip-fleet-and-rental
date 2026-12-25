@@ -1,7 +1,7 @@
 {
   "engine": {
     "name": "@handijitcom/engine-trip-fleet-and-rental",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   "program": {
     "menu": "a13f4249f19f32db",

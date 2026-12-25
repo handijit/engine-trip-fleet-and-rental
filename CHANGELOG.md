@@ -6,7 +6,10 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.1] - 2026-12-25
+## [1.0.1] - 2026-12-26
+
+Takes `@handijitcom/app-kit` 8.22.4 and `@handijitcom/domain-party` 1.23.4: ten thousand tolls of one renter are
+charged in a third of the time.
 
 ### Fixed
 
