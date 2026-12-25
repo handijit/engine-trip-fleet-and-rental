@@ -336,6 +336,8 @@ const ChoiceField = <Value extends string>({
         value={value}
         onChange={onChange}
         placeholder="Seçin"
+        // A list with nothing in it does not open: it says so before it is pressed.
+        isDisabled={options.length === 0}
       />
     )}
   </Field>

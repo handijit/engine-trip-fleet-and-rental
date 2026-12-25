@@ -27,7 +27,7 @@ import {
 } from "../kit";
 import { AFTER_RETURN, LookFields, NO_LOOK } from "./look";
 import type { AfterReturn } from "./look";
-import { daysOf, DroppedTotal, standingTotal } from "./typed-total";
+import { DroppedTotal, standingTotal } from "./typed-total";
 import type { TypedTotal } from "./typed-total";
 import type { Line, Rental } from "./types";
 
@@ -126,10 +126,7 @@ const ExtendDialog = ({
                 setTyped(
                   next === null
                     ? null
-                    : {
-                        amount: next,
-                        days: daysOf(span) ?? rental.price.days,
-                      }
+                    : { amount: next, startsAt: rental.startsAt, endsAt }
                 );
                 if (standing === null) setReason("");
               }}

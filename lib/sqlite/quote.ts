@@ -1,5 +1,5 @@
 import type { SeasonRange } from "@handijitcom/domain-pricing";
-import { isNoPrice, seasonOn } from "@handijitcom/domain-pricing";
+import { isNoPrice, LIMITS, seasonOn } from "@handijitcom/domain-pricing";
 import type { RuleRow } from "@handijitcom/domain-pricing";
 import {
   chargedDays,
@@ -102,6 +102,13 @@ const quoteRental = (
   const ranges = seasonRanges(seasons);
   const nameOf = new Map(seasons.map(({ code, name }) => [code, name]));
   const days = rentalDays(startsAt, endsAt, setting("rental.graceMinutes"));
+  // A year half typed ("0002") is thousands of years long: refused before its days are counted.
+  if (days > LIMITS.days)
+    throw tripError(
+      "INVALID",
+      "Fiyat en çok 1.000 gün için hesaplanır; alış ve dönüşü kontrol edin.",
+      "endsAt"
+    );
 
   /** A day's season when the list of that day has a price for it; else the general price. */
   const seasonFor = (on: string): string => {

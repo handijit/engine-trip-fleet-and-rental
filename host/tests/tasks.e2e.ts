@@ -41,7 +41,9 @@ test("a fleet and a gallery from the first start on", async () => {
     await menu(page, "Araçlar");
     await tab(page, /^Araç sınıfları/);
     await button(page, "Hazır listeyi ekle").click();
-    await expect(row(page, /Ekonomi/)).toContainText("21 yaş");
+    await expect(
+      row(page, /Ekonomi/).getByRole("button", { name: "En az yaş 21" })
+    ).toBeVisible();
   });
 
   await test.step("a vehicle is opened", async () => {

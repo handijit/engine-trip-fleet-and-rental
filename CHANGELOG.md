@@ -14,6 +14,9 @@ All notable changes to this package are documented here. The format follows
   day it was sold (`trip_vehicle.sold_json`) and a rental from the hour the vehicle was fetched; a charge is
   income of the day it was written to the renter's account; a sale's cost is what the vehicle cost until its
   delivery, as its partners' shares are.
+- The program answers at once while a day's year is half typed: no price is asked of over 1.000 days.
+- A total typed before the list's price is there stays; a list with nothing to choose from is closed and says why;
+  what is taken off a rental's account at its closing is written without a sign.
 - A read-only program opens no form: Ctrl+N, a help link or a notice says why, and the open screen stays.
 - An extension's days are told when the list has no price for them: a total typed for other days goes, and a
   new one is asked for.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { openRental } from "../support/rental";
 import { attach, tl } from "../support/trip";
@@ -500,6 +500,20 @@ describe("Kiralama Yönetmeliği, a consumer's short rental", () => {
     expect(extend("2027-01-20T12:00")).toBeUndefined();
     expect(extend("2027-01-21T12:00")).toBe("BLOCKED");
   });
+});
+
+it("answers at once while a year is half typed: nothing is priced over the pricing's own limit", () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, [1_200, 1_000, 900, 800, 700]]]);
+  const spy = vi.spyOn(rental.engine().services.pricing, "resolve");
+  const ask = (startsAt: string) =>
+    rental.call("rental.availability.ask", {
+      startsAt,
+      endsAt: "2026-12-26T12:00",
+    });
+  expect(ask("0002-12-22T12:00")).toMatchObject([{ total: null }]);
+  expect(spy).not.toHaveBeenCalled();
+  expect(ask("2026-12-22T12:00")).toMatchObject([{ days: 4 }]);
 });
 
 describe("the same of a commercial renter", () => {

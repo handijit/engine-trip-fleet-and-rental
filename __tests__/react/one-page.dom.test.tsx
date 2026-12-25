@@ -151,6 +151,19 @@ describe("one page", { timeout: 60_000 }, () => {
     return { ...rental, id };
   };
 
+  it("keeps a total typed before the list's price is there", async () => {
+    const { id, out, world } = byHand();
+    out(id);
+    show({ world }, { view: "rental", id });
+    fireEvent.click(await screen.findByRole("button", { name: "Uzat" }));
+    // No answer has come yet: the field is empty.
+    expect(box(/^Yeni toplam/).value).toBe("");
+    fireEvent.change(box(/^Yeni toplam/), { target: { value: "23" } });
+    await screen.findByText(/^4 gün; /);
+    expect(box(/^Yeni toplam/).value).toMatch(/^23/);
+    expect(screen.queryByText(/silindi/)).toBeNull();
+  });
+
   it("lets go of a typed total when the days change, and says so before saving", async () => {
     const { detail, id, world } = byHand();
     show({ world }, { view: "rental-new", contract: id });

@@ -59,7 +59,7 @@ import { draftFromRental, draftFromReservation, draftFromStart } from "./draft";
 import type { Booking, Draft } from "./draft";
 import { DriverFields, driverOf, missingOfDriver } from "./drivers";
 import type { Driver, Eligibility } from "./drivers";
-import { daysOf, DroppedTotal, standingTotal } from "./typed-total";
+import { DroppedTotal, standingTotal } from "./typed-total";
 import type { Rental } from "./types";
 
 type ClassPlace = {
@@ -225,7 +225,7 @@ const RentalForm = ({
   const typed =
     isLong || draft.total === null
       ? null
-      : { amount: draft.total, days: draft.totalDays };
+      : { amount: draft.total, ...draft.totalOf };
   const total = isLong ? draft.total : standingTotal(typed, span);
   const isChanged = !isLong && total !== null && total !== quote?.total;
   const coverKind =
@@ -619,9 +619,11 @@ const RentalForm = ({
             value={free.some(({ id }) => id === given) ? given : null}
             error={errors["vehicle"]}
             hint={
-              vehicles.data?.length === 0
-                ? "Bu sınıfta o tarihlerde boş araç yok."
-                : undefined
+              vehicleClass === null
+                ? "Önce araç sınıfını seçin."
+                : vehicles.data?.length === 0
+                  ? "Bu sınıfta o tarihlerde boş araç yok."
+                  : undefined
             }
             onChange={(next) => set({ vehicle: next })}
           />
@@ -778,7 +780,7 @@ const RentalForm = ({
             onChange={(next) =>
               set({
                 total: next,
-                totalDays: daysOf(span) ?? days,
+                totalOf: { startsAt, endsAt },
                 // What let go of the total before lets go of its reason.
                 ...(total === null ? { manualReason: "" } : {}),
               })

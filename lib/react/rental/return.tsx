@@ -703,10 +703,10 @@ const ReturnForm = ({
               ? [{ term: "Farklar", description: moneyText(total) }]
               : []),
             ...((discount ?? 0) > 0
-              ? [{ term: "İndirim", description: moneyText(-(discount ?? 0)) }]
+              ? [{ term: "İndirim", description: moneyText(discount) }]
               : []),
             ...(cut > 0
-              ? [{ term: "Teminattan düşülen", description: moneyText(-cut) }]
+              ? [{ term: "Teminattan düşülen", description: moneyText(cut) }]
               : []),
             {
               ...(theirs > 0
