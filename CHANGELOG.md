@@ -14,6 +14,8 @@ All notable changes to this package are documented here. The format follows
   day it was sold (`trip_vehicle.sold_json`) and a rental from the hour the vehicle was fetched; a charge is
   income of the day it was written to the renter's account; a sale's cost is what the vehicle cost until its
   delivery, as its partners' shares are.
+- Kiralama geliri and Araç kârlılığı read their own period: a year of 100.000 rentals and 500.000 charges is added
+  up in under a second. A charge keeps the day it was written to the renter's account (`trip_chargeback.charged_on`).
 - The program answers at once while a day's year is half typed: no price is asked of over 1.000 days.
 - A total typed before the list's price is there stays; a list with nothing to choose from is closed and says why;
   what is taken off a rental's account at its closing is written without a sign.

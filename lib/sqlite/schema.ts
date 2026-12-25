@@ -409,12 +409,16 @@ const TABLES = {
       outside_cover: text,
       note: text,
       waive_reason: text,
+      // The day it was written to the renter's account: what it brings is of that day. Empty for
+      // one not asked for, given up, or asked for nothing.
+      charged_on: optionalDay,
     },
     unique: [["source_hash"]],
     index: [["line_id"]],
     // The lists of a fleet's hundreds of thousands: counted and paged out of the index.
     raw: [
-      // A vehicle's charges with what they bring, which the profit report adds up without the rows.
+      // What the reports add up of a period, without the rows.
+      "CREATE INDEX $_charged_idx ON $ (charged_on, vehicle_id, kind, amount, fee_amount, line_id, id) WHERE charged_on IS NOT NULL AND deleted_at IS NULL",
       "CREATE INDEX $_vehicle_idx ON $ (vehicle_id, occurred_at, status, kind, amount, fee_amount, id) WHERE deleted_at IS NULL",
       // What a search asks of a row stands in it, `deleted_at` too: without it SQLite reads the row.
       "CREATE INDEX $_day_idx ON $ (occurred_at, kind, vehicle_id, line_id, search, deleted_at, id) WHERE deleted_at IS NULL",

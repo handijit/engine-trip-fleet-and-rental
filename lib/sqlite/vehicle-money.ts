@@ -9,21 +9,23 @@ const LIVE_DEBT =
 /**
  * What the contracts were charged for the rent and the extras: a short one's whole debt, a long
  * one's months, each with the days it is of. `contracts`: a query of the ids asked for, all without.
+ * `isByDay`: a period is asked for that is short beside the years, so its days are read; `+` keeps
+ * SQLite, which has no statistics here, from reading every rental's debt instead.
  */
-const rentDebts = (contracts?: string): string => {
+const rentDebts = (contracts?: string, isByDay = false): string => {
   const among = (column: string): string =>
     contracts === undefined ? "" : ` AND ${column} IN (${contracts})`;
   return `SELECT m.id AS id, m.source_id AS contract_id, m.date AS day, m.amount AS amount,
     '2000-01-01T00:00' AS from_at, '2999-01-01T00:00' AS to_at
   FROM party_movement m
-  WHERE m.source_type = '${TRIP_RECORD_TYPES.contract}' AND ${LIVE_DEBT}${among("m.source_id")}
+  WHERE ${isByDay ? "+" : ""}m.source_type = '${TRIP_RECORD_TYPES.contract}' AND ${LIVE_DEBT}${among("m.source_id")}
   UNION ALL
   SELECT b.id, k.id, b.date, b.amount, b.period_start || 'T00:00',
     date(b.period_end, '+1 day') || 'T00:00'
   FROM trip_rental_contract k JOIN billingschedule_accrual b ON b.schedule_id = k.billing_schedule_id
   WHERE b.reversal_of IS NULL AND b.reversed_by IS NULL AND b.deleted_at IS NULL${among("k.id")}`;
 };
-const RENT_DEBTS = rentDebts();
+const RENT_DEBTS = rentDebts(undefined, true);
 
 /** The minutes between two wall times, none when the second is not after the first. */
 const minutesSql = (from: string, to: string): string =>
@@ -73,18 +75,8 @@ const CHARGE_INCOME = `CASE WHEN h.kind IN (${PASSED_ON}) THEN h.fee_amount ELSE
 const CHARGE_WITHOUT_VAT = `CASE
   WHEN h.kind IN (${quoted(["toll_violation", "traffic_fine", "damage", "value_loss"])}) THEN ${CHARGE_INCOME}
   ELSE ${withoutVat(CHARGE_INCOME)} END`;
-/**
- * The charges written to a renter's account, `h`, with the debt that says it, `m`: they are of the
- * day they were asked for, not of the road's.
- */
-const chargeDebts = (tables: string): string => `${tables} ON h.id = m.source_id
-  AND h.status IN ('charged', 'disputed') AND h.deleted_at IS NULL`;
-const CHARGE_DEBTS = chargeDebts("party_movement m JOIN trip_chargeback h");
-/** The same read from the charges on, a cross join keeping the order: for one vehicle's few. */
-const VEHICLE_CHARGE_DEBTS = chargeDebts(
-  "trip_chargeback h CROSS JOIN party_movement m"
-);
-const IS_CHARGE_DEBT = `m.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND ${LIVE_DEBT}`;
+/** The charges `h` that stand on a renter's account: of the day they were asked for, not the road's. */
+const IS_CHARGED = "h.charged_on IS NOT NULL AND h.deleted_at IS NULL";
 
 const DEAL_OF_STOCK = `trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id
   WHERE d.stage = 'delivered' AND d.deleted_at IS NULL`;
@@ -97,10 +89,10 @@ const moneyArms = (isOne: boolean): readonly string[] => [
   `SELECT s.id AS id, v.object_id AS object_id, s.day AS day, 'Kira' AS item,
     ${withoutVat("s.amount")} AS income, 0 AS expense
   FROM (${rentShares(isOne ? OF_VEHICLE : undefined)}) s JOIN trip_vehicle v ON v.id = s.vehicle_id`,
-  `SELECT h.id AS id, v.object_id AS object_id, m.date AS day,
+  `SELECT h.id AS id, v.object_id AS object_id, h.charged_on AS day,
     'Yansıtma' AS item, ${CHARGE_WITHOUT_VAT} AS income, 0 AS expense
-  FROM ${isOne ? VEHICLE_CHARGE_DEBTS : CHARGE_DEBTS} JOIN trip_vehicle v ON v.id = h.vehicle_id
-  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_CHARGE_DEBT}`,
+  FROM trip_chargeback h JOIN trip_vehicle v ON v.id = h.vehicle_id
+  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_CHARGED}`,
   `SELECT d.id || ':price' AS id, t.object_id AS object_id, d.delivered_on AS day, 'Satış' AS item,
     d.price AS income, 0 AS expense
   FROM ${DEAL_OF_STOCK}`,
@@ -132,9 +124,8 @@ const MONTHLY_MONEY = moneyArms(false)
 const MONEY_KINDS = moneyArms(false).length;
 
 export {
-  CHARGE_DEBTS,
   CHARGE_INCOME,
-  IS_CHARGE_DEBT,
+  IS_CHARGED,
   LIVE_DEBT,
   minutesSql,
   MONEY_KINDS,

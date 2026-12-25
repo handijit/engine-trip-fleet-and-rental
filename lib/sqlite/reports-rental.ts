@@ -13,9 +13,8 @@ import { accountName } from "./account";
 import { CARD, choices, TITLE, words } from "./report-parts";
 import { plateSql } from "./vehicle-card";
 import {
-  CHARGE_DEBTS,
   CHARGE_INCOME,
-  IS_CHARGE_DEBT,
+  IS_CHARGED,
   LIVE_DEBT,
   minutesSql,
   RENT_DEBTS,
@@ -167,9 +166,9 @@ const rentalIncome = (): ReportDefinition => ({
       SELECT r.id || ':extras', r.day, ${contractColumns("'Ek kalem'", EXTRAS)}, ${NO_REASON}
       FROM (${RENT_DEBTS}) r JOIN trip_rental_contract k ON k.id = r.contract_id WHERE ${EXTRAS} > 0
       UNION ALL
-      SELECT h.id, m.date, ${contractColumns("'Yansıtma'", CHARGE_INCOME)}, ${NO_REASON}
-      FROM ${CHARGE_DEBTS} JOIN trip_rental_line l ON l.id = h.line_id
-      JOIN trip_rental_contract k ON k.id = l.contract_id WHERE ${IS_CHARGE_DEBT} AND ${CHARGE_INCOME} > 0
+      SELECT h.id, h.charged_on, ${contractColumns("'Yansıtma'", CHARGE_INCOME)}, ${NO_REASON}
+      FROM trip_chargeback h JOIN trip_rental_line l ON l.id = h.line_id
+      JOIN trip_rental_contract k ON k.id = l.contract_id WHERE ${IS_CHARGED} AND ${CHARGE_INCOME} > 0
       UNION ALL
       SELECT m.id, m.date, b.code, ${accountName("m.account_id")},
         (SELECT c.name FROM trip_vehicle_class c WHERE c.id = b.class_id), ${words("b.channel", CHANNELS)},

@@ -1,5 +1,5 @@
 // S12: 300 vehicles, 100,000 contracts, 500,000 tolls and fines, 20,000 cards of stock, and an HGS
-// file of 10,000 lines read over them. Run by hand (`VOLUME=1 npx vitest run volume`).
+// file of 10,000 lines read over them, without ANALYZE as in a program. Run by hand (`VOLUME=1 npx vitest run volume`).
 import { performance } from "node:perf_hooks";
 
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
@@ -102,8 +102,8 @@ it.runIf(process.env["VOLUME"] === "1")(
     const per = Math.ceil(CONTRACTS / VEHICLES);
     const charge = db.prepare(
       `INSERT INTO trip_chargeback (id, version, created_at, updated_at, kind, vehicle_id, occurred_at,
-         amount, fee_amount, source, source_hash, line_id, status, place, search)
-       VALUES (?, ${stamp}, ?, ?, ?, 4850, 1000, 'file', ?, ?, ?, 'Kurtköy – Gebze', 'kurtkoy gebze')`
+         amount, fee_amount, source, source_hash, line_id, status, charged_on, place, search)
+       VALUES (?, ${stamp}, ?, ?, ?, 4850, 1000, 'file', ?, ?, ?, ?, 'Kurtköy – Gebze', 'kurtkoy gebze')`
     );
     const debt = db.prepare(
       `INSERT INTO party_movement (id, version, created_at, updated_at, account_id, date, due_date, kind,
@@ -183,7 +183,8 @@ it.runIf(process.env["VOLUME"] === "1")(
           `${from.slice(0, 11)}${String(11 + toll)}:15`,
           `H${String(index)}-${String(toll)}`,
           lineId,
-          offset < -30 ? "charged" : "matched"
+          offset < -30 ? "charged" : "matched",
+          offset < -30 ? from.slice(0, 10) : null
         );
         if (offset < -30) owe("trip.chargeback", chargeId, 5_850);
       }
@@ -322,38 +323,46 @@ it.runIf(process.env["VOLUME"] === "1")(
       ],
       ["charges", 300, read("charges.chargeback:list", { limit: 100 })],
       ["a vehicle's profit", 300, read("vehicles.profit", { vehicle: clio })],
-      ["stock report", 2_000, report("stock")],
+      ["stock report", 1_000, report("stock")],
       [
         "occupancy, a year",
-        2_000,
+        1_000,
         report("occupancy", {
           period: { from: "2026-01-01", to: "2026-12-31" },
         }),
       ],
       [
         "profit, a month",
-        2_000,
+        1_000,
         report("vehicle-profit", {
           period: { from: "2026-12-01", to: "2026-12-31" },
         }),
       ],
       [
         "profit, a year",
-        2_000,
+        1_000,
         report("vehicle-profit", {
           period: { from: "2026-01-01", to: "2026-12-31" },
         }),
       ],
       [
         "income, a month",
-        2_000,
+        1_000,
         report("rental-income", {
           period: { from: "2026-12-01", to: "2026-12-31" },
         }),
       ],
+      // All 100,000 contracts and their charges, row by row.
+      [
+        "income, a year",
+        3_000,
+        report("rental-income", {
+          period: { from: "2026-01-01", to: "2026-12-31" },
+        }),
+      ],
       [
         "charges report, a month",
-        2_000,
+        1_000,
         report("charges", { period: { from: "2026-12-01", to: "2026-12-31" } }),
       ],
     ];

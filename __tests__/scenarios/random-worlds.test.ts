@@ -649,6 +649,17 @@ const INVARIANTS: readonly Invariant<World>[] = [
     },
   },
   {
+    name: "a charge keeps the day of its debt, and none without one",
+    check: (world) =>
+      all<Id>(
+        world,
+        `SELECT h.id AS id FROM trip_chargeback h LEFT JOIN party_movement m
+           ON m.source_type = 'trip.chargeback' AND m.source_id = h.id AND m.side = 'debit'
+             AND m.reversal_of IS NULL AND m.reversed_by IS NULL AND m.deleted_at IS NULL
+         WHERE h.charged_on IS NOT m.date`
+      ).map(({ id }) => id),
+  },
+  {
     // 1: a plate is booked once at a time, and the class is never sold twice.
     name: "no vehicle is with two renters",
     check: (world) => {

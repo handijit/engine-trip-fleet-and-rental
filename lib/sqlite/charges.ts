@@ -180,7 +180,11 @@ const createCharges = (
       throw tripError("WRONG_STATUS", "Bu kayıt zaten yansıtılmış.");
     const isRegulated = isUnderRegulation(contractOf(line));
     const added = isRegulated ? 0 : fee;
-    store.update(id, version, { status: "charged", fee_amount: added });
+    store.update(id, version, {
+      status: "charged",
+      fee_amount: added,
+      charged_on: amount + added > 0 ? clock.today() : null,
+    });
     const row = need(id);
     if (isRegulated) checkRegulated(row, line);
     checkCover(row, line);
@@ -207,6 +211,7 @@ const createCharges = (
           store.update(id, row.version, {
             status: "waived",
             waive_reason: why,
+            charged_on: null,
           });
         }
       );
