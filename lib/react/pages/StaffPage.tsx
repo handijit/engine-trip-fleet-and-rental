@@ -40,17 +40,16 @@ const COLUMNS: readonly DataTableColumn<Employee>[] = [
     label: "İşe giriş",
     render: (row) => dayText(row.hired_on) ?? "–",
   },
+  {
+    key: "active",
+    label: "Durum",
+    render: (row) => (
+      <StatusBadge tone={row.active ? "success" : "neutral"}>
+        {row.active ? "Çalışıyor" : "Ayrıldı"}
+      </StatusBadge>
+    ),
+  },
 ];
-/** Whether they work here: said where both are listed; the other tabs hold one kind alone. */
-const STATE: DataTableColumn<Employee> = {
-  key: "active",
-  label: "Durum",
-  render: (row) => (
-    <StatusBadge tone={row.active ? "success" : "neutral"}>
-      {row.active ? "Çalışıyor" : "Ayrıldı"}
-    </StatusBadge>
-  ),
-};
 const TABS = [
   { id: "active", label: "Çalışan", filters: { active: true } },
   { id: "left", label: "Ayrılan", filters: { active: false } },
@@ -91,7 +90,7 @@ const StaffPage = ({
             filters,
             noun: "personel",
             placeholder: "Ad, görev ya da telefon",
-            columns: id === "all" ? [...COLUMNS, STATE] : COLUMNS,
+            columns: COLUMNS,
             onOpen: setOpened,
             hint: "Satıra tıklayınca bilgileri açılır",
             empty:

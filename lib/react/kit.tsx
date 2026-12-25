@@ -42,6 +42,8 @@ type Page<Row> = {
   readonly total: number;
   /** The count of a search stopped at its limit: there are more than `total`. */
   readonly isTotalCapped?: boolean;
+  /** How many of the rows only stay where a cell of theirs was written; `total` has them not. */
+  readonly kept?: number;
 };
 type Named = { readonly id: string; readonly name: string };
 type Option = { readonly value: string; readonly label: string };
@@ -478,10 +480,12 @@ const Fact = ({
 /** "12 araç", or how many of them are drawn when the list is longer; "10.000+" where a count stopped. */
 const countText = (page: Page<unknown> | null, noun: string): string => {
   if (page === null) return "";
-  const { rows, total } = page;
+  const { rows, total, kept = 0 } = page;
   const all = `${totalText(page)} ${noun}`;
-  return total > rows.length
-    ? `${all}; ilk ${String(rows.length)} gösteriliyor, aramayla daraltın`
+  // A row that only stays where it was edited is not of the total.
+  const answered = rows.length - kept;
+  return total > answered
+    ? `${all}; ilk ${String(answered)} gösteriliyor, aramayla daraltın`
     : all;
 };
 

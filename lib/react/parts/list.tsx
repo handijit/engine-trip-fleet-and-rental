@@ -1,6 +1,10 @@
 import { ListPage, WriteButton } from "@handijitcom/app-kit/react";
 import type { ListPageProps } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useLoad,
+  useMoreList,
+} from "@handijitcom/app-kit/program-react";
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { TableCheckbox, UISize, UIVariant } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
@@ -50,6 +54,24 @@ type ListTab = TabOf<AnyRow>;
 const listTab = <Row extends AnyRow>(tab: TabOf<Row>): ListTab =>
   tab as unknown as ListTab;
 
+const channelOf = ({ channel, idOf }: ListTab): string =>
+  idOf === undefined ? `${channel}:list` : channel;
+/** What a tab asks for: an operation of its own takes the search alone. */
+const askedOf = (
+  { filters = {}, idOf, sort }: ListTab,
+  search = ""
+): Readonly<Record<string, unknown>> => ({
+  // Only a search stops counting; a tab's own number stays exact.
+  ...(search === "" ? {} : { search }),
+  ...(idOf === undefined
+    ? {
+        ...(search === "" ? {} : { countLimit: LIST_COUNT_LIMIT }),
+        ...(sort === undefined ? {} : { sort }),
+        filters,
+      }
+    : {}),
+});
+
 /** A list by tabs, each counted, with one search box over the tab on screen. */
 const TabbedList = ({
   title,
@@ -78,45 +100,33 @@ const TabbedList = ({
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const current = tabs.find(({ id }) => id === tab) ?? (tabs[0] as ListTab);
-  const read = async (
-    { channel, filters = {}, idOf, sort }: ListTab,
-    limit: number,
-    text = ""
-  ): Promise<Page<AnyRow>> => {
-    const asked = { ...(text === "" ? {} : { search: text }), limit };
-    if (idOf === undefined)
-      return call(`${channel}:list`, {
-        ...asked,
-        // Only a search stops counting; a tab's own number stays exact.
-        ...(text === "" ? {} : { countLimit: LIST_COUNT_LIMIT }),
-        ...(sort === undefined ? {} : { sort }),
-        filters,
-      });
-    const page = await call<Page<AnyRow>>(channel, asked);
-    return {
-      ...page,
-      rows: page.rows.map((row) => ({ ...row, id: idOf(row) })),
-    };
-  };
   const counts = useLoad(
     async () =>
       Object.fromEntries(
         await Promise.all(
-          tabs.map(async (each) => [each.id, (await read(each, 1)).total])
+          tabs.map(async (each) => {
+            const { total } = await call<Page<AnyRow>>(channelOf(each), {
+              ...askedOf(each),
+              limit: 1,
+            });
+            return [each.id, total];
+          })
         )
       ) as Readonly<Record<string, number>>,
     [round]
   );
-  const list = useLoad(
-    async () => ({
-      tab: current.id,
-      page: await read(current, LIST_LIMIT, search),
-    }),
-    [current.id, search, round]
+  // A row whose cell was written stays in its place until the tab or the search changes.
+  const list = useMoreList<AnyRow>(
+    channelOf(current),
+    askedOf(current, search),
+    [round],
+    { pageSize: LIST_LIMIT }
   );
-  // The rows of the tab before are another record's: they are not drawn with this one's columns.
-  const shown = list.data?.tab === current.id ? list.data.page : null;
-  const rows = shown?.rows ?? [];
+  const shown = list.data;
+  const { idOf } = current;
+  const rows = (shown?.rows ?? []).map((row) =>
+    idOf === undefined ? row : { ...row, id: idOf(row) }
+  );
   // What left the list (paid, given up) is no longer ticked.
   const chosen = rows.filter(({ id }) => picked.has(id));
   const { bulk } = current;
@@ -189,7 +199,7 @@ const TabbedList = ({
       isLoading={shown === null && list.error === null}
       error={list.error}
       onRetry={list.reload}
-      isEmpty={shown?.rows.length === 0}
+      isEmpty={shown !== null && rows.length === 0}
       isFiltered={search !== ""}
       onClearFilter={() => setSearch("")}
       empty={current.empty}

@@ -245,4 +245,32 @@ describe("the tables", { timeout: 120_000 }, () => {
     ).toBeTruthy();
     expect(screen.queryByRole("option", { name: "Ayrılan Kişi" })).toBeNull();
   });
+
+  it("keep the one whose Durum was unticked in Çalışan until the tab is left", async () => {
+    const trip = openTrip({ program: PROGRAM });
+    trip.add("staff.employee", { name: "Ela Demir", active: true });
+    trip.add("staff.employee", { name: "Can Kaya", active: true });
+    show(trip, { view: "staff" });
+    const works = async () => {
+      const row = (await screen.findByText("Ela Demir")).closest("tr");
+      return within(row as HTMLElement).findByRole("checkbox");
+    };
+    const tab = (name: RegExp) => screen.findByRole("tab", { name });
+    fireEvent.click(await works());
+    await tab(/Çalışan.*1/);
+    expect(await works()).toHaveProperty("checked", false);
+    // The one who only stays is not counted.
+    expect(screen.getByText("1 personel")).toBeTruthy();
+    fireEvent.click(await works());
+    await tab(/Çalışan.*2/);
+    expect(await works()).toHaveProperty("checked", true);
+    fireEvent.click(await works());
+    await tab(/Çalışan.*1/);
+    fireEvent.click(await tab(/Ayrılan/));
+    await waitFor(() => expect(screen.queryByText("Can Kaya")).toBeNull());
+    expect(await screen.findByText("Ela Demir")).toBeTruthy();
+    fireEvent.click(await tab(/Çalışan/));
+    await screen.findByText("Can Kaya");
+    await waitFor(() => expect(screen.queryByText("Ela Demir")).toBeNull());
+  });
 });

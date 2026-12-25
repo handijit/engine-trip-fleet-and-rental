@@ -17,6 +17,7 @@ All notable changes to this package are documented here. The format follows
 - Kiralama geliri and Araç kârlılığı read their own period: among 100.000 rentals and 500.000 charges a month's
   income and a year's profit are added up in under a second, a year's income in under three. A charge keeps the day it was written to the renter's account (`trip_chargeback.charged_on`).
 - The program answers at once while a day's year is half typed: no price is asked of over 1.000 days.
+- A row whose cell was written stays in its place until the tab or the search changes, though it fits the tab no more.
 - A total typed before the list's price is there stays; a list with nothing to choose from is closed and says why;
   what is taken off a rental's account at its closing is written without a sign.
 - A read-only program opens no form: Ctrl+N, a help link or a notice says why, and the open screen stays.
@@ -73,9 +74,9 @@ All notable changes to this package are documented here. The format follows
 - A paper is kept in the step that issues it, whole or not at all; one only looked at follows its
   record, and one printed or saved as a PDF stays as it was given (`outputs.keep`).
 - "Örnek veriyi sil" is never refused: what the company built on stays, the rest goes.
-- Requires @handijitcom/engine-kit ^2.28.0, @handijitcom/app-kit ^8.21.1, @handijitcom/data ^2.19.0,
+- Requires @handijitcom/engine-kit ^2.28.0, @handijitcom/app-kit ^8.22.0, @handijitcom/data ^2.19.0,
   @handijitcom/doc-template ^1.8.0, @handijitcom/document-theme ^1.9.0, @handijitcom/electron ^2.7.0,
-  @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.0 and @handijitcom/ui ^4.25.0.
+  @handijitcom/domain-attachment ^2.0.0, @handijitcom/domain-product ^4.0.1 and @handijitcom/ui ^4.25.0.
 
 ### Fixed
 
