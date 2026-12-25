@@ -13,6 +13,10 @@ All notable changes to this package are documented here. The format follows
 - A rental with a toll or a fine on its invoice's draft is made longer, brought back or charged again: the draft
   that was let go of was still read for its lines, and the operation stopped with "Cannot destructure property
   'type'".
+- A stock vehicle with a sale is not removed, a cancelled sale too: the sale's page could not be opened afterwards.
+  The delivery of a sale is not taken back once the vehicle taken in part payment had a sale of its own.
+- Only a vehicle nothing was ever written on is removed: one in the workshop, with a maintenance, a plan, a damage
+  or a paper stays, as one with a rental, a booking, a toll or an expense did.
 
 ## [1.0.0] - 2026-12-25
 

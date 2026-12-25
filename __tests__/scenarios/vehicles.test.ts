@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DAY, openTrip, rent, tl } from "../support/trip";
+import { attach, DAY, openTrip, rent, tl } from "../support/trip";
 import type { Row, Trip } from "../support/trip";
 
 const VEHICLE = "vehicles.vehicle";
@@ -13,7 +13,104 @@ const open = () => {
 };
 const states = (trip: Trip, filters: object): unknown[] =>
   trip.list(VEHICLE, { filters }).rows.map((row) => row["plate"]);
+/** What each use of a vehicle does to its card, a booking and an expense taken back since. */
+const USES: readonly (readonly [
+  string,
+  (trip: Trip, vehicle: string, vehicleClass: string) => void,
+])[] = [
+  [
+    "a cancelled booking",
+    (trip, vehicle, vehicleClass) => {
+      const booking = trip.add("rental.reservation", {
+        contact_name: "Veli Can",
+        phone: "0532 777 11 22",
+        vehicle_class: vehicleClass,
+        vehicle,
+        pickup_at: "2027-01-10T10:00",
+        return_at: "2027-01-12T10:00",
+        channel: "phone",
+      });
+      trip.call("rental.reservation.cancel", {
+        reservation: booking.id,
+        reason: "Vazgeçti",
+      });
+    },
+  ],
+  [
+    "a toll the company paid",
+    (trip, vehicle) => {
+      const toll = trip.add("charges.chargeback", {
+        charge_kind: "toll",
+        vehicle,
+        occurred_at: `${DAY}T00:30`,
+        amount: tl(50),
+      });
+      trip.call("charges.waive", { charges: [toll.id], reason: "Bizden" });
+    },
+  ],
+  [
+    "an expense taken back",
+    (trip, vehicle) => {
+      const expense = trip.add(EXPENSE, {
+        vehicle,
+        expense_kind: "repair",
+        spent_on: DAY,
+        amount: tl(100),
+      });
+      trip.call("vehicles.expense.reverse", { expense: expense.id });
+    },
+  ],
+  [
+    "days in the workshop",
+    (trip, vehicle) => {
+      trip.call("upkeep.send", {
+        vehicle,
+        note: "Fren",
+        until: "2027-01-12T10:00",
+      });
+    },
+  ],
+  [
+    "a maintenance plan",
+    (trip, vehicle) => {
+      trip.call("upkeep.plan.set", {
+        vehicle,
+        name: "Periyodik bakım",
+        everyMonths: 12,
+        everyKm: null,
+      });
+    },
+  ],
+  [
+    "a damage marked",
+    (trip, vehicle) => {
+      trip.call("vehicles.damage.mark", {
+        vehicle,
+        marks: [{ partCode: "hood", kind: "dented", size: "small" }],
+      });
+    },
+  ],
+  [
+    "a paper",
+    (trip, vehicle) => {
+      attach(trip, "trip.vehicle", vehicle, "Ruhsat");
+    },
+  ],
+];
+
 describe("a vehicle", () => {
+  it("is removed when nothing was ever written on it", () => {
+    const { trip, economy } = open();
+    expect(trip.remove(VEHICLE, trip.vehicle(economy))).toBeUndefined();
+  });
+
+  it.each(USES)("is not removed from under %s", (_, write) => {
+    const { trip, economy } = open();
+    const clio = trip.vehicle(economy);
+    write(trip, clio.id, economy.id);
+    expect(trip.remove(VEHICLE, clio)).toBe("CONFLICT");
+  });
+
   it("keeps the registry's, the profile's and the engine's own fields on one card", () => {
     const { trip, economy } = open();
     const clio = trip.vehicle(economy, {
@@ -127,8 +224,8 @@ describe("a vehicle", () => {
       off: 1,
     });
     expect(trip.remove(VEHICLE, out)).toBe("CONFLICT");
-    expect(trip.remove(VEHICLE, shop)).toBeUndefined();
-    expect(trip.list(VEHICLE).total).toBe(3);
+    expect(trip.remove(VEHICLE, shop)).toBe("CONFLICT");
+    expect(trip.list(VEHICLE).total).toBe(4);
   });
 
   it("says which papers end soon, on Bugün too", () => {

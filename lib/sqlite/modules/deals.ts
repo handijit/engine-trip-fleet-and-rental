@@ -33,7 +33,7 @@ import { day, id, km as kmInput, reason } from "../input";
 import { draftInvoice } from "../invoicing";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
-import { plateSql, withStatus } from "../vehicle-card";
+import { hasDeal, plateSql, withStatus } from "../vehicle-card";
 import { DELIVERED } from "../reports-gallery";
 import type { TakenBack } from "../vehicle-money";
 import type { TripWorld } from "../world";
@@ -404,15 +404,18 @@ const dealsModule = (
     if (isBack)
       return "Araç yeniden stoğa alınmış; önceki satışın teslimi geri alınmaz.";
     if (deal["tradein"] === null) return null;
+    const taken = appraisals.need(deal["tradein"] as string)[
+      "stock_vehicle"
+    ] as string;
     const { status, spent } = data.db
       .prepare(
         `SELECT t.status, ${EXPENSES} AS spent FROM trip_stock_vehicle t WHERE t.id = ?`
       )
-      .get(
-        appraisals.need(deal["tradein"] as string)["stock_vehicle"] as string
-      ) as { status: string; spent: number };
+      .get(taken) as { status: string; spent: number };
     if (status !== "in_stock")
       return "Takasla alınan araç kaporalı ya da satılmış; önce o satışı geri alın.";
+    if (hasDeal(data, taken))
+      return "Takasla alınan aracın iptal edilmiş bir satışı var; teslim geri alınmaz.";
     return spent === 0
       ? null
       : "Takasla alınan araca masraf yazılmış; önce masrafları geri alın.";

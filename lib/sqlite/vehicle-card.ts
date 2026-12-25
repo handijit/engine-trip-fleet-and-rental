@@ -6,7 +6,10 @@ import type { DataContext } from "@handijitcom/data/sqlite";
 import type { ObjectId } from "@handijitcom/domain-asset";
 import { formatPlate, plateKey } from "@handijitcom/domain-vehicle";
 import type { Vehicle, VehicleBody } from "@handijitcom/domain-vehicle";
-import { tripError } from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  TRIP_RECORD_TYPES,
+  tripError,
+} from "@handijitcom/engine-trip-fleet-and-rental";
 
 import { TRIP_TABLE } from "./schema";
 import type { TripServices } from "./services";
@@ -80,13 +83,28 @@ const cardWords = (value: Value): string => {
   ].join(" ");
 };
 
-/** The rows a vehicle cannot be removed from under, each with what the user reads. */
+/**
+ * What a vehicle cannot be removed from under, each with what the user reads. Only a card opened by
+ * mistake goes, and then it never was: a booking or a sale cancelled since is a use all the same.
+ */
 const USES: readonly (readonly [string, string])[] = [
   ["trip_rental_line WHERE vehicle_id = ?1", "Kiralaması"],
   ["trip_reservation WHERE vehicle_id = ?1", "Rezervasyonu"],
   ["trip_chargeback WHERE vehicle_id = ?1", "Cezası ya da geçişi"],
   ["trip_vehicle_expense WHERE object_id = ?2", "Masrafı"],
   ["trip_stock_vehicle WHERE object_id = ?2", "Stok kaydı"],
+  ["trip_vehicle WHERE id = ?1 AND status = 'maintenance'", "Bakımı"],
+  ["asset_plan_completion WHERE object_id = ?2", "Bakımı"],
+  ["asset_plan_rule WHERE object_id = ?2", "Bakım planı"],
+  // An appraisal's own marks go with it.
+  [
+    `vehicle_damage_mark WHERE object_id = ?2 AND source_type = '${TRIP_RECORD_TYPES.vehicle}'`,
+    "Hasar kaydı",
+  ],
+  [
+    `attachment_document WHERE entity_type = '${TRIP_RECORD_TYPES.vehicle}' AND entity_id = ?1`,
+    "Belgesi",
+  ],
 ];
 
 /** What is written on a vehicle, in the user's words; null when nothing is. */
@@ -100,6 +118,17 @@ const vehicleUse = (
         .prepare(`SELECT 1 FROM ${from} AND deleted_at IS NULL AND ?1 <> ?2`)
         .get(vehicleId, objectId) !== undefined
   )?.[1] ?? null;
+
+/** Whether a sale names the stock vehicle, a cancelled one too: its page still reads the vehicle. */
+const hasDeal = (
+  { db }: Pick<DataContext, "db">,
+  stockVehicle: string
+): boolean =>
+  db
+    .prepare(
+      "SELECT 1 FROM trip_deal WHERE stock_vehicle_id = ? AND deleted_at IS NULL"
+    )
+    .get(stockVehicle) !== undefined;
 
 /** Days a vehicle was not the house's; `to` is the day it came back. */
 type Sold = { readonly from: string; readonly to: string | null };
@@ -228,6 +257,7 @@ export {
   CARD_JOINS,
   cardSelect,
   createVehicleCards,
+  hasDeal,
   KM_SQL,
   plateSql,
   registerPlate,

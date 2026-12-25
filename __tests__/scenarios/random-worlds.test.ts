@@ -141,6 +141,68 @@ const insert = (world: World, table: string, values: object): void => {
     .run(...(Object.values(row) as string[]));
 };
 
+/** What a page reads and prints of a record: its table, its name in the input, its operations. */
+const LOOKS = [
+  [
+    "trip_rental_contract",
+    "contract",
+    ["rental.contract.detail", "rental.return.compare", "rental.notice.text"],
+    ["rental-contract", "pre-information"],
+  ],
+  ["trip_handover", "handover", [], ["handover-slip"]],
+  [
+    "trip_reservation",
+    "reservation",
+    ["rental.reservation.ending"],
+    ["reservation-confirm"],
+  ],
+  ["trip_chargeback", "charge", [], ["driver-notice"]],
+  [
+    "commercialdocument_document",
+    "invoice",
+    ["billing.invoice.detail", "billing.invoice.eInvoice.check"],
+    ["invoice"],
+  ],
+  ["trip_deposit", "deposit", ["billing.deposit.detail"], []],
+  ["treasury_movement", "movement", ["billing.payment.detail"], ["payment"]],
+  // Only money taken before its debt has this receipt.
+  [
+    "treasury_movement WHERE kind = 'down_payment'",
+    "movement",
+    [],
+    ["down-payment"],
+  ],
+  [
+    "party_account",
+    "customer",
+    ["party.account.state", "party.account.statement"],
+    ["account-statement", "privacy-notice"],
+  ],
+  [
+    "trip_vehicle",
+    "vehicle",
+    [
+      "vehicles.profit",
+      "vehicles.meter.history",
+      "vehicles.damage.read",
+      "upkeep.plan.list",
+    ],
+    ["vehicle-card", "plate-label"],
+  ],
+  [
+    "trip_stock_vehicle",
+    "vehicle",
+    ["vehicles.profit", "stock.listing.text", "stock.interest.list"],
+    ["price-card", "consignment-slip", "vehicle-card"],
+  ],
+  [
+    "trip_deal",
+    "deal",
+    ["deals.detail", "deals.distribution.preview"],
+    ["sale-protocol", "delivery-slip", "profit-statement"],
+  ],
+] as const;
+
 const STEPS: Readonly<
   Record<string, (world: World, draws: readonly number[]) => unknown>
 > = {
@@ -608,6 +670,69 @@ const STEPS: Readonly<
     if (answer !== "ok") throw new Error(`the count says ${String(answer)}`);
     return answer;
   },
+  /** An invoice written, issued, cancelled, returned or let go of; the draft stands on its records. */
+  invoice: (world, [which = 0, what = 0]) => {
+    const { rows } = world.host.call<{ rows: Versioned[] }>(
+      "billing.invoice:list",
+      { limit: 100 }
+    );
+    if (rows.length === 0 || what < 0.3) {
+      const sources = all<Id & { type: string }>(
+        world,
+        `SELECT id, 'trip.rental_contract' AS type FROM trip_rental_contract
+         UNION ALL SELECT id, 'trip.deal' FROM trip_deal ORDER BY id`
+      );
+      return sources.length === 0
+        ? "none"
+        : ask(world, "billing.invoice.draft", { source: pick(sources, which) });
+    }
+    const { id, version } = pick(rows, which);
+    if (what < 0.6)
+      return ask(world, "billing.invoice.issue", { invoice: id, version });
+    if (what < 0.75)
+      return ask(world, "billing.invoice.cancel", {
+        invoice: id,
+        reason: "Yanlış",
+      });
+    return what < 0.9
+      ? ask(world, "billing.invoice.return", { invoice: id })
+      : ask(world, "billing.invoice:remove", { id, version });
+  },
+  /** Any record its list lets go of. */
+  remove: (world, [which = 0, kind = 0]) => {
+    const record = pick(
+      [
+        "charges.chargeback",
+        "deals.deal",
+        "rental.reservation",
+        "vehicles.vehicle",
+      ],
+      kind
+    );
+    const { rows } = world.host.call<{ rows: Versioned[] }>(`${record}:list`, {
+      limit: 100,
+    });
+    if (rows.length === 0) return "none";
+    const { id, version } = pick(rows, which);
+    const answer = ask(world, `${record}:remove`, { id, version });
+    // A card without a single use is a slip: the days behind are without it, too.
+    if (answer === "ok" && record === "vehicles.vehicle") world.past.clear();
+    return answer;
+  },
+  /**
+   * Every record is opened and printed, one let go of too: each answers or refuses, none faults
+   * on what another step cancelled, took back or removed.
+   */
+  look: (world) => {
+    for (const [table, key, channels, papers] of LOOKS)
+      for (const { id } of all<Id>(world, `SELECT id FROM ${table}`)) {
+        for (const channel of channels) ask(world, channel, { [key]: id });
+        for (const output of papers)
+          ask(world, "outputs.render", { output, record: id });
+      }
+    for (const channel of ["dashboard.today", "vehicles.docs.due"])
+      ask(world, channel, undefined);
+  },
   day: (world) => {
     world.clock.now += DAY_MS;
   },
@@ -988,34 +1113,39 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
     ...(log === undefined ? {} : { log }),
   });
 
+/** The faults of so many worlds of 60 steps, the steps that lead somewhere more often than the rest. */
+const worlds = (seeds: number, more: readonly string[]) =>
+  checkWorlds({
+    seeds: Array.from({ length: seeds }, (_, index) => index + 1),
+    length: 60,
+    ops: [
+      "book",
+      "book",
+      "step",
+      "step",
+      "intake",
+      "sell",
+      "deliver",
+      "spend",
+      // A deposit is cut only of what a rental on its way owes: seldom met by chance.
+      "collect",
+      "deposit",
+      "deposit",
+      // A toll finds its rental only when one was out as that day began.
+      "tolls",
+      "invoice",
+      ...more,
+    ],
+    run,
+  });
+
 describe("S13: random worlds keep section 3.4's promises", () => {
   it("keeps every invariant over 200 seeds", () => {
     expect(
-      checkWorlds({
-        seeds: Array.from(
-          { length: Number(process.env["SEEDS"] ?? 200) },
-          (_, index) => index + 1
-        ),
-        length: 60,
-        ops: [
-          "book",
-          "book",
-          "step",
-          "step",
-          "intake",
-          "sell",
-          "deliver",
-          "spend",
-          // A deposit is cut only of what a rental on its way owes: seldom met by chance.
-          "collect",
-          "deposit",
-          "deposit",
-          // A toll finds its rental only when one was out as that day began.
-          "tolls",
-          ...Object.keys(STEPS),
-        ],
-        run,
-      })
+      worlds(Number(process.env["SEEDS"] ?? 200), [
+        // The records are opened in the worlds below, where it is asked often.
+        ...Object.keys(STEPS).filter((name) => name !== "look"),
+      ])
     ).toEqual([]);
     // A world that only refuses proves nothing: each of these was done somewhere.
     expect([...done].sort()).toEqual([
@@ -1026,7 +1156,13 @@ describe("S13: random worlds keep section 3.4's promises", () => {
       "billing.deposit.release",
       "billing.deposit.reverse",
       "billing.deposit.take",
+      "billing.invoice.cancel",
+      "billing.invoice.draft",
+      "billing.invoice.issue",
+      "billing.invoice.return",
+      "billing.invoice:remove",
       "charges.charge",
+      "charges.chargeback:remove",
       "charges.import",
       "charges.waive",
       "deals.cancel",
@@ -1040,6 +1176,7 @@ describe("S13: random worlds keep section 3.4's promises", () => {
       "rental.extend",
       "rental.handover.in",
       "rental.handover.out",
+      "rental.reservation:remove",
       "rental.reservation:save",
       "rental.return.close",
       "rental.swap",
@@ -1054,7 +1191,21 @@ describe("S13: random worlds keep section 3.4's promises", () => {
       "vehicles.expense:save",
       "vehicles.meter.confirm",
       "vehicles.meter.record",
+      "vehicles.vehicle:remove",
       "vehicles.vehicle:save",
     ]);
+  }, 600_000);
+
+  it("opens and prints every record, whatever was cancelled, taken back or removed", () => {
+    expect(
+      worlds(Number(process.env["SEEDS"] ?? 40), [
+        ...Object.keys(STEPS),
+        "look",
+        "extend",
+        "extend",
+        "invoice",
+        "remove",
+      ])
+    ).toEqual([]);
   }, 600_000);
 });

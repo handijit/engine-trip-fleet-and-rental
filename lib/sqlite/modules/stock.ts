@@ -39,6 +39,7 @@ import { TRIP_TABLE } from "../schema";
 import {
   CARD_JOINS,
   cardSelect,
+  hasDeal,
   KM_SQL,
   plateSql,
   vehicleUse,
@@ -334,6 +335,12 @@ const stockRecord = (
         throw tripError(
           "CONFLICT",
           "Takasla gelen araç silinmez; yanlışsa satışın teslimini geri alın."
+        );
+      // A cancelled sale still names its vehicle.
+      if (hasDeal(data, stockId))
+        throw tripError(
+          "CONFLICT",
+          "Satış kaydı olan stok araç silinmez; satış iptal edilmiş olsa da."
         );
       const objectId = previous["object_id"] as string;
       const { spent } = data.db

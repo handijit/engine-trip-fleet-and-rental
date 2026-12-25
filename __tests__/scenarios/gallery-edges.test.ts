@@ -184,6 +184,40 @@ describe("an appraisal", () => {
   });
 });
 
+describe("a cancelled sale", () => {
+  it("keeps its vehicle: its page still says which one it was", () => {
+    const g = openGallery();
+    const buyer = g.customer("Alan Kişi");
+    const egea = g.bought();
+    const deal = g.open(egea, buyer, 900_000);
+    g.call("deals.cancel", { deal: deal.id, reason: "Vazgeçti" });
+    expect(g.remove("stock.vehicle", egea)).toBe("CONFLICT");
+    expect(g.detail(deal)).toBeDefined();
+  });
+
+  it("of the vehicle taken in part payment keeps that delivery", () => {
+    const g = openGallery();
+    const buyer = g.customer("Alan Kişi");
+    const offer = g.appraise(buyer, { purpose: "tradein" });
+    const egea = g.bought();
+    g.file(egea);
+    const deal = g.open(egea, buyer, 900_000, {
+      tradein: offer.id,
+      tradein_value: tl(300_000),
+    });
+    const { stock } = g.deliver(deal);
+    const next = g.open(
+      g.get("stock.vehicle", stock as string),
+      g.customer("Başka Kişi"),
+      400_000
+    );
+    g.call("deals.cancel", { deal: next.id, reason: "Vazgeçti" });
+    expect(
+      g.refusal("deals.deliver.reverse", { deal: deal.id, reason: "Yanlış" })
+    ).toBe("BLOCKED");
+  });
+});
+
 describe("a wanted vehicle", () => {
   it("says what is looked for, and closes on its last day", () => {
     const g = openGallery();
