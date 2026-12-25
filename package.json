@@ -1,6 +1,6 @@
 {
   "name": "@handijitcom/engine-trip-fleet-and-rental",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The Sefer, filo ve kiralama engine of Han Dijit desktop programs: its modules on @handijitcom/engine-kit, the trip_ schema and the migration chain of the domain packages, records, operations and screens.",
   "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
   "license": "MIT",

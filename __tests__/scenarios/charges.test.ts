@@ -186,6 +186,29 @@ describe("a month's tolls and fines (S04)", () => {
     expect(invoices).toHaveLength(1);
   });
 
+  it("stands on the draft an extension writes anew, for the charge's draft goes", () => {
+    const { rental, plate, id } = given();
+    rental.call("charges.import", {
+      file: "toll",
+      headers: HGS,
+      rows: [[plate, "23.12.2026 10:10", "Kurtköy", "Gebze", "12,50"]],
+    });
+    const [toll] = rental.list(CHARGE).rows as [Row];
+    rental.call("charges.charge", { charges: [toll.id] });
+    // Twice: each draft let go of leaves its lines behind.
+    for (const endsAt of ["2026-12-28T12:00", "2026-12-29T12:00"]) {
+      rental.call("rental.extend", { contract: id, endsAt });
+      const drafts = rental.detail(id).invoices as { id: string }[];
+      expect(drafts).toHaveLength(1);
+      const { document } = rental.call<{
+        document: { lines: { origin: { id: string } | null }[] };
+      }>("billing.invoice.detail", { invoice: drafts[0]?.id });
+      expect(
+        document.lines.filter(({ origin }) => origin?.id === toll.id)
+      ).toHaveLength(1);
+    }
+  });
+
   it("is invoiced again once the invoice it stood on is returned whole", () => {
     const { rental, plate, id } = given();
     rental.call("charges.import", {

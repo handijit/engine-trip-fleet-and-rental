@@ -61,7 +61,8 @@ const invoicedOf = (
 
 /**
  * Which of the charges stand on a live invoice, by the package's own rule (a cancelled invoice and
- * a line returned whole ask again), each invoice read once however many charges it has.
+ * a line returned whole ask again), each invoice read once however many charges it has. A draft let
+ * go of keeps its lines, so whether it stands is asked of the document.
  */
 const invoicedCharges = (
   { data, services: { documents } }: Pick<TripWorld, "data" | "services">,
@@ -71,7 +72,8 @@ const invoicedCharges = (
     .prepare(
       `SELECT DISTINCT l.document_id AS id FROM json_each(?) c
        CROSS JOIN commercialdocument_line l ON l.origin_type = ? AND l.origin_id = c.value
-         AND l.deleted_at IS NULL`
+         AND l.deleted_at IS NULL
+       CROSS JOIN commercialdocument_document d ON d.id = l.document_id AND d.deleted_at IS NULL`
     )
     .all(JSON.stringify(charges), TRIP_RECORD_TYPES.chargeback) as {
     id: string;

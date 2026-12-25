@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
+### Fixed
+
+- A rental with a toll or a fine on its invoice's draft is made longer, brought back or charged again: the draft
+  that was let go of was still read for its lines, and the operation stopped with "Cannot destructure property
+  'type'".
+
 ## [1.0.0] - 2026-12-25
 
 ### Added
