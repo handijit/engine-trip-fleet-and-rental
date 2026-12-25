@@ -171,7 +171,7 @@ const expenseRecord = (world: TripWorld): RecordService => {
     table: TRIP_TABLE.vehicle_expense,
     joins: `${CARD_JOINS}
       JOIN trip_vehicle v ON v.object_id = t.object_id AND v.deleted_at IS NULL`,
-    // What was taken back and the row that did it are the history's, not the list's.
+    // What was taken back and the row that did it are the history's and the reports', not the list's.
     where: `t.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM trip_vehicle_expense r
       WHERE r.reverses_id = t.id AND r.deleted_at IS NULL)`,
     select: `v.id AS vehicle, t.kind AS expense_kind, t.spent_on AS spent_on,
@@ -262,18 +262,23 @@ const expenseRecord = (world: TripWorld): RecordService => {
       return expenseId;
     },
     remove: final,
-    // An import's undo takes the row back as the user does.
+    // An import's undo takes the row back on its own day: it never was.
     undoInsert: ({ id: expenseId }) => {
-      reverseExpense(world, expenseId);
+      reverseExpense(world, expenseId, true);
     },
   };
 };
 
-/** Takes an expense back: a row of its whole amount below zero, and the supplier's credit. */
+/**
+ * Takes an expense back: a row of its whole amount below zero, and the supplier's credit, both
+ * today. The days before keep it; the two rows of one day fall together.
+ */
 const reverseExpense = (
-  { data, services }: Pick<TripWorld, "data" | "services">,
-  expenseId: string
+  world: Pick<TripWorld, "clock" | "data" | "services">,
+  expenseId: string,
+  isUndo = false
 ): void => {
+  const { clock, data, services } = world;
   const { plans } = services.assets;
   const store = createStore(data, TRIP_TABLE.vehicle_expense);
   const row = store.require(expenseId);
@@ -282,10 +287,13 @@ const reverseExpense = (
     store.list({ where: "reverses_id = ?", params: [expenseId] }).length > 0
   )
     throw tripError("WRONG_STATUS", "Bu masraf zaten geri alınmış.");
+  const spentOn = row["spent_on"] as string;
+  const today = clock.today();
+  const goesOn = isUndo || today < spentOn ? spentOn : today;
   store.insert({
     object_id: row["object_id"],
     kind: row["kind"],
-    spent_on: row["spent_on"],
+    spent_on: goesOn,
     amount: -(row["amount"] as number),
     vat_amount: -(row["vat_amount"] as number),
     supplier_account_id: row["supplier_account_id"],
@@ -306,7 +314,8 @@ const reverseExpense = (
     sourceId: expenseId,
     accountId: null,
     amount: 0,
-    date: row["spent_on"] as string,
+    date: spentOn,
+    reversedOn: goesOn,
     reference: "",
   });
 };

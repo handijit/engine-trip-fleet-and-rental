@@ -2,30 +2,91 @@ import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import { quoted } from "./report-parts";
 
+/** A delivery that was taken back on a later day: what the reports said of it, until that day. */
+type TakenBack = {
+  readonly day: string;
+  readonly until: string;
+  readonly price: number;
+  readonly bought: number;
+  readonly cost: number;
+  readonly partners: number;
+};
+
 /** A debt that counts: neither taken back nor what takes one back. */
 const LIVE_DEBT =
   "m.side = 'debit' AND m.reversal_of IS NULL AND m.reversed_by IS NULL AND m.deleted_at IS NULL";
 
 /**
- * What the contracts were charged for the rent and the extras: a short one's whole debt, a long
- * one's months, each with the days it is of. `contracts`: a query of the ids asked for, all without.
- * `isByDay`: a period is asked for that is short beside the years, so its days are read; `+` keeps
- * SQLite, which has no statistics here, from reading every rental's debt instead.
+ * The contracts whose debt was changed on another day than its first: few, by an index of their
+ * own. The rest is read by the ledger's days, which hold the live debts alone.
+ */
+const CHANGED =
+  "SELECT id FROM trip_rental_contract WHERE json_array_length(rent_json) > 1";
+
+/** The rows `d` of one source and day with the row `of`: what they add up to, and the first one. */
+const ofOneDay = (
+  from: string,
+  isSame: string
+): { readonly change: string; readonly first: string } => ({
+  // One taken back is taken off on its own day. The CAST gives the sum the type of the arms' own
+  // amounts: SQLite joins arms of another type without looking at the days asked for.
+  change: `CAST((SELECT SUM(CASE d.side WHEN 'debit' THEN d.amount ELSE -d.amount END) FROM ${from} d WHERE ${isSame}) AS INTEGER)`,
+  first: `(SELECT MIN(d.id) FROM ${from} d WHERE ${isSame})`,
+});
+const isDebt = (m: string): string =>
+  `${m}.source_type = '${TRIP_RECORD_TYPES.contract}' AND ${m}.deleted_at IS NULL
+      AND (${m}.side = 'debit') = (${m}.reversal_of IS NULL)`;
+const DEBT_OF_DAY = ofOneDay(
+  "party_movement",
+  `d.source_id = m.source_id AND d.date = m.date AND ${isDebt("d")}`
+);
+const MONTH_OF_DAY = ofOneDay(
+  "billingschedule_accrual",
+  `d.schedule_id = b.schedule_id AND d.date = b.date AND d.period_start = b.period_start
+      AND d.period_end = b.period_end AND d.deleted_at IS NULL`
+);
+
+/**
+ * What the contracts were charged for the rent and the extras: a short one's debt and each later
+ * change of it, on the day it was written; a long one's months, each with the days it is of and
+ * with its own changes. `contracts`: a query of the ids asked for, all without. `isByDay`: a period
+ * is asked for that is short beside the years, so its days are read; `+` keeps SQLite, which has no
+ * statistics here, from reading every rental's debt instead. No arm groups its rows: SQLite would
+ * read every year before it looked at the days asked for.
  */
 const rentDebts = (contracts?: string, isByDay = false): string => {
   const among = (column: string): string =>
     contracts === undefined ? "" : ` AND ${column} IN (${contracts})`;
-  return `SELECT m.id AS id, m.source_id AS contract_id, m.date AS day, m.amount AS amount,
-    '2000-01-01T00:00' AS from_at, '2999-01-01T00:00' AS to_at
+  const always = "'2000-01-01T00:00' AS from_at, '2999-01-01T00:00' AS to_at";
+  return `SELECT m.id AS id, m.source_id AS contract_id, m.date AS day, m.amount AS amount, ${always}
   FROM party_movement m
   WHERE ${isByDay ? "+" : ""}m.source_type = '${TRIP_RECORD_TYPES.contract}' AND ${LIVE_DEBT}${among("m.source_id")}
+    AND m.source_id NOT IN (${CHANGED})
   UNION ALL
-  SELECT b.id, k.id, b.date, b.amount, b.period_start || 'T00:00',
+  SELECT m.id, m.source_id, m.date, ${DEBT_OF_DAY.change}, ${always}
+  FROM trip_rental_contract c CROSS JOIN party_movement m ON m.source_id = c.id AND ${isDebt("m")}
+  WHERE json_array_length(c.rent_json) > 1${among("c.id")}
+    AND m.id = ${DEBT_OF_DAY.first} AND ${DEBT_OF_DAY.change} <> 0
+  UNION ALL
+  SELECT b.id, k.id, b.date, ${MONTH_OF_DAY.change}, b.period_start || 'T00:00',
     date(b.period_end, '+1 day') || 'T00:00'
   FROM trip_rental_contract k JOIN billingschedule_accrual b ON b.schedule_id = k.billing_schedule_id
-  WHERE b.reversal_of IS NULL AND b.reversed_by IS NULL AND b.deleted_at IS NULL${among("k.id")}`;
+  WHERE b.deleted_at IS NULL${among("k.id")}
+    AND b.id = ${MONTH_OF_DAY.first} AND ${MONTH_OF_DAY.change} <> 0`;
 };
 const RENT_DEBTS = rentDebts(undefined, true);
+
+/**
+ * The expenses `e` a period counts: one taken back stays on its day and its reversal goes off on
+ * the day it was taken back; the two of one day are not seen.
+ */
+const countedExpense = (
+  e: string
+): string => `${e}.deleted_at IS NULL AND NOT EXISTS (
+    SELECT 1 FROM trip_vehicle_expense p
+    WHERE p.reverses_id = ${e}.id AND p.spent_on = ${e}.spent_on AND p.deleted_at IS NULL)
+  AND (${e}.reverses_id IS NULL OR NOT EXISTS (SELECT 1 FROM trip_vehicle_expense p
+    WHERE p.id = ${e}.reverses_id AND p.spent_on = ${e}.spent_on))`;
 
 /** The minutes between two wall times, none when the second is not after the first. */
 const minutesSql = (from: string, to: string): string =>
@@ -77,6 +138,31 @@ const CHARGE_WITHOUT_VAT = `CASE
   ELSE ${withoutVat(CHARGE_INCOME)} END`;
 /** The charges `h` that stand on a renter's account: of the day they were asked for, not the road's. */
 const IS_CHARGED = "h.charged_on IS NOT NULL AND h.deleted_at IS NULL";
+/** Those given up on a later day than they were asked for: what they brought goes on that day. */
+const IS_UNCHARGED = "h.uncharged_on IS NOT NULL AND h.deleted_at IS NULL";
+
+/** The deliveries `b` of the sales `d` taken back on a later day. */
+const IS_TAKEN_BACK = "d.taken_back_json <> '[]' AND d.deleted_at IS NULL";
+const DELIVERIES = "json_each(d.taken_back_json) b";
+const backField = (key: keyof TakenBack): string =>
+  `json_extract(b.value, '$.${key}')`;
+/** A delivery taken back, entry by entry: on its own day, and off on the day it was taken back. */
+const takenBackArms: readonly string[] = (
+  [
+    ["day", ""],
+    ["until", "-"],
+  ] as const
+).map(
+  ([
+    day,
+    sign,
+  ]) => `SELECT d.id || ':${day}:' || b.key || ':' || i.item AS id, t.object_id AS object_id,
+    ${backField(day)} AS day, i.item AS item,
+    CASE i.item WHEN 'Satış' THEN ${sign}${backField("price")} ELSE 0 END AS income,
+    CASE i.item WHEN 'Alış' THEN ${sign}${backField("bought")} ELSE 0 END AS expense
+  FROM (SELECT 'Satış' AS item UNION ALL SELECT 'Alış') i, trip_deal d
+  JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id JOIN ${DELIVERIES} WHERE ${IS_TAKEN_BACK}`
+);
 
 const DEAL_OF_STOCK = `trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id
   WHERE d.stage = 'delivered' AND d.deleted_at IS NULL`;
@@ -93,6 +179,11 @@ const moneyArms = (isOne: boolean): readonly string[] => [
     'Yansıtma' AS item, ${CHARGE_WITHOUT_VAT} AS income, 0 AS expense
   FROM trip_chargeback h JOIN trip_vehicle v ON v.id = h.vehicle_id
   WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_CHARGED}`,
+  `SELECT h.id || ':off' AS id, v.object_id AS object_id, h.uncharged_on AS day,
+    'Yansıtma' AS item, -(${CHARGE_WITHOUT_VAT}) AS income, 0 AS expense
+  FROM trip_chargeback h JOIN trip_vehicle v ON v.id = h.vehicle_id
+  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_UNCHARGED}`,
+  ...takenBackArms,
   `SELECT d.id || ':price' AS id, t.object_id AS object_id, d.delivered_on AS day, 'Satış' AS item,
     d.price AS income, 0 AS expense
   FROM ${DEAL_OF_STOCK}`,
@@ -102,8 +193,7 @@ const moneyArms = (isOne: boolean): readonly string[] => [
   `SELECT e.id AS id, e.object_id AS object_id, e.spent_on AS day, 'Masraf' AS item, 0 AS income,
     e.amount AS expense
   FROM trip_vehicle_expense e
-  WHERE e.deleted_at IS NULL AND e.reverses_id IS NULL AND NOT EXISTS (
-    SELECT 1 FROM trip_vehicle_expense r WHERE r.reverses_id = e.id AND r.deleted_at IS NULL)`,
+  WHERE ${countedExpense("e")}`,
 ];
 
 /** One vehicle's money: binds its id `ONE_VEHICLE_BINDS` times. */
@@ -123,9 +213,15 @@ const MONTHLY_MONEY = moneyArms(false)
   .join(" UNION ALL ");
 const MONEY_KINDS = moneyArms(false).length;
 
+export type { TakenBack };
 export {
+  backField,
   CHARGE_INCOME,
+  countedExpense,
+  DELIVERIES,
   IS_CHARGED,
+  IS_TAKEN_BACK,
+  IS_UNCHARGED,
   LIVE_DEBT,
   minutesSql,
   MONEY_KINDS,

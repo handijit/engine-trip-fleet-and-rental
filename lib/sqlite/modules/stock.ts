@@ -126,7 +126,7 @@ const stockRecord = (
   world: TripWorld,
   appraisals: Appraisals
 ): RecordService => {
-  const { cards, clock, data, hooks, services, setting } = world;
+  const { cards, clock, data, hooks, setting } = world;
   const store = createStore(data, TRIP_TABLE.stock_vehicle);
   const vehicles = createStore(data, TRIP_TABLE.vehicle);
   const days = (): string => daysSql(clock.today());
@@ -292,12 +292,13 @@ const stockRecord = (
               ]),
         ]
       );
-      setPayable(services.party, {
+      setPayable(world.services.party, {
         sourceType: TRIP_RECORD_TYPES.stockVehicle,
         sourceId: saved,
         accountId: row.seller_account_id as string | null,
         amount: (row.purchase_price ?? 0) as number,
         date: row.acquired_on as string,
+        ...(stockId === null ? {} : { reversedOn: clock.today() }),
         reference: `Araç alışı ${plate}`,
       });
       if (stockId === null && given("appraisal") !== null)
@@ -352,12 +353,13 @@ const stockRecord = (
         ["account_id"],
         []
       );
-      setPayable(services.party, {
+      setPayable(world.services.party, {
         sourceType: TRIP_RECORD_TYPES.stockVehicle,
         sourceId: stockId,
         accountId: null,
         amount: 0,
         date: previous["acquired_on"] as string,
+        reversedOn: clock.today(),
         reference: "",
       });
       if (appraisal !== null) appraisals.reopen(appraisal);

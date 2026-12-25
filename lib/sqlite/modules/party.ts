@@ -241,7 +241,7 @@ const partyModule = (world: TripWorld): OperationTable => {
             .map(({ movement, dueOn, overdue }) => ({
               movement: movement.id,
               label: movement.reference === "" ? "Devir" : movement.reference,
-              date: movement.date,
+              date: movement.countsFrom ?? movement.date,
               open: movement.openAmount,
               dueOn,
               isOverdue: overdue,

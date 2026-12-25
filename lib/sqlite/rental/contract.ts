@@ -838,7 +838,12 @@ const contractOperations = (
               `Kesinti en çok ${money(most)} olabilir.`,
               "cut"
             );
-          if (cut > 0) contracts.setDebt(contract, cut, clock.today());
+          if (cut > 0)
+            contracts.setDebt(contract, {
+              amount: cut,
+              on: clock.today(),
+              extras: 0,
+            });
           const line = contracts.lastLine(contractId);
           contracts.lines.update(line.id, line.version, {
             status: "cancelled",

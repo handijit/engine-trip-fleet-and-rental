@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import { DRIVER } from "../support/rental";
 
+type Past = { readonly said: string; readonly rent: number };
 type World = {
   readonly host: TestWorld;
   readonly engine: TripWorld;
@@ -25,7 +26,7 @@ type World = {
   /** Drives every rental: a person whose card says all a contract asks. */
   readonly driver: string;
   /** What the reports said of each day once it was over. */
-  readonly past: Map<string, string>;
+  readonly past: Map<string, Past>;
 };
 type Id = { readonly id: string };
 type Versioned = Id & { readonly version: number };
@@ -99,18 +100,10 @@ const pick = <T>(rows: readonly T[], draw: number): T =>
 /** What succeeded at least once: a world that only refuses proves nothing. */
 const done = new Set<string>();
 
-const CORRECTIONS = new Set(["charges.waive", "deals.deliver.reverse"]);
-
 /** Asks for an operation; a refusal is an answer, a fault breaks the world. */
-const ask = (
-  { host, past }: World,
-  channel: string,
-  input: unknown
-): unknown => {
+const ask = ({ host }: World, channel: string, input: unknown): unknown => {
   const answer = host.answer<{ ok: boolean; code?: string }>(channel, input);
   if (answer.ok) done.add(channel);
-  // What says that a record of a day behind was wrong changes that day.
-  if (answer.ok && CORRECTIONS.has(channel)) past.clear();
   return answer.ok ? "ok" : answer.code;
 };
 const all = <R>({ engine }: World, sql: string, ...params: string[]): R[] =>
@@ -257,6 +250,37 @@ const STEPS: Readonly<
           from: { km: 61_000, fuel: 8, isKmSure: true },
           to: { km: 61_000, fuel: 8, isKmSure: true },
         });
+  },
+  /** A rental made longer, for the list's price or the user's own, over that day's or lower. */
+  extend: (world, [which = 0, more = 0, price = 0]) => {
+    const rows = all<Id & { ends_at: string; total: number }>(
+      world,
+      "SELECT id, ends_at, total FROM trip_rental_contract WHERE status = 'open' ORDER BY id"
+    );
+    if (rows.length === 0) return "none";
+    const { id, ends_at: endsAt, total } = pick(rows, which);
+    return ask(world, "rental.extend", {
+      contract: id,
+      endsAt: addMinutes(endsAt, 60 * (1 + Math.floor(more * 96))),
+      total: 1 + Math.floor(total * (0.7 + price)),
+      manualReason: "Uzadı",
+    });
+  },
+  /** The rent cut for a rental that came back. */
+  cut: (world, [which = 0, amount = 0]) => {
+    const rows = all<Id & { total: number }>(
+      world,
+      "SELECT id, total FROM trip_rental_contract WHERE status = 'returned' ORDER BY id"
+    );
+    if (rows.length === 0) return "none";
+    const { id, total } = pick(rows, which);
+    return ask(world, "rental.return.close", {
+      contract: id,
+      rentCut: {
+        amount: 1 + Math.floor(total * amount * 0.6),
+        reason: "Erken iade",
+      },
+    });
   },
   /** Money taken for a rental or a sale, or a deposit held for it. */
   collect: (world, [which = 0, amount = 0, how = 0, what = 0]) => {
@@ -450,7 +474,7 @@ const STEPS: Readonly<
     ask(world, "vehicles.expense:save", {
       vehicle: pick(vehicles(world), which).id,
       expense_kind: "repair",
-      spent_on: "2026-11-02",
+      spent_on: world.engine.clock.today(),
       amount: 1 + Math.floor(amount * 90_000),
       vat_amount: Math.floor(who * 5_000),
       supplier: who > 0.3 ? pick(world.customers, who) : null,
@@ -472,7 +496,7 @@ const STEPS: Readonly<
       plate: pick([...PLATES, "34 KRL 101"], which),
       make: "Fiat",
       model: "Egea",
-      acquired_on: "2026-11-02",
+      acquired_on: world.engine.clock.today(),
       ownership,
       ...(ownership === "consignment"
         ? { consignor: pick(world.customers, who), consignor_price: 9_000_000 }
@@ -518,7 +542,7 @@ const STEPS: Readonly<
       ? "none"
       : ask(world, "stock.returnToOwner", {
           vehicle: pick(rows, which).id,
-          day: "2026-11-02",
+          day: world.engine.clock.today(),
         });
   },
   drop: (world, [which = 0]) => {
@@ -595,7 +619,8 @@ const LEFT = `SELECT source_type AS type, source_id AS source,
   FROM party_movement WHERE (side = 'debit') = (reversal_of IS NULL) GROUP BY 1, 2`;
 
 /** What the reports say of a day: its rentals, its income, its sales. */
-const reportsOf = ({ host }: World, day: string): string => {
+const reportsOf = (world: World, day: string): string => {
+  const { host } = world;
   const period = { from: day, to: day };
   const report = (
     id: string,
@@ -619,15 +644,42 @@ const reportsOf = ({ host }: World, day: string): string => {
     report("occupancy", fleet, { by: "class" }),
     report("rental-income", ["code", "item", "amount"]),
     report("sales", ["code", "price", "cost", "partners", "ours"]),
-    // An expense is of the day the user gives it; a swap shares the rent anew.
     report(
       "vehicle-profit",
       ["item", "income", "expense"],
       {},
       { grouping: "item" }
-    ).filter((row) => !/^(?:Masraf|Kira) /u.test(row)),
+    ).filter((row) => !row.startsWith("Kira ")),
+    report("vehicle-expenses", ["amount", "vat"]),
+    // What each kind of record owes and the tills held at the day's end, merged accounts together.
+    all<{ said: string }>(
+      world,
+      `SELECT source_type || ' ' || SUM(CASE side WHEN 'debit' THEN amount ELSE -amount END) AS said
+         FROM party_movement WHERE date <= ?1 GROUP BY source_type
+          HAVING SUM(CASE side WHEN 'debit' THEN amount ELSE -amount END) <> 0
+       UNION ALL
+       SELECT account_id || ' ' || SUM(amount) FROM treasury_movement WHERE date <= ?1
+        GROUP BY account_id HAVING SUM(amount) <> 0 ORDER BY 1`,
+      day
+    ).map(({ said }) => said),
   ]);
 };
+
+/**
+ * The day's rent by the vehicles' profit. A swap shares a debt among other vehicles than before:
+ * each one's part is without VAT, so the sum may move by their kuruş.
+ */
+const rentOf = ({ host }: World, day: string): number =>
+  host
+    .call<{ rows: { values: { item: string; income: number } }[] }>(
+      "dashboard.report.page",
+      {
+        id: "vehicle-profit",
+        request: { filters: { period: { from: day, to: day } }, limit: 500 },
+      }
+    )
+    .rows.filter(({ values }) => values.item === "Kira")
+    .reduce((sum, { values }) => sum + values.income, 0);
 
 const INVARIANTS: readonly Invariant<World>[] = [
   {
@@ -637,26 +689,34 @@ const INVARIANTS: readonly Invariant<World>[] = [
       const yesterday = addDays(engine.clock.today(), -1);
       if (yesterday < FIRST_DAY) return [];
       if (!past.has(yesterday))
-        past.set(yesterday, reportsOf(world, yesterday));
+        past.set(yesterday, {
+          said: reportsOf(world, yesterday),
+          rent: rentOf(world, yesterday),
+        });
       // One of the days in every state, each in its turn.
       const days = [...past];
-      const [day, said] = days[Math.floor(clock.now / 7) % days.length] as [
-        string,
-        string,
-      ];
+      const [day, { rent, said }] = days[
+        Math.floor(clock.now / 7) % days.length
+      ] as [string, Past];
       const says = reportsOf(world, day);
-      return says === said ? [] : [`${day}: ${said} -> ${says}`];
+      const rents = rentOf(world, day);
+      return [
+        ...(says === said ? [] : [`${day}: ${said} -> ${says}`]),
+        ...(Math.abs(rents - rent) <= 5
+          ? []
+          : [`${day}: the rent ${String(rent)} -> ${String(rents)}`]),
+      ];
     },
   },
   {
-    name: "a charge keeps the day of its debt, and none without one",
+    name: "a charge keeps the day of its debt; one without has none, or the day it was given up",
     check: (world) =>
       all<Id>(
         world,
         `SELECT h.id AS id FROM trip_chargeback h LEFT JOIN party_movement m
            ON m.source_type = 'trip.chargeback' AND m.source_id = h.id AND m.side = 'debit'
              AND m.reversal_of IS NULL AND m.reversed_by IS NULL AND m.deleted_at IS NULL
-         WHERE h.charged_on IS NOT m.date`
+         WHERE (CASE WHEN h.uncharged_on IS NULL THEN h.charged_on END) IS NOT m.date`
       ).map(({ id }) => id),
   },
   {
@@ -977,6 +1037,7 @@ describe("S13: random worlds keep section 3.4's promises", () => {
       "rates.tariff.save",
       "rental.contract.cancel",
       "rental.contract.save",
+      "rental.extend",
       "rental.handover.in",
       "rental.handover.out",
       "rental.reservation:save",

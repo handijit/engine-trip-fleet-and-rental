@@ -10,6 +10,11 @@ type Payable = {
   readonly accountId: string | null;
   readonly amount: number;
   readonly date: string;
+  /**
+   * The day a change is written on: the days before keep what was owed. Without it, the debt is
+   * as if it had always been so.
+   */
+  readonly reversedOn?: string;
   /** The record's name on the statement. */
   readonly reference: string;
 };
@@ -26,20 +31,29 @@ const setPayable = (
   const { sourceType, sourceId, accountId, amount, date, reference } = payable;
   const owed = accountId !== null && amount > 0 ? accountId : null;
   const stored = ledger.findBySource(sourceType, sourceId);
+  const day = (since: string): string =>
+    payable.reversedOn !== undefined && payable.reversedOn > since
+      ? payable.reversedOn
+      : since;
+  let on = day(date);
   if (stored !== null) {
-    if (
+    const isOwedSame =
       stored.accountId === owed &&
       stored.amount === amount &&
-      stored.date === date &&
-      stored.reference === reference
-    )
-      return;
-    ledger.reverse(stored.id, { reason: "Kayıt değişti" });
+      (stored.countsFrom ?? stored.date) === date;
+    if (isOwedSame && stored.reference === reference) return;
+    // Another name is no change of what was owed: it is as if it had always been so.
+    if (isOwedSame) on = stored.date;
+    ledger.reverse(stored.id, {
+      reason: "Kayıt değişti",
+      date: isOwedSame ? stored.date : day(stored.date),
+    });
   }
   if (owed !== null)
     ledger.post({
       accountId: owed as AccountId,
-      date,
+      date: on,
+      countsFrom: date,
       dueDate: null,
       kind: "charge",
       side: "credit",

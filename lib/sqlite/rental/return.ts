@@ -17,7 +17,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { Charges } from "../charges";
-import { isUnderRegulation, rentBasis } from "../contracts";
+import { extrasOf, isUnderRegulation, rentBasis } from "../contracts";
 import type {
   ContractPrice,
   ContractRow,
@@ -277,7 +277,12 @@ const returnOperations = (
       (first as { id: string }).id,
       "out"
     ) as HandoverRow;
-    contracts.setDebt(contract, total, at.slice(0, 10));
+    contracts.setDebt(contract, {
+      amount: total,
+      on: at.slice(0, 10),
+      extras: extrasOf(contract),
+      reason: cut.reason,
+    });
     // Rent paid already and taken off now pays the differences.
     services.party.ledger.settle(contract.account_id as never);
     // A draft written before is of the old rent: the closing prepares it anew, for the same person.
@@ -533,7 +538,12 @@ const returnOperations = (
             (first as { id: string }).id,
             "out"
           ) as HandoverRow;
-          contracts.setDebt(contract, next.total, at.slice(0, 10));
+          contracts.setDebt(contract, {
+            amount: next.total,
+            on: at.slice(0, 10),
+            extras: extrasOf(next),
+            reason: asked === null ? "" : manualReason,
+          });
         } else {
           const schedule = services.billingSchedule.getSchedule(
             contract.billing_schedule_id as never

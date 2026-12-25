@@ -438,7 +438,7 @@ describe("a figure shown twice", () => {
       });
     }
 
-    const debts = report(trip, "debtors", { as_of: "2026-12-22" }, all);
+    const debts = report(trip, "debtors", {}, all);
     const owing = trip
       .list("party.account", all)
       .rows.filter((row) => (row["balance"] as number) > 0);

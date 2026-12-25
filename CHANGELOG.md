@@ -14,6 +14,11 @@ All notable changes to this package are documented here. The format follows
   day it was sold (`trip_vehicle.sold_json`) and a rental from the hour the vehicle was fetched; a charge is
   income of the day it was written to the renter's account; a sale's cost is what the vehicle cost until its
   delivery, as its partners' shares are.
+- What is changed or taken back on a later day is written on that day, in the reports, the accounts and the till
+  alike: an extension, a rent cut, a long rental's early return (its month stands until then), a charge given up
+  (`trip_chargeback.uncharged_on`), a delivery taken back (`trip_deal.taken_back_json`), an expense taken back, a
+  purchase's price or seller corrected, and money taken back. The debt keeps its first day and its due date; what is
+  taken back on its own day leaves no trace. Borçlular always says how things stand today.
 - Kiralama geliri and Araç kârlılığı read their own period: among 100.000 rentals and 500.000 charges a month's
   income and a year's profit are added up in under a second, a year's income in under three. A charge keeps the day it was written to the renter's account (`trip_chargeback.charged_on`).
 - The program answers at once while a day's year is half typed: no price is asked of over 1.000 days.

@@ -112,6 +112,13 @@ type DriverRow = {
   readonly override_reason: string;
 };
 
+/** What a change of a rental's debt had of the extras (their difference), and why the price is by hand. */
+type RentDay = {
+  readonly on: string;
+  readonly extras: number;
+  readonly reason: string;
+};
+
 type NoticeKind = "change" | "end" | "start";
 
 /** Whether the regulation of a consumer's short rental holds for a contract. */
@@ -122,6 +129,10 @@ const isUnderRegulation = (contract: ContractRow): boolean =>
     days: contract.price.days,
   });
 
+/** What of a contract's price is extras. */
+const extrasOf = ({ price }: Pick<ContractRow, "price">): number =>
+  price.extras.reduce((sum, { amount }) => sum + amount, 0);
+
 /** What one day of a contract is counted from: the rent and the days it is of. */
 const rentBasis = ({
   kind,
@@ -131,10 +142,7 @@ const rentBasis = ({
   kind === "long_term"
     ? { rent: total, days: MONTH_DAYS }
     : {
-        rent: Math.max(
-          0,
-          total - price.extras.reduce((sum, { amount }) => sum + amount, 0)
-        ),
+        rent: Math.max(0, total - extrasOf({ price })),
         days: price.days,
       };
 
@@ -165,7 +173,22 @@ type Contracts = {
   /** All a contract's money may have been taken for: itself, its debts, its reservation. */
   readonly moneyOf: (contract: ContractRow) => SourceRef[];
   readonly openOf: (refs: readonly SourceRef[]) => number;
-  readonly setDebt: (contract: ContractRow, amount: number, on: string) => void;
+  /**
+   * Brings a short contract's debt to an amount. A change after the first is of the day it is made:
+   * the days before keep what was owed.
+   */
+  readonly setDebt: (
+    contract: ContractRow,
+    debt: {
+      readonly amount: number;
+      /** The day the debt began. */
+      readonly on: string;
+      /** What of the amount is extras. */
+      readonly extras: number;
+      /** Why the amount was given by hand. */
+      readonly reason?: string;
+    }
+  ) => void;
   /** Names the card a reservation's money is written to. */
   readonly linkCustomer: (reservation: string, account: string) => void;
   /** Days a return is late by, over the contract's own planned time. */
@@ -176,10 +199,11 @@ type Contracts = {
 
 /** Reads and writes the contracts' own rows, for every operation over a rental. */
 const createContracts = ({
+  clock,
   data,
   services,
   setting,
-}: Pick<TripWorld, "data" | "services" | "setting">): Contracts => {
+}: Pick<TripWorld, "clock" | "data" | "services" | "setting">): Contracts => {
   const { billingSchedule, party } = services;
   const { ledger } = party;
   const contracts = createStore(data, TRIP_TABLE.rental_contract);
@@ -272,9 +296,12 @@ const createContracts = ({
       )
       .reduce((sum, { movement }) => sum + movement.openAmount, 0);
 
-  /** Brings a short contract's debt to an amount: its total, or what a cancellation costs. */
-  const setDebt = (contract: ContractRow, amount: number, on: string): void => {
-    ledger.setSourceDebt({
+  const setDebt: Contracts["setDebt"] = (
+    contract,
+    { amount, on, extras, reason = "" }
+  ) => {
+    const today = clock.today();
+    const { change } = ledger.setSourceDebt({
       accountId: contract.account_id as AccountId,
       sourceType: TRIP_RECORD_TYPES.contract,
       sourceId: contract.id,
@@ -282,6 +309,24 @@ const createContracts = ({
       date: on,
       dueOn: on,
       reference: contract.code,
+      reversedOn: today,
+    });
+    if (change === "none") return;
+    const days = JSON.parse(
+      contracts.require(contract.id)["rent_json"] as string
+    ) as RentDay[];
+    const before = days.reduce((sum, day) => sum + day.extras, 0);
+    const day = days.length === 0 || today < on ? on : today;
+    const same = days.find((each) => each.on === day);
+    update(contract.id, {
+      rent_json: JSON.stringify([
+        ...days.filter((each) => each !== same),
+        {
+          on: day,
+          extras: (same?.extras ?? 0) + Math.min(extras, amount) - before,
+          reason: reason === "" ? (same?.reason ?? "") : reason,
+        } satisfies RentDay,
+      ]),
     });
   };
 
@@ -364,4 +409,10 @@ export type {
   LineRow,
   NoticeKind,
 };
-export { createContracts, eligibilityText, isUnderRegulation, rentBasis };
+export {
+  createContracts,
+  eligibilityText,
+  extrasOf,
+  isUnderRegulation,
+  rentBasis,
+};

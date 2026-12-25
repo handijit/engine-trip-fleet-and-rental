@@ -38,6 +38,7 @@ type ChargeRow = {
   readonly driver_notice_to: string;
   readonly outside_cover: string;
   readonly note: string;
+  readonly charged_on: string | null;
 };
 
 type Charges = {
@@ -162,6 +163,8 @@ const createCharges = (
       date: clock.today(),
       dueOn: clock.today(),
       reference: `${contract.code} · ${chargeLabel(row.kind)}`,
+      // Given up later, it stands until that day.
+      reversedOn: clock.today(),
     });
   };
 
@@ -183,7 +186,7 @@ const createCharges = (
     store.update(id, version, {
       status: "charged",
       fee_amount: added,
-      charged_on: amount + added > 0 ? clock.today() : null,
+      charged_on: clock.today(),
     });
     const row = need(id);
     if (isRegulated) checkRegulated(row, line);
@@ -208,10 +211,13 @@ const createCharges = (
         isAsked ? contractOf(row.line_id as string).account_id : null,
         () => {
           if (isAsked) setDebt(row, 0);
+          const today = clock.today();
+          const isKept = row.charged_on !== null && row.charged_on < today;
           store.update(id, row.version, {
             status: "waived",
             waive_reason: why,
-            charged_on: null,
+            charged_on: isKept ? row.charged_on : null,
+            uncharged_on: isKept ? today : null,
           });
         }
       );

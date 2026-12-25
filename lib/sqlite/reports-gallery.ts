@@ -8,6 +8,36 @@ import { accountName } from "./account";
 import { COST } from "./modules/stock";
 import { CARD, choices, TITLE, words } from "./report-parts";
 import { plateSql } from "./vehicle-card";
+import { backField, DELIVERIES, IS_TAKEN_BACK } from "./vehicle-money";
+
+const PARTNERS = `COALESCE((SELECT SUM(s.amount) FROM trip_deal_distribution s WHERE s.deal_id = d.id
+  AND s.role = 'partner' AND s.deleted_at IS NULL AND s.reverses_id IS NULL AND NOT EXISTS (
+    SELECT 1 FROM trip_deal_distribution r WHERE r.reverses_id = s.id AND r.deleted_at IS NULL)), 0)`;
+const SOLD =
+  "trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id";
+/** What a delivered sale is counted at (`TakenBack`). Binds the sale. */
+const DELIVERED = `SELECT d.delivered_on AS day, d.price AS price, ${PARTNERS} AS partners,
+    COALESCE(t.purchase_price, t.consignor_price, 0) AS bought, ${COST} AS cost
+  FROM ${SOLD} WHERE d.id = ?`;
+/** The sales on their days: what stands, and one taken back on its own day and off on that one. */
+const SALES = `SELECT d.id AS id, d.id AS deal_id, d.delivered_on AS day, d.price AS price, ${COST} AS cost,
+    ${PARTNERS} AS partners
+  FROM ${SOLD} WHERE d.stage = 'delivered' AND d.deleted_at IS NULL
+  ${(
+    [
+      ["day", ""],
+      ["until", "-"],
+    ] as const
+  )
+    .map(
+      ([
+        day,
+        sign,
+      ]) => `UNION ALL SELECT d.id || ':${day}:' || b.key, d.id, ${backField(day)},
+    ${sign}${backField("price")}, ${sign}${backField("cost")}, ${sign}${backField("partners")}
+  FROM trip_deal d JOIN ${DELIVERIES} WHERE ${IS_TAKEN_BACK}`
+    )
+    .join(" ")}`;
 
 /** What each delivered sale left: to the partners and to the gallery. */
 const sales = (): ReportDefinition => ({
@@ -15,21 +45,18 @@ const sales = (): ReportDefinition => ({
   group: "deals",
   title: "Satış ve kâr",
   description:
-    "Teslim edilen satışların maliyeti, kârı ve ortak payları; en düşük fiyatın altında satılanların gerekçesi.",
+    "Teslim edilen satışların maliyeti, kârı ve ortak payları; en düşük fiyatın altında satılanların gerekçesi. Sonradan geri alınan teslim, geri alındığı gün eksi yazılır.",
   keywords: "satış kâr ortak payı danışman komisyon",
   source: `SELECT y.*, y.price - y.cost AS profit, y.price - y.cost - y.partners AS ours,
       y.reason <> '' AS is_below
-    FROM (SELECT d.id AS id, d.delivered_on AS delivered_on, d.code AS code, ${plateSql("o.code")} AS plate,
+    FROM (SELECT z.id AS id, z.day AS delivered_on, d.code AS code, ${plateSql("o.code")} AS plate,
         o.code_key AS plate_sort, ${TITLE} AS title, ${words("t.ownership", STOCK_OWNERSHIPS)} AS ownership,
         ${accountName("d.buyer_account_id")} AS buyer,
         COALESCE((SELECT e.name FROM employee_staff e WHERE e.id = d.salesperson_id), '') AS salesperson,
-        d.price AS price, ${COST} AS cost,
-        COALESCE((SELECT SUM(s.amount) FROM trip_deal_distribution s WHERE s.deal_id = d.id
-          AND s.role = 'partner' AND s.deleted_at IS NULL AND s.reverses_id IS NULL AND NOT EXISTS (
-            SELECT 1 FROM trip_deal_distribution r WHERE r.reverses_id = s.id AND r.deleted_at IS NULL)), 0) AS partners,
+        z.price AS price, z.cost AS cost, z.partners AS partners,
         t.min_price AS min_price, d.below_min_reason AS reason
-      FROM trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id ${CARD}
-      WHERE d.stage = 'delivered' AND d.deleted_at IS NULL) y`,
+      FROM (${SALES}) z JOIN trip_deal d ON d.id = z.deal_id
+      JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id ${CARD}) y`,
   rowKey: "id",
   columns: [
     { key: "delivered_on", label: "Teslim", kind: "date", sort: true },
@@ -137,4 +164,4 @@ const wanted = (sql: {
   sort: { key: "asked_on", direction: "desc" },
 });
 
-export { sales, wanted };
+export { DELIVERED, sales, wanted };

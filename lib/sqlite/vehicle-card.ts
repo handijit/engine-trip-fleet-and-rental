@@ -184,7 +184,7 @@ const createVehicleCards = (
         ...row,
         ...withStatus(
           kept,
-          (row["status"] ?? kept?.["status"] ?? "available") as string,
+          (row["status"] ?? kept?.["status"]) as string,
           today()
         ),
       };

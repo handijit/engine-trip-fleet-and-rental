@@ -249,7 +249,7 @@ describe("the reports", () => {
         profit: tl(60_000),
       }),
     ]);
-    expect(report(trip, "debtors", { as_of: DAY })).toHaveLength(1);
+    expect(report(trip, "debtors")).toHaveLength(1);
   });
 });
 

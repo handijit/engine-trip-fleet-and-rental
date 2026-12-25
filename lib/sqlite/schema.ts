@@ -234,6 +234,9 @@ const TABLES = {
       currency,
       price_manual: flag(),
       manual_reason: text,
+      // What each change of a short one's debt had of the extras and why, by its day: the reports of
+      // the days behind read it, not the price as it is now (`RentDay`).
+      rent_json: list,
       special_terms: text,
       billing_schedule_id: optionalId,
       cancel_reason: text,
@@ -247,6 +250,8 @@ const TABLES = {
     raw: [
       // A search reads this and no row: counted whole, shown from the newest until a page is full.
       "CREATE INDEX $_recent_idx ON $ (starts_at, vehicle_id, account_id, search, deleted_at, id) WHERE deleted_at IS NULL",
+      // The few whose debt was changed on a later day: only theirs is added up day by day.
+      "CREATE INDEX $_changed_idx ON $ (id) WHERE json_array_length(rent_json) > 1",
     ],
     checks: [
       "ends_at > starts_at",
@@ -409,9 +414,11 @@ const TABLES = {
       outside_cover: text,
       note: text,
       waive_reason: text,
-      // The day it was written to the renter's account: what it brings is of that day. Empty for
-      // one not asked for, given up, or asked for nothing.
+      // The day it was written to the renter's account, and the one it was given up on: what it
+      // brings is of the first and goes on the second. Empty for one not asked for, or given up the
+      // day it was written.
       charged_on: optionalDay,
+      uncharged_on: optionalDay,
     },
     unique: [["source_hash"]],
     index: [["line_id"]],
@@ -419,6 +426,7 @@ const TABLES = {
     raw: [
       // What the reports add up of a period, without the rows.
       "CREATE INDEX $_charged_idx ON $ (charged_on, vehicle_id, kind, amount, fee_amount, line_id, id) WHERE charged_on IS NOT NULL AND deleted_at IS NULL",
+      "CREATE INDEX $_uncharged_idx ON $ (uncharged_on) WHERE uncharged_on IS NOT NULL AND deleted_at IS NULL",
       "CREATE INDEX $_vehicle_idx ON $ (vehicle_id, occurred_at, status, kind, amount, fee_amount, id) WHERE deleted_at IS NULL",
       // What a search asks of a row stands in it, `deleted_at` too: without it SQLite reads the row.
       "CREATE INDEX $_day_idx ON $ (occurred_at, kind, vehicle_id, line_id, search, deleted_at, id) WHERE deleted_at IS NULL",
@@ -604,6 +612,8 @@ const TABLES = {
       notary_on: optionalDay,
       delivered_on: optionalDay,
       delivered_at: optionalInstant,
+      // The deliveries taken back on a later day, with what each was counted at (`TakenBack`).
+      taken_back_json: list,
       km_at_delivery: optionalWhole(),
       // What was handed over with the vehicle, as the slip says it.
       handed_items: text,

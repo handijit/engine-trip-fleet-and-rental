@@ -17,7 +17,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { rentalCompany } from "../company";
-import { isUnderRegulation } from "../contracts";
+import { extrasOf, isUnderRegulation } from "../contracts";
 import type { ContractRow, Contracts, LineRow } from "../contracts";
 import { damageMark, id, instantOf, km, reason, wallTime } from "../input";
 import { draftInvoice } from "../invoicing";
@@ -272,7 +272,13 @@ const handoverOperations = (
       status: "open",
       billing_schedule_id: schedule,
     });
-    if (schedule === null) contracts.setDebt(contract, contract.total, on);
+    if (schedule === null)
+      contracts.setDebt(contract, {
+        amount: contract.total,
+        on,
+        extras: extrasOf(contract),
+        reason: contract.price_manual === 1 ? contract.manual_reason : "",
+      });
     else accrueRent(world, schedule);
     contracts.notice(contract.id, line.id, "start");
     return { handover: slip };
@@ -315,7 +321,12 @@ const handoverOperations = (
         continue;
       for (const draft of drafts)
         services.documents.removeDraft(draft.id, draft.version);
-      billingSchedule.reverseAccrual(accrual.id, "Araç erken döndü");
+      // The days before keep the whole month; what is left of it is charged today.
+      billingSchedule.reverseAccrual(
+        accrual.id,
+        "Araç erken döndü",
+        clock.today()
+      );
     }
     accrueRent(world, schedule.id);
   };
@@ -504,6 +515,7 @@ const accrueRent = (world: TripWorld, schedule?: string): number => {
   const { clock, services } = world;
   const { created } = services.billingSchedule.runSchedules({
     upTo: clock.today(),
+    postedOn: clock.today(),
     ...(schedule === undefined ? {} : { scheduleIds: [schedule as never] }),
   });
   for (const {

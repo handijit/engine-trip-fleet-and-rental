@@ -34,6 +34,8 @@ import { draftInvoice } from "../invoicing";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { plateSql, withStatus } from "../vehicle-card";
+import { DELIVERED } from "../reports-gallery";
+import type { TakenBack } from "../vehicle-money";
 import type { TripWorld } from "../world";
 import { dayText } from "../day-text";
 import { EVERY_ROW } from "../search";
@@ -423,6 +425,24 @@ const dealsModule = (
     if (stays !== null) throw tripError("BLOCKED", stays);
     const cut = invoices.liveInvoices({ origin: refOf(dealId) as never });
     const vehicle = deals.vehicleOf(deal);
+    const today = clock.today();
+    // The days before say what they said: the sale as it was counted, until today.
+    const takenBack = [
+      ...(JSON.parse(
+        store.require(dealId)["taken_back_json"] as string
+      ) as TakenBack[]),
+      ...((deal["delivered_on"] as string) < today
+        ? [
+            {
+              ...(data.db.prepare(DELIVERED).get(dealId) as Omit<
+                TakenBack,
+                "until"
+              >),
+              until: today,
+            },
+          ]
+        : []),
+    ];
     for (const { id: draft, version } of cut)
       documents.removeDraft(draft, version);
     for (const share of deals.written(dealId)) {
@@ -438,13 +458,15 @@ const dealsModule = (
         sourceType: TRIP_RECORD_TYPES.dealShare,
         sourceId: share.id,
       };
-      if (share.amount < 0) ledger.removeSourceDebt(source);
+      if (share.amount < 0)
+        ledger.removeSourceDebt({ ...source, reversedOn: today });
       else
         setPayable(party, {
           ...source,
           accountId: null,
           amount: 0,
-          date: clock.today(),
+          date: today,
+          reversedOn: today,
           reference: "",
         });
     }
@@ -452,9 +474,11 @@ const dealsModule = (
       accountId: deal["buyer"] as AccountId,
       sourceType: TRIP_RECORD_TYPES.deal,
       sourceId: dealId,
+      reversedOn: today,
     });
     store.update(dealId, deal.version, {
       stage: "notary",
+      taken_back_json: JSON.stringify(takenBack),
       delivered_on: null,
       delivered_at: null,
       note: [deal["note"], `Teslim geri alındı: ${why}`]

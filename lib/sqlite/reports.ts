@@ -20,7 +20,7 @@ import { CARD, choices, TITLE, words } from "./report-parts";
 import { sales, wanted } from "./reports-gallery";
 import { charges, deposits, occupancy, rentalIncome } from "./reports-rental";
 import { plateSql } from "./vehicle-card";
-import { MONEY_KINDS, MONTHLY_MONEY } from "./vehicle-money";
+import { countedExpense, MONEY_KINDS, MONTHLY_MONEY } from "./vehicle-money";
 import type { TripWorld } from "./world";
 
 /** Raporlar's headings: the modules that have reports, in order. */
@@ -187,7 +187,7 @@ const profitability = (db: SqlConnection): ReportDefinition => {
   };
 };
 
-/** What the vehicles cost, expense by expense; one taken back is not among them. */
+/** What the vehicles cost, expense by expense; one taken back goes off on the day it was. */
 const expenses = (): ReportDefinition => ({
   id: "vehicle-expenses",
   group: "vehicles",
@@ -198,8 +198,7 @@ const expenses = (): ReportDefinition => ({
       ${TITLE} AS title, ${words("t.kind", EXPENSE_KINDS)} AS expense_kind, t.note AS note,
       t.amount AS amount, t.vat_amount AS vat, t.amount + t.vat_amount AS total
     FROM trip_vehicle_expense t ${CARD}
-    WHERE t.deleted_at IS NULL AND t.reverses_id IS NULL AND NOT EXISTS (
-      SELECT 1 FROM trip_vehicle_expense r WHERE r.reverses_id = t.id AND r.deleted_at IS NULL)`,
+    WHERE ${countedExpense("t")}`,
   rowKey: "id",
   columns: [
     { key: "spent_on", label: "Tarih", kind: "date", sort: true },
@@ -337,6 +336,7 @@ const tripReports = ({
   // A deposit is taken for a rental; a gallery holds a sale's down payment on the account.
   ...(isModuleOn("rental") ? [deposits(today, depositStateSql)] : []),
   debtorsReport({
+    today,
     id: "debtors",
     group: "party",
     partyLabel: term("customer"),

@@ -15,6 +15,7 @@ import { plateSql } from "./vehicle-card";
 import {
   CHARGE_INCOME,
   IS_CHARGED,
+  IS_UNCHARGED,
   LIVE_DEBT,
   minutesSql,
   RENT_DEBTS,
@@ -131,10 +132,14 @@ const occupancy = (today: () => string): ReportDefinition => ({
   sort: { key: "occupancy", direction: "desc" },
 });
 
-/** The extras in a short contract's total; a long one's month has them inside. */
-const EXTRAS = `(CASE WHEN k.kind = 'short' AND k.status <> 'cancelled' THEN MIN(r.amount,
-  (SELECT COALESCE(SUM(json_extract(x.value, '$.amount')), 0) FROM json_each(k.price_json, '$.extras') x))
-  ELSE 0 END)`;
+/** What a day's change of a short contract's debt had of the extras; a long one's month has them inside. */
+const EXTRAS = `COALESCE((SELECT json_extract(x.value, '$.extras') FROM json_each(k.rent_json) x
+  WHERE json_extract(x.value, '$.on') = r.day), 0)`;
+/** Why the price was given by hand: of the change it was given at, or of a long one's months. */
+const PRICE_REASON = `CASE WHEN k.kind = 'short' THEN
+    COALESCE((SELECT json_extract(x.value, '$.reason') FROM json_each(k.rent_json) x
+      WHERE json_extract(x.value, '$.on') = r.day), '')
+  WHEN k.price_manual = 1 THEN k.manual_reason ELSE '' END`;
 const CHANNEL = `COALESCE((SELECT ${words("b.channel", CHANNELS)} FROM trip_reservation b
   WHERE b.contract_id = k.id AND b.deleted_at IS NULL LIMIT 1), 'Doğrudan')`;
 const contractColumns = (item: string, amount: string): string =>
@@ -153,22 +158,26 @@ const rentalIncome = (): ReportDefinition => ({
   group: "rental",
   title: "Kiralama geliri",
   description:
-    "Kira, ek kalem, yansıtma ve iptal bedelleri, KDV dahil; elle değişen fiyatların ve uygun olmayan sürücülerin gerekçeleri. Geçiş ve cezada yalnız hizmet bedeli gelirdir.",
+    "Kira, ek kalem, yansıtma ve iptal bedelleri, KDV dahil; elle değişen fiyatların ve uygun olmayan sürücülerin gerekçeleri. Sonradan değişen tutarın farkı değiştiği güne yazılır. Geçiş ve cezada yalnız hizmet bedeli gelirdir.",
   keywords: "gelir ciro kanal sınıf ek kalem gerekçe",
   source: `SELECT y.*, (y.price_reason <> '' OR y.driver_reason <> '') AS has_reason FROM (
       SELECT r.id AS id, r.day AS day,
         ${contractColumns("CASE WHEN k.status = 'cancelled' THEN 'İptal bedeli' ELSE 'Kira' END", `r.amount - ${EXTRAS}`)},
-        CASE WHEN k.price_manual = 1 THEN k.manual_reason ELSE '' END AS price_reason,
+        ${PRICE_REASON} AS price_reason,
         COALESCE((SELECT group_concat(d.override_reason, ' · ') FROM trip_rental_driver d
           WHERE d.contract_id = k.id AND d.deleted_at IS NULL AND d.override_reason <> ''), '') AS driver_reason
       FROM (${RENT_DEBTS}) r JOIN trip_rental_contract k ON k.id = r.contract_id
       UNION ALL
       SELECT r.id || ':extras', r.day, ${contractColumns("'Ek kalem'", EXTRAS)}, ${NO_REASON}
-      FROM (${RENT_DEBTS}) r JOIN trip_rental_contract k ON k.id = r.contract_id WHERE ${EXTRAS} > 0
+      FROM (${RENT_DEBTS}) r JOIN trip_rental_contract k ON k.id = r.contract_id WHERE ${EXTRAS} <> 0
       UNION ALL
       SELECT h.id, h.charged_on, ${contractColumns("'Yansıtma'", CHARGE_INCOME)}, ${NO_REASON}
       FROM trip_chargeback h JOIN trip_rental_line l ON l.id = h.line_id
       JOIN trip_rental_contract k ON k.id = l.contract_id WHERE ${IS_CHARGED} AND ${CHARGE_INCOME} > 0
+      UNION ALL
+      SELECT h.id || ':off', h.uncharged_on, ${contractColumns("'Yansıtma'", `-(${CHARGE_INCOME})`)}, ${NO_REASON}
+      FROM trip_chargeback h JOIN trip_rental_line l ON l.id = h.line_id
+      JOIN trip_rental_contract k ON k.id = l.contract_id WHERE ${IS_UNCHARGED} AND ${CHARGE_INCOME} > 0
       UNION ALL
       SELECT m.id, m.date, b.code, ${accountName("m.account_id")},
         (SELECT c.name FROM trip_vehicle_class c WHERE c.id = b.class_id), ${words("b.channel", CHANNELS)},
