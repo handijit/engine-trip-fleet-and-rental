@@ -107,7 +107,12 @@ const Screen = ({
     case "customer":
       return <CustomerPage key={route.id} {...omit(route, "view")} />;
     case "till":
-      return <TillPage {...omit(route, "view")} />;
+      return (
+        <TillPage
+          key={String(route.isAdding ?? false)}
+          {...omit(route, "view")}
+        />
+      );
     case "invoice":
       return <InvoicePage key={route.id} id={route.id} />;
     case "day-end":

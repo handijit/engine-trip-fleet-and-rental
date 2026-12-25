@@ -121,6 +121,7 @@ const StockPage = ({ tab }: { readonly tab?: StockTab }): ReactElement => {
   const navigation = useNavigation<Route>();
   const add = {
     label: "Araç al",
+    isNew: true,
     onClick: () => navigation.navigate({ view: "stock-new" }),
   };
   const feed = (format: "csv" | "xml", label: string) => ({

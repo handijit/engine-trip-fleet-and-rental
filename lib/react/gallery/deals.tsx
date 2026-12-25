@@ -117,7 +117,11 @@ const DealsPage = ({
     setRound(round + 1);
   };
   const open = (id: string): void => navigation.navigate({ view: "deal", id });
-  const add = { label: "Satış aç", onClick: () => setAdding(true) };
+  const add = {
+    label: "Satış aç",
+    isNew: true,
+    onClick: () => setAdding(true),
+  };
   const board = (rows: readonly Deal[]): ReactElement => {
     const shown = [
       ...rows.filter(({ stage }) => stage !== "delivered"),

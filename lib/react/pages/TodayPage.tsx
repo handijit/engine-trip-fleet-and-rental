@@ -183,7 +183,7 @@ const TodayPage = (): ReactElement => {
                 label: "Yeni kiralama",
                 onClick: () => navigation.navigate({ view: "rental-new" }),
               }
-            : { label: "Araç al", onClick: buy }
+            : { label: "Araç al", isNew: true, onClick: buy }
         }
         tiles={[
           ...(hasRental

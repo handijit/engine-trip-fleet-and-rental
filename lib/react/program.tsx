@@ -8,7 +8,7 @@ import {
   ProgramSearch,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
-import { useNavigation } from "@handijitcom/app-kit/react";
+import { pressNewRecord, useNavigation } from "@handijitcom/app-kit/react";
 import type { GuidedTour, SearchHit } from "@handijitcom/app-kit/react";
 import { createAttachmentClient } from "@handijitcom/domain-attachment";
 import {
@@ -58,8 +58,11 @@ const routeOf = ({ kind, id }: SearchHit): Route | null => {
 };
 
 type Command = "ask" | "new";
-/** What "yenisi" is on a gallery's screen; on the others a vehicle is bought. */
-const newOn = (view: Route["view"]): Route => {
+/** Where Ctrl+N goes from a screen without such a button: the list the screen is of. */
+const newOn = (view: Route["view"], hasRental: boolean): Route => {
+  if (view === "till")
+    return { view: "till", tab: "collections", isAdding: true };
+  if (hasRental) return { view: "rental-new" };
   switch (view) {
     case "appraisals":
     case "appraisal":
@@ -93,13 +96,14 @@ const RunCommand = ({
   const navigation = useNavigation<Route>();
   useEffect(() => {
     onDone();
-    navigation.navigate(
-      command === "ask"
-        ? { view: "calendar", isAsking: true }
-        : hasRental
-          ? { view: "rental-new" }
-          : newOn(view)
-    );
+    if (command === "ask") {
+      navigation.navigate({ view: "calendar", isAsking: true });
+      return;
+    }
+    // The open list's own button; where vehicles are rented the key is a new rental, but at the till.
+    const isOwn = !hasRental || view === "till";
+    if (isOwn && pressNewRecord() !== "none") return;
+    navigation.navigate(newOn(view, hasRental));
     // Once, when the key was pressed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command]);

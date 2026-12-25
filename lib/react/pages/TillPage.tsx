@@ -141,18 +141,27 @@ const depositRoute = (row: DepositRow): Route =>
     : { view: "customer", id: row.customer, tab: "account" };
 
 /** Kasa ve faturalar: the money that came and went, what is held, the invoices, the day end. */
-const TillPage = ({ tab }: { readonly tab?: TillTab }): ReactElement => {
+const TillPage = ({
+  tab,
+  isAdding = false,
+}: {
+  readonly tab?: TillTab;
+  readonly isAdding?: boolean;
+}): ReactElement => {
   const { has } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const payments = usePaymentColumns();
   const invoices = useInvoiceColumns();
   const [round, setRound] = useState(0);
-  const [dialog, setDialog] = useState<"collect" | "pay" | null>(null);
+  const [dialog, setDialog] = useState<"collect" | "pay" | null>(
+    isAdding ? "collect" : null
+  );
   const [movement, setMovement] = useState<string | null>(null);
   const isGallery = has("deals");
   const collect = {
     label: "Tahsil et",
+    isNew: true,
     onClick: () => setDialog("collect"),
   };
   const changed = (): void => {

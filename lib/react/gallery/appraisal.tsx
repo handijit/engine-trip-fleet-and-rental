@@ -170,6 +170,7 @@ const AppraisalsPage = ({
   const navigation = useNavigation<Route>();
   const add = {
     label: "Araç değerlendir",
+    isNew: true,
     onClick: () => navigation.navigate({ view: "appraisal", id: null }),
   };
   return (

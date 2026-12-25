@@ -15,6 +15,8 @@ tolls of one renter are charged in a third of the time.
 
 - "Ceza ve geçiş" of a month reads that month's charges, where it read every charge ever, twice: 0.2 s with half a
   million charges, where it took 1 to 2. "Kiralama geliri" of a year takes 1 s, where it took 3. What they say is the same.
+- Ctrl+N in a gallery presses the open list's own button, and answers again once its window was closed; it did nothing
+  the second time. At the till it collects, in a rental company too, where it bought a vehicle or opened a rental.
 - A rental with a toll or a fine on its invoice's draft is made longer, brought back or charged again: the draft
   that was let go of was still read for its lines, and the operation stopped with "Cannot destructure property
   'type'".

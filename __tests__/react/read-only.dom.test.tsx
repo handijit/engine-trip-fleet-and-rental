@@ -4,7 +4,14 @@ import {
   MODULE_LIST,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { LICENSE_TEXTS } from "@handijitcom/license";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -77,29 +84,65 @@ it("opens a new rental with Ctrl+N while it is licensed", async () => {
   expect(await screen.findByTestId("rental-new")).toBeTruthy();
 });
 
-// Their buttons say "Araç değerlendir" and "Yeni arayış": the engine's own key knows both.
-it("opens what the open list's button does with Ctrl+N where nothing is rented", async () => {
-  const gallery = defineTripProgram({
-    id: "galeri",
-    name: "Galeri",
-    glyph: "program-frame",
-    modules: MODULE_LIST.filter(
-      (module) =>
-        !["rental", "reservations", "rates", "charges"].includes(module)
-    ),
-  });
-  for (const [menu, heading] of [
-    ["Alım ve takas", "Araç değerlendir"],
-    ["Arayışlar", "Yeni arayış"],
-  ] as const) {
-    await start("active", gallery);
-    fireEvent.click(screen.getByRole("link", { name: menu }));
-    await screen.findByRole("heading", { level: 1, name: menu });
+const openMenu = async (name: string): Promise<void> => {
+  fireEvent.click(screen.getByRole("link", { name }));
+  await screen.findByRole("heading", { level: 1, name });
+};
+/** Closed and pressed again: the key answers each time. */
+const pressTwice = async (title: string): Promise<void> => {
+  for (let time = 0; time < 2; time += 1) {
     press("n", { ctrlKey: true });
-    expect(await screen.findByRole("heading", { name: heading })).toBeTruthy();
-    cleanup();
+    const dialog = await screen.findByRole("dialog", { name: title });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   }
+};
+const GALLERY = defineTripProgram({
+  id: "galeri",
+  name: "Galeri",
+  glyph: "program-frame",
+  modules: MODULE_LIST.filter(
+    (module) => !["rental", "reservations", "rates", "charges"].includes(module)
+  ),
 });
+
+it.each([
+  ["Arayışlar", "Yeni arayış"],
+  ["Müşteriler", "Yeni müşteri"],
+  ["Satışlar", "Satış aç"],
+  ["Personel", "Yeni personel"],
+  ["Kasa ve faturalar", "Tahsil et"],
+])(
+  "opens what the button of %s does with Ctrl+N in a gallery, each time",
+  async (menu, title) => {
+    await start("active", GALLERY);
+    await openMenu(menu);
+    await pressTwice(title);
+  }
+);
+
+it("opens an appraisal with Ctrl+N from their list", async () => {
+  await start("active", GALLERY);
+  await openMenu("Alım ve takas");
+  press("n", { ctrlKey: true });
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Araç değerlendir" })
+  ).toBeTruthy();
+});
+
+it.each([
+  ["a rental company", PROGRAM],
+  ["a gallery", GALLERY],
+])(
+  "collects with Ctrl+N at the till of %s, from its last tab too",
+  async (_, program) => {
+    await start("active", program);
+    await openMenu("Kasa ve faturalar");
+    fireEvent.click(screen.getByRole("tab", { name: /^Kasa/u }));
+    await screen.findByRole("button", { name: "Gün sonu" });
+    await pressTwice("Tahsil et");
+  }
+);
 
 it("opens no form once the license is over, and still answers F2", async () => {
   await start("expired");
@@ -123,6 +166,7 @@ it("locks the forms alone", () => {
     { view: "customers", isAdding: true },
     { view: "deals", isAdding: true },
     { view: "staff", isAdding: true },
+    { view: "till", isAdding: true },
     { view: "wanted", isAdding: true },
   ] as const)
     expect(isWriteRoute(route)).toBe(true);
@@ -130,6 +174,7 @@ it("locks the forms alone", () => {
     { view: "appraisal", id: "a" },
     { view: "customers" },
     { view: "deals" },
+    { view: "till" },
     { view: "return", id: "a" },
     { view: "rental", id: "a" },
     { view: "calendar", isAsking: true },

@@ -144,7 +144,12 @@ type Route =
       readonly tab?: WantedTab;
       readonly isAdding?: boolean;
     }
-  | { readonly view: "till"; readonly tab?: TillTab }
+  | {
+      readonly view: "till";
+      readonly tab?: TillTab;
+      /** The window of a collection stands open (Ctrl+N). */
+      readonly isAdding?: boolean;
+    }
   | { readonly view: "invoice"; readonly id: string }
   | { readonly view: "day-end" }
   | { readonly view: "day-ends" }
@@ -171,6 +176,7 @@ const isWriteRoute = (route: Route): boolean => {
     case "customers":
     case "deals":
     case "staff":
+    case "till":
     case "wanted":
       return route.isAdding === true;
     default:
