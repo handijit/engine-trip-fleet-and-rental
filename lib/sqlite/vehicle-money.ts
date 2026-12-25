@@ -54,27 +54,33 @@ const MONTH_OF_DAY = ofOneDay(
  * statistics here, from reading every rental's debt instead. No arm groups its rows: SQLite would
  * read every year before it looked at the days asked for.
  */
-const rentDebts = (contracts?: string, isByDay = false): string => {
+const rentDebtArms = (
+  contracts?: string,
+  isByDay = false
+): readonly string[] => {
   const among = (column: string): string =>
     contracts === undefined ? "" : ` AND ${column} IN (${contracts})`;
   const always = "'2000-01-01T00:00' AS from_at, '2999-01-01T00:00' AS to_at";
-  return `SELECT m.id AS id, m.source_id AS contract_id, m.date AS day, m.amount AS amount, ${always}
+  return [
+    `SELECT m.id AS id, m.source_id AS contract_id, m.date AS day, m.amount AS amount, ${always}
   FROM party_movement m
   WHERE ${isByDay ? "+" : ""}m.source_type = '${TRIP_RECORD_TYPES.contract}' AND ${LIVE_DEBT}${among("m.source_id")}
-    AND m.source_id NOT IN (${CHANGED})
-  UNION ALL
-  SELECT m.id, m.source_id, m.date, ${DEBT_OF_DAY.change}, ${always}
+    AND m.source_id NOT IN (${CHANGED})`,
+    `SELECT m.id AS id, m.source_id AS contract_id, m.date AS day, ${DEBT_OF_DAY.change} AS amount, ${always}
   FROM trip_rental_contract c CROSS JOIN party_movement m ON m.source_id = c.id AND ${isDebt("m")}
   WHERE json_array_length(c.rent_json) > 1${among("c.id")}
-    AND m.id = ${DEBT_OF_DAY.first} AND ${DEBT_OF_DAY.change} <> 0
-  UNION ALL
-  SELECT b.id, k.id, b.date, ${MONTH_OF_DAY.change}, b.period_start || 'T00:00',
-    date(b.period_end, '+1 day') || 'T00:00'
+    AND m.id = ${DEBT_OF_DAY.first} AND ${DEBT_OF_DAY.change} <> 0`,
+    `SELECT b.id AS id, k.id AS contract_id, b.date AS day, ${MONTH_OF_DAY.change} AS amount,
+    b.period_start || 'T00:00' AS from_at, date(b.period_end, '+1 day') || 'T00:00' AS to_at
   FROM trip_rental_contract k JOIN billingschedule_accrual b ON b.schedule_id = k.billing_schedule_id
   WHERE b.deleted_at IS NULL${among("k.id")}
-    AND b.id = ${MONTH_OF_DAY.first} AND ${MONTH_OF_DAY.change} <> 0`;
+    AND b.id = ${MONTH_OF_DAY.first} AND ${MONTH_OF_DAY.change} <> 0`,
+  ];
 };
-const RENT_DEBTS = rentDebts(undefined, true);
+const rentDebts = (contracts?: string): string =>
+  rentDebtArms(contracts).join(" UNION ALL ");
+/** The same of every contract, for a period: a query each, so that each is read by its days. */
+const RENT_DEBTS = rentDebtArms(undefined, true);
 
 /**
  * The expenses `e` a period counts: one taken back stays on its day and its reversal goes off on

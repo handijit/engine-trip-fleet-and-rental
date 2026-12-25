@@ -359,25 +359,54 @@ describe("a vehicle bought and sold", () => {
   });
 });
 
-// Guard: the arm of the changed debts kept SQLite from the days asked for; a month's income read
-// every year's rentals.
-it("reads a month's rent by the ledger's days", () => {
-  const w = rented();
+/** How SQLite reads what the report asks: the plan of each statement, the page's first. */
+const plansOf = (
+  world: ReturnType<typeof rented>,
+  id: string,
+  about: string
+): readonly string[] => {
   const spy = vi.spyOn(DatabaseSync.prototype, "prepare");
-  reportOf(w, "rental-income", "2026-12-01", "2026-12-31");
+  reportOf(world, id, "2026-12-01", "2026-12-31");
   const asked = spy.mock.calls.map(([sql]) => sql);
   spy.mockRestore();
-  const steps = asked
-    .filter((sql) => sql.includes("rent_json"))
-    .flatMap(
-      (sql) =>
-        w.engine().data.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as {
+  return asked
+    .filter((sql) => sql.includes(about) && sql.includes(" AS r"))
+    .map((sql) =>
+      (
+        world.engine().data.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as {
           detail: string;
         }[]
-    )
-    .map(({ detail }) => detail);
-  expect(steps.join("\n")).toMatch(
-    /SEARCH m USING (?:COVERING )?INDEX party_movement_day_idx \(date>/u
-  );
-  expect(steps.filter((step) => step.startsWith("SCAN m"))).toEqual([]);
+      )
+        .map(({ detail }) => detail)
+        .join("\n")
+    );
+};
+
+// Guard: the arm of the changed debts kept SQLite from the days asked for; a month's income read
+// every year's rentals. Then a year's page wrote out all of its rows to show the newest 200.
+it("reads a period's income by its days, the newest first", () => {
+  const plans = plansOf(rented(), "rental-income", "rent_json");
+  expect(plans.length).toBe(2);
+  for (const plan of plans) {
+    expect(plan).toMatch(
+      /SEARCH m USING (?:COVERING )?INDEX party_movement_day_idx \(date>/u
+    );
+    expect(plan).toMatch(
+      /SEARCH h USING (?:COVERING )?INDEX trip_chargeback_charged_idx \(charged_on>/u
+    );
+    expect(plan).not.toMatch(/^SCAN [mh]\b/mu);
+  }
+  expect(plans[0]).toContain("MERGE (UNION ALL)");
+  expect(plans[0]).not.toContain("SCAN r");
+});
+
+// Guard: the days were asked of an expression; a month's charges read every charge ever, twice.
+it("reads a period's charges by its days, the newest first", () => {
+  const plans = plansOf(rented(), "charges", "trip_chargeback");
+  expect(plans.length).toBe(2);
+  for (const plan of plans)
+    expect(plan).toMatch(
+      /SEARCH h USING (?:COVERING )?INDEX trip_chargeback_day_idx \(occurred_at>/u
+    );
+  expect(plans[0]).not.toContain("USE TEMP B-TREE FOR ORDER BY");
 });

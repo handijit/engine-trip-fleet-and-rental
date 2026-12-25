@@ -132,21 +132,142 @@ const occupancy = (today: () => string): ReportDefinition => ({
   sort: { key: "occupancy", direction: "desc" },
 });
 
+/**
+ * A field of what a contract's rent was changed to on the day `r` is of. A contract that was never
+ * changed again has one entry or none: it is read without going through a list.
+ */
+const ofChange = (field: string, otherwise: string): string =>
+  `CASE WHEN json_array_length(k.rent_json) > 1 THEN COALESCE((SELECT json_extract(x.value, '$.${field}')
+      FROM json_each(k.rent_json) x WHERE json_extract(x.value, '$.on') = r.day), ${otherwise})
+    WHEN json_extract(k.rent_json, '$[0].on') = r.day THEN COALESCE(json_extract(k.rent_json, '$[0].${field}'), ${otherwise})
+    ELSE ${otherwise} END`;
 /** What a day's change of a short contract's debt had of the extras; a long one's month has them inside. */
-const EXTRAS = `COALESCE((SELECT json_extract(x.value, '$.extras') FROM json_each(k.rent_json) x
-  WHERE json_extract(x.value, '$.on') = r.day), 0)`;
+const EXTRAS = `(${ofChange("extras", "0")})`;
 /** Why the price was given by hand: of the change it was given at, or of a long one's months. */
-const PRICE_REASON = `CASE WHEN k.kind = 'short' THEN
-    COALESCE((SELECT json_extract(x.value, '$.reason') FROM json_each(k.rent_json) x
-      WHERE json_extract(x.value, '$.on') = r.day), '')
+const PRICE_REASON = `CASE WHEN k.kind = 'short' THEN ${ofChange("reason", "''")}
   WHEN k.price_manual = 1 THEN k.manual_reason ELSE '' END`;
+const DRIVER_REASON = `COALESCE((SELECT group_concat(d.override_reason, ' · ') FROM trip_rental_driver d
+  WHERE d.contract_id = k.id AND d.deleted_at IS NULL AND d.override_reason <> ''), '')`;
 const CHANNEL = `COALESCE((SELECT ${words("b.channel", CHANNELS)} FROM trip_reservation b
   WHERE b.contract_id = k.id AND b.deleted_at IS NULL LIMIT 1), 'Doğrudan')`;
-const contractColumns = (item: string, amount: string): string =>
-  `k.code AS code, ${accountName("k.account_id")} AS customer,
-  (SELECT c.name FROM trip_vehicle_class c WHERE c.id = json_extract(k.price_json, '$.vehicleClass')) AS class_name,
-  ${CHANNEL} AS channel, ${item} AS item, ${amount} AS amount`;
-const NO_REASON = "'' AS price_reason, '' AS driver_reason";
+
+/** What an income row shows, each an SQL expression; a reason only where one can be. */
+type IncomeRow = {
+  readonly id: string;
+  /** A column, so that its days are read by an index. */
+  readonly day: string;
+  readonly code: string;
+  readonly customer: string;
+  readonly class_name: string;
+  readonly channel: string;
+  readonly item: string;
+  readonly amount: string;
+  readonly price_reason?: string;
+  readonly driver_reason?: string;
+};
+/**
+ * One of the income's queries. Every query gives each column the same type: SQLite reads queries
+ * side by side, each by its days, only when their types agree; an expression has none of its own.
+ */
+const incomeQuery = (
+  { day, amount, ...row }: IncomeRow,
+  from: string
+): string => {
+  const texts = { price_reason: "''", driver_reason: "''", ...row };
+  return `SELECT ${day} AS day, CAST(${amount} AS INTEGER) AS amount,
+    ${Object.entries(texts)
+      .sort(([one], [other]) => (one < other ? -1 : 1))
+      .map(([name, sql]) => `CAST(${sql} AS TEXT) AS ${name}`)
+      .join(", ")},
+    CAST(${texts.price_reason} <> '' OR ${texts.driver_reason} <> '' AS INTEGER) AS has_reason
+  FROM ${from}`;
+};
+const OF_CONTRACT = {
+  code: "k.code",
+  customer: accountName("k.account_id"),
+  class_name:
+    "(SELECT c.name FROM trip_vehicle_class c WHERE c.id = json_extract(k.price_json, '$.vehicleClass'))",
+  channel: CHANNEL,
+};
+/** A charge's contract `k`, read only when it is shown: the totals ask nothing of it. */
+const ofContract = (
+  field: string
+): string => `(SELECT ${field} FROM trip_rental_line l
+  JOIN trip_rental_contract k ON k.id = l.contract_id WHERE l.id = h.line_id)`;
+
+const OF_CHARGE = {
+  code: ofContract(OF_CONTRACT.code),
+  customer: ofContract(OF_CONTRACT.customer),
+  class_name: ofContract(OF_CONTRACT.class_name),
+  channel: ofContract(OF_CONTRACT.channel),
+};
+const chargesOf = (which: string): string => `trip_chargeback h
+  WHERE h.line_id IS NOT NULL AND ${CHARGE_INCOME} > 0 AND ${which}`;
+/** What came in, a query a kind: the page is read from the newest day and stops when it is full. */
+const INCOME: readonly string[] = [
+  ...RENT_DEBTS.flatMap((debts) => {
+    const from = `(${debts}) r JOIN trip_rental_contract k ON k.id = r.contract_id`;
+    return [
+      incomeQuery(
+        {
+          ...OF_CONTRACT,
+          id: "r.id",
+          day: "r.day",
+          item: "CASE WHEN k.status = 'cancelled' THEN 'İptal bedeli' ELSE 'Kira' END",
+          amount: `r.amount - ${EXTRAS}`,
+          price_reason: PRICE_REASON,
+          driver_reason: DRIVER_REASON,
+        },
+        from
+      ),
+      incomeQuery(
+        {
+          ...OF_CONTRACT,
+          id: "r.id || ':extras'",
+          day: "r.day",
+          item: "'Ek kalem'",
+          amount: EXTRAS,
+        },
+        `${from} WHERE ${EXTRAS} <> 0`
+      ),
+    ];
+  }),
+  incomeQuery(
+    {
+      ...OF_CHARGE,
+      id: "h.id",
+      day: "h.charged_on",
+      item: "'Yansıtma'",
+      amount: CHARGE_INCOME,
+    },
+    chargesOf(IS_CHARGED)
+  ),
+  incomeQuery(
+    {
+      ...OF_CHARGE,
+      id: "h.id || ':off'",
+      day: "h.uncharged_on",
+      item: "'Yansıtma'",
+      amount: `-(${CHARGE_INCOME})`,
+    },
+    chargesOf(IS_UNCHARGED)
+  ),
+  incomeQuery(
+    {
+      id: "m.id",
+      day: "m.date",
+      code: "b.code",
+      customer: accountName("m.account_id"),
+      class_name:
+        "(SELECT c.name FROM trip_vehicle_class c WHERE c.id = b.class_id)",
+      channel: words("b.channel", CHANNELS),
+      item: "'İptal bedeli'",
+      amount: "m.amount",
+    },
+    `party_movement m JOIN trip_reservation b ON b.id = m.source_id
+    WHERE m.source_type = '${TRIP_RECORD_TYPES.reservation}' AND ${LIVE_DEBT}`
+  ),
+];
 const ITEMS = ["Kira", "Ek kalem", "Yansıtma", "İptal bedeli"].map((label) => ({
   value: label,
   label,
@@ -160,30 +281,7 @@ const rentalIncome = (): ReportDefinition => ({
   description:
     "Kira, ek kalem, yansıtma ve iptal bedelleri, KDV dahil; elle değişen fiyatların ve uygun olmayan sürücülerin gerekçeleri. Sonradan değişen tutarın farkı değiştiği güne yazılır. Geçiş ve cezada yalnız hizmet bedeli gelirdir.",
   keywords: "gelir ciro kanal sınıf ek kalem gerekçe",
-  source: `SELECT y.*, (y.price_reason <> '' OR y.driver_reason <> '') AS has_reason FROM (
-      SELECT r.id AS id, r.day AS day,
-        ${contractColumns("CASE WHEN k.status = 'cancelled' THEN 'İptal bedeli' ELSE 'Kira' END", `r.amount - ${EXTRAS}`)},
-        ${PRICE_REASON} AS price_reason,
-        COALESCE((SELECT group_concat(d.override_reason, ' · ') FROM trip_rental_driver d
-          WHERE d.contract_id = k.id AND d.deleted_at IS NULL AND d.override_reason <> ''), '') AS driver_reason
-      FROM (${RENT_DEBTS}) r JOIN trip_rental_contract k ON k.id = r.contract_id
-      UNION ALL
-      SELECT r.id || ':extras', r.day, ${contractColumns("'Ek kalem'", EXTRAS)}, ${NO_REASON}
-      FROM (${RENT_DEBTS}) r JOIN trip_rental_contract k ON k.id = r.contract_id WHERE ${EXTRAS} <> 0
-      UNION ALL
-      SELECT h.id, h.charged_on, ${contractColumns("'Yansıtma'", CHARGE_INCOME)}, ${NO_REASON}
-      FROM trip_chargeback h JOIN trip_rental_line l ON l.id = h.line_id
-      JOIN trip_rental_contract k ON k.id = l.contract_id WHERE ${IS_CHARGED} AND ${CHARGE_INCOME} > 0
-      UNION ALL
-      SELECT h.id || ':off', h.uncharged_on, ${contractColumns("'Yansıtma'", `-(${CHARGE_INCOME})`)}, ${NO_REASON}
-      FROM trip_chargeback h JOIN trip_rental_line l ON l.id = h.line_id
-      JOIN trip_rental_contract k ON k.id = l.contract_id WHERE ${IS_UNCHARGED} AND ${CHARGE_INCOME} > 0
-      UNION ALL
-      SELECT m.id, m.date, b.code, ${accountName("m.account_id")},
-        (SELECT c.name FROM trip_vehicle_class c WHERE c.id = b.class_id), ${words("b.channel", CHANNELS)},
-        'İptal bedeli', m.amount, ${NO_REASON}
-      FROM party_movement m JOIN trip_reservation b ON b.id = m.source_id
-      WHERE m.source_type = '${TRIP_RECORD_TYPES.reservation}' AND ${LIVE_DEBT}) y`,
+  source: INCOME.join(" UNION ALL "),
   rowKey: "id",
   columns: [
     { key: "day", label: "Tarih", kind: "date", sort: true },
@@ -234,8 +332,12 @@ const charges = (today: () => string): ReportDefinition => ({
   description:
     "Geçişler, cezalar ve iade farkları: eşleşmeyen, yansıtılan, tahsil edilen ve açık tutarlar.",
   keywords: "hgs ogs ceza geçiş yansıtma hasar",
-  source: () => ({
-    sql: `SELECT z.*, CASE WHEN z.is_charged THEN z.total - z.open ELSE 0 END AS collected,
+  source: ({ period }: FilterValues) => {
+    const { from, to } = (period ?? { from: null, to: null }) as Range;
+    return {
+      // The days asked for, as the index keeps them: not every charge ever is read for a month.
+      params: [from ?? "", to === null ? "9" : addDays(to, 1)],
+      sql: `SELECT z.*, CASE WHEN z.is_charged THEN z.total - z.open ELSE 0 END AS collected,
         CASE ${CHARGE_STATES.map(
           ({ value, label }) => `WHEN z.state = '${value}' THEN '${label}'`
         ).join(" ")} END AS state_label
@@ -244,7 +346,8 @@ const charges = (today: () => string): ReportDefinition => ({
           WHEN y.status = 'charged' AND y.open = 0 THEN 'collected' ELSE y.status END AS state
         FROM (SELECT h.id AS id, h.occurred_at AS occurred_at, substr(h.occurred_at, 1, 10) AS day,
             ${plateSql("o.code")} AS plate, o.code_key AS plate_sort, ${words("h.kind", CHARGE_KINDS)} AS charge_kind,
-            h.document_no AS document_no, k.code AS code, ${accountName("k.account_id")} AS customer,
+            h.document_no AS document_no, ${ofContract("k.code")} AS code,
+            ${ofContract(accountName("k.account_id"))} AS customer,
             h.amount AS amount, h.fee_amount AS fee, h.amount + h.fee_amount AS total,
             h.status AS status, h.due_on AS due_on, h.status IN ('charged', 'disputed') AS is_charged,
             COALESCE((SELECT SUM(oi.open_amount) FROM party_movement m
@@ -252,10 +355,9 @@ const charges = (today: () => string): ReportDefinition => ({
               WHERE m.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND m.source_id = h.id
                 AND m.side = 'debit'), 0) AS open
           FROM trip_chargeback h JOIN trip_vehicle t ON t.id = h.vehicle_id ${CARD}
-          LEFT JOIN trip_rental_line l ON l.id = h.line_id
-          LEFT JOIN trip_rental_contract k ON k.id = l.contract_id
-          WHERE h.deleted_at IS NULL) y) z`,
-  }),
+          WHERE h.deleted_at IS NULL AND h.occurred_at >= ? AND h.occurred_at < ?) y) z`,
+    };
+  },
   rowKey: "id",
   columns: [
     { key: "day", label: "Tarih", kind: "date", sort: "occurred_at" },

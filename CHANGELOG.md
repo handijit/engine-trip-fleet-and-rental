@@ -8,11 +8,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [1.0.1] - 2026-12-26
 
-Takes `@handijitcom/app-kit` 8.22.4 and `@handijitcom/domain-party` 1.23.4: ten thousand tolls of one renter are
-charged in a third of the time.
+Takes `@handijitcom/app-kit` 8.23, `@handijitcom/domain-party` 1.24 and `@handijitcom/report` 1.8.1: ten thousand
+tolls of one renter are charged in a third of the time.
 
 ### Fixed
 
+- "Ceza ve geçiş" of a month reads that month's charges, where it read every charge ever, twice: 0.2 s with half a
+  million charges, where it took 1 to 2. "Kiralama geliri" of a year takes 1 s, where it took 3. What they say is the same.
 - A rental with a toll or a fine on its invoice's draft is made longer, brought back or charged again: the draft
   that was let go of was still read for its lines, and the operation stopped with "Cannot destructure property
   'type'".
