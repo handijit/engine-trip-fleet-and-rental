@@ -155,7 +155,7 @@ const createWorld = (
     },
     hooks,
     services,
-    cards: createVehicleCards(data, services),
+    cards: createVehicleCards(data, services, clock.today),
     deposits: createDeposits({ clock, data, hooks, services }),
     fleet: createFleet(data, { wallNow, setting }),
     bridge: (definition, service, refs = {}) => {

@@ -26,15 +26,15 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
   },
   {
     id: "return",
-    title: "Aracı iade almak ve hesabı kapatmak",
-    summary: "Kiralama > İade al, sonra Hesabı kapat.",
+    title: "Aracı iade almak ve kiralamayı kapatmak",
+    summary: "Kiralama > İade al, sonra açılan ekranda farkları onaylayın.",
     body: (
       <p>
         İade al&apos;da dönüş km&apos;sini, yakıtı ve yeni hasarı yazın. Program
-        km aşımını, eksik yakıtı ve gecikmeyi kendisi bulur. Hesabı
-        kapat&apos;ta farkları, teminattan düşüleni, geri verileni ve kalan
-        tahsilatı tek ekranda onaylarsınız. Borç ve teminat kalmayınca kiralama
-        kendiliğinden kapanır; fark, borç ve teminat yoksa bu ekran hiç açılmaz.
+        km aşımını, eksik yakıtı ve gecikmeyi kendisi bulur. Sonra açılan
+        ekranda farkları, teminattan düşüleni, geri verileni ve kalan tahsilatı
+        birlikte onaylarsınız. Borç ve teminat kalmayınca kiralama kendiliğinden
+        kapanır; fark, borç ve teminat yoksa bu ekran hiç açılmaz.
       </p>
     ),
     keywords: ["iade", "dönüş", "km aşımı", "gecikme", "yakıt", "depozito"],
@@ -226,8 +226,8 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
     body: (
       <p>
         Kalacak müşterinin sayfasını açın, Diğer işlemler&apos;den Aynı kişiyi
-        birleştir&apos;i seçin ve öteki kaydı gösterin. Hesabı, araçları ve
-        belgeleri kalan kayda geçer; öteki kayıt silinir. Yanlış kaydı
+        birleştir&apos;i seçin ve öteki kaydı gösterin. Borcu, alacağı, araçları
+        ve belgeleri kalan kayda geçer; öteki kayıt silinir. Yanlış kaydı
         seçtiyseniz, kalan kayda yeni bir işlem yazılana kadar aynı menüdeki
         Birleştirmeyi geri al ile dönersiniz.
       </p>

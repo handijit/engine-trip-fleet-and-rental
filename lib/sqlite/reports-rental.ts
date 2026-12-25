@@ -13,8 +13,9 @@ import { accountName } from "./account";
 import { CARD, choices, TITLE, words } from "./report-parts";
 import { plateSql } from "./vehicle-card";
 import {
+  CHARGE_DEBTS,
   CHARGE_INCOME,
-  CHARGED,
+  IS_CHARGE_DEBT,
   LIVE_DEBT,
   minutesSql,
   RENT_DEBTS,
@@ -30,6 +31,18 @@ const firstDay = (today: string): string =>
 /** Minutes as whole days: the days shown and the share worked out of them are the same number. */
 const daysSql = (minutes: string): string =>
   `CAST(ROUND(${minutes} / 1440.0) AS INTEGER)`;
+
+/** When the renter took it: a vehicle fetched late waits at the house until then. */
+const GIVEN_AT = `COALESCE((SELECT h.at FROM trip_handover h WHERE h.line_id = l.id AND h.kind = 'out'
+  AND h.deleted_at IS NULL), l.starts_at)`;
+/**
+ * The day a vehicle joined the fleet: the one it was written on, the first ones from the start,
+ * and no later than its first rental.
+ */
+const CAME_ON = `MIN(CASE report_day(v.created_at) WHEN MIN(report_day(v.created_at)) OVER () THEN ''
+    ELSE report_day(v.created_at) END,
+  COALESCE((SELECT substr(MIN(l.starts_at), 1, 10) FROM trip_rental_line l WHERE l.vehicle_id = v.id
+    AND l.deleted_at IS NULL AND l.status IN ('out', 'returned', 'swapped')), '9'))`;
 
 /**
  * How full the fleet was: the time the vehicles were with a renter over the time asked about, up
@@ -49,10 +62,19 @@ const occupancy = (today: () => string): ReportDefinition => ({
     const isByClass = values["by"] === "class";
     const until = `${addDays(last, 1)}T00:00`;
     const rented = daysSql(`(SELECT COALESCE(SUM(${minutesSql(
-      "MAX(l.starts_at, span.from_at)",
+      `MAX(${GIVEN_AT}, f.from_at)`,
       `MIN(COALESCE(l.returned_at, '${until}'), '${until}')`
     )}), 0) FROM trip_rental_line l WHERE l.vehicle_id = t.id AND l.deleted_at IS NULL
       AND l.status IN ('out', 'returned', 'swapped'))`);
+    /** The day after the last one asked about. */
+    const end = addDays(last, 1);
+    const wholeDays = (from: string, to: string): string =>
+      `MAX(0, CAST(julianday(${to}) - julianday(${from}) AS INTEGER))`;
+    // The day it is sold is still its own; from the next one on it is not the house's.
+    const sold = `(SELECT COALESCE(SUM(${wholeDays(
+      "MAX(date(s.value ->> 'from', '+1 day'), f.from_on)",
+      `MIN(COALESCE(s.value ->> 'to', '${end}'), '${end}')`
+    )}), 0) FROM json_each(t.sold_json) s)`;
     return {
       sql: `SELECT id, plate, plate_sort, title, class_name, rentals, vehicles,
           rented AS rented_days, whole AS days,
@@ -62,13 +84,17 @@ const occupancy = (today: () => string): ReportDefinition => ({
             class_name, SUM(rentals) AS rentals, COUNT(*) AS vehicles, SUM(rented) AS rented, SUM(whole) AS whole
           FROM (SELECT t.id AS id, t.class_id AS class_id, ${plateSql("o.code")} AS plate,
               o.code_key AS plate_sort, ${TITLE} AS title, c.name AS class_name, ${rented} AS rented,
-              ${daysSql(minutesSql("span.from_at", `'${until}'`))} AS whole,
+              ${wholeDays("f.from_on", `'${end}'`)} - ${sold} AS whole,
+              f.from_at >= '${until}' AND t.status <> 'sold' AS is_ahead,
               (SELECT COUNT(*) FROM trip_rental_line l WHERE l.vehicle_id = t.id AND l.deleted_at IS NULL
-                AND l.status IN ('out', 'returned', 'swapped') AND l.starts_at < '${until}'
-                AND COALESCE(l.returned_at, '${until}') > span.from_at) AS rentals
-            FROM (SELECT COALESCE(?, ${firstDay(now)}) || 'T00:00' AS from_at) span
-            CROSS JOIN trip_vehicle t ${CARD} JOIN trip_vehicle_class c ON c.id = t.class_id
-            WHERE t.deleted_at IS NULL AND t.status <> 'sold')
+                AND l.status IN ('out', 'returned', 'swapped') AND ${GIVEN_AT} < '${until}'
+                AND COALESCE(l.returned_at, '${until}') > f.from_at) AS rentals
+            FROM trip_vehicle t ${CARD} JOIN trip_vehicle_class c ON c.id = t.class_id
+            JOIN (SELECT id, from_at, MAX(substr(from_at, 1, 10), came_on) AS from_on
+              FROM (SELECT v.id AS id, COALESCE(?, ${firstDay(now)}) || 'T00:00' AS from_at,
+                  ${CAME_ON} AS came_on
+                FROM trip_vehicle v WHERE v.deleted_at IS NULL AND v.class_id IS NOT NULL)) f ON f.id = t.id)
+          WHERE whole > 0 OR rentals > 0 OR is_ahead
           GROUP BY ${isByClass ? "class_id" : "id"})`,
       params: [period.from],
     };
@@ -141,9 +167,9 @@ const rentalIncome = (): ReportDefinition => ({
       SELECT r.id || ':extras', r.day, ${contractColumns("'Ek kalem'", EXTRAS)}, ${NO_REASON}
       FROM (${RENT_DEBTS}) r JOIN trip_rental_contract k ON k.id = r.contract_id WHERE ${EXTRAS} > 0
       UNION ALL
-      SELECT h.id, substr(h.occurred_at, 1, 10), ${contractColumns("'Yansıtma'", CHARGE_INCOME)}, ${NO_REASON}
-      FROM trip_chargeback h JOIN trip_rental_line l ON l.id = h.line_id
-      JOIN trip_rental_contract k ON k.id = l.contract_id WHERE ${CHARGED} AND ${CHARGE_INCOME} > 0
+      SELECT h.id, m.date, ${contractColumns("'Yansıtma'", CHARGE_INCOME)}, ${NO_REASON}
+      FROM ${CHARGE_DEBTS} JOIN trip_rental_line l ON l.id = h.line_id
+      JOIN trip_rental_contract k ON k.id = l.contract_id WHERE ${IS_CHARGE_DEBT} AND ${CHARGE_INCOME} > 0
       UNION ALL
       SELECT m.id, m.date, b.code, ${accountName("m.account_id")},
         (SELECT c.name FROM trip_vehicle_class c WHERE c.id = b.class_id), ${words("b.channel", CHANNELS)},

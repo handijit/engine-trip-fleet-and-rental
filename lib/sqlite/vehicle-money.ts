@@ -73,7 +73,18 @@ const CHARGE_INCOME = `CASE WHEN h.kind IN (${PASSED_ON}) THEN h.fee_amount ELSE
 const CHARGE_WITHOUT_VAT = `CASE
   WHEN h.kind IN (${quoted(["toll_violation", "traffic_fine", "damage", "value_loss"])}) THEN ${CHARGE_INCOME}
   ELSE ${withoutVat(CHARGE_INCOME)} END`;
-const CHARGED = "h.status IN ('charged', 'disputed') AND h.deleted_at IS NULL";
+/**
+ * The charges written to a renter's account, `h`, with the debt that says it, `m`: they are of the
+ * day they were asked for, not of the road's.
+ */
+const chargeDebts = (tables: string): string => `${tables} ON h.id = m.source_id
+  AND h.status IN ('charged', 'disputed') AND h.deleted_at IS NULL`;
+const CHARGE_DEBTS = chargeDebts("party_movement m JOIN trip_chargeback h");
+/** The same read from the charges on, a cross join keeping the order: for one vehicle's few. */
+const VEHICLE_CHARGE_DEBTS = chargeDebts(
+  "trip_chargeback h CROSS JOIN party_movement m"
+);
+const IS_CHARGE_DEBT = `m.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND ${LIVE_DEBT}`;
 
 const DEAL_OF_STOCK = `trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id
   WHERE d.stage = 'delivered' AND d.deleted_at IS NULL`;
@@ -86,11 +97,10 @@ const moneyArms = (isOne: boolean): readonly string[] => [
   `SELECT s.id AS id, v.object_id AS object_id, s.day AS day, 'Kira' AS item,
     ${withoutVat("s.amount")} AS income, 0 AS expense
   FROM (${rentShares(isOne ? OF_VEHICLE : undefined)}) s JOIN trip_vehicle v ON v.id = s.vehicle_id`,
-  `SELECT h.id AS id, v.object_id AS object_id, substr(h.occurred_at, 1, 10) AS day,
+  `SELECT h.id AS id, v.object_id AS object_id, m.date AS day,
     'Yansıtma' AS item, ${CHARGE_WITHOUT_VAT} AS income, 0 AS expense
-  FROM trip_chargeback h INDEXED BY trip_chargeback_vehicle_idx
-  JOIN trip_vehicle v ON v.id = h.vehicle_id
-  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${CHARGED}`,
+  FROM ${isOne ? VEHICLE_CHARGE_DEBTS : CHARGE_DEBTS} JOIN trip_vehicle v ON v.id = h.vehicle_id
+  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_CHARGE_DEBT}`,
   `SELECT d.id || ':price' AS id, t.object_id AS object_id, d.delivered_on AS day, 'Satış' AS item,
     d.price AS income, 0 AS expense
   FROM ${DEAL_OF_STOCK}`,
@@ -122,8 +132,9 @@ const MONTHLY_MONEY = moneyArms(false)
 const MONEY_KINDS = moneyArms(false).length;
 
 export {
+  CHARGE_DEBTS,
   CHARGE_INCOME,
-  CHARGED,
+  IS_CHARGE_DEBT,
   LIVE_DEBT,
   minutesSql,
   MONEY_KINDS,

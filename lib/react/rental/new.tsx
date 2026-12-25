@@ -686,7 +686,7 @@ const RentalForm = ({
           />
         </FormGridItem>
         <FormGridItem span={4}>
-          <Field label="Kartı yoksa">
+          <Field label="Kaydı yoksa">
             {() => <AddCustomer onAdded={withRenter} />}
           </Field>
         </FormGridItem>

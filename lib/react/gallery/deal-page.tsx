@@ -462,7 +462,7 @@ const MoneyTab = ({
               .filter(([, amount]) => amount !== 0)
               .map(([term, amount]) => ({
                 term,
-                description: formatMoney(-amount as never),
+                description: formatMoney(amount as never),
               })),
             {
               term: "Kalan",

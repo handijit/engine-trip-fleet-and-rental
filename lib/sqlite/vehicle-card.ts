@@ -101,9 +101,32 @@ const vehicleUse = (
         .get(vehicleId, objectId) !== undefined
   )?.[1] ?? null;
 
+/** Days a vehicle was not the house's; `to` is the day it came back. */
+type Sold = { readonly from: string; readonly to: string | null };
+
+/**
+ * What a new state writes on a vehicle's row: the day it is sold and the day it comes back are
+ * kept, so that the days behind count it as they did.
+ */
+const withStatus = (kept: Row | undefined, status: string, on: string): Row => {
+  const spans = JSON.parse((kept?.["sold_json"] ?? "[]") as string) as Sold[];
+  const last = spans.at(-1);
+  const wasSold = last?.to === null;
+  if (wasSold === (status === "sold")) return { status };
+  return {
+    status,
+    sold_json: JSON.stringify(
+      wasSold
+        ? [...spans.slice(0, -1), { from: last.from, to: on }]
+        : [...spans, { from: on, to: null }]
+    ),
+  };
+};
+
 const createVehicleCards = (
   data: DataContext,
-  { assets, cars }: Pick<TripServices, "assets" | "cars">
+  { assets, cars }: Pick<TripServices, "assets" | "cars">,
+  today: () => string
 ): VehicleCards => {
   const store = createStore(data, TRIP_TABLE.vehicle);
   const typeId = (): ReturnType<typeof cars.vehicles.defineType>["id"] =>
@@ -153,18 +176,22 @@ const createVehicleCards = (
         (cars.vehicles.findByPlate(value("plate") as string) as Vehicle)
           .objectId;
       readKm(objectId as ObjectId, value("km") as number | null);
+      const kept = rowOf(objectId);
       const columns = {
         fuel: text(value("fuel")),
         transmission: text(value("transmission")),
         card_words: cardWords(value),
         ...row,
+        ...withStatus(
+          kept,
+          (row["status"] ?? kept?.["status"] ?? "available") as string,
+          today()
+        ),
       };
-      const kept = rowOf(objectId);
       const saved =
         kept === undefined
           ? store.insert({
               object_id: objectId,
-              status: "available",
               ...columns,
             })
           : store.update(
@@ -205,4 +232,5 @@ export {
   plateSql,
   registerPlate,
   vehicleUse,
+  withStatus,
 };

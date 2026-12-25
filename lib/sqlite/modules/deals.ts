@@ -33,7 +33,7 @@ import { day, id, km as kmInput, reason } from "../input";
 import { draftInvoice } from "../invoicing";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
-import { plateSql } from "../vehicle-card";
+import { plateSql, withStatus } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { dayText } from "../day-text";
 import { EVERY_ROW } from "../search";
@@ -376,9 +376,12 @@ const dealsModule = (
     });
     stockStatus(vehicle.id, "sold", date);
     const card = vehicle["vehicle"] as string;
-    vehicles.update(card, vehicles.require(card)["version"] as number, {
-      status: "sold",
-    });
+    const row = vehicles.require(card);
+    vehicles.update(
+      card,
+      row["version"] as number,
+      withStatus(row, "sold", date)
+    );
     return {
       stock: tradein,
       invoice: draftInvoice(world, refOf(dealId))?.id ?? null,
@@ -460,9 +463,12 @@ const dealsModule = (
     });
     stockStatus(vehicle.id, "reserved");
     const card = vehicle["vehicle"] as string;
-    vehicles.update(card, vehicles.require(card)["version"] as number, {
-      status: "available",
-    });
+    const row = vehicles.require(card);
+    vehicles.update(
+      card,
+      row["version"] as number,
+      withStatus(row, "available", clock.today())
+    );
     // The vehicle taken in part payment goes back too; one sold or spent on since does not.
     const tradein = deal["tradein"] as string | null;
     if (tradein === null) return;

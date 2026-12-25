@@ -52,8 +52,11 @@ const ACTIVE = "('in_stock', 'reserved')";
  * A stock card's expenses, without VAT: those written while it is the vehicle's card. A vehicle
  * bought again has a card of its own from then on.
  */
+/** What was spent on a vehicle while it was in the stock; after its sale nothing adds to it. */
 const EXPENSES = `(SELECT COALESCE(SUM(e.amount), 0) FROM trip_vehicle_expense e
   WHERE e.object_id = t.object_id AND e.deleted_at IS NULL AND e.created_at >= t.created_at
+    AND e.created_at <= COALESCE((SELECT d.delivered_at FROM trip_deal d WHERE d.stock_vehicle_id = t.id
+      AND d.stage = 'delivered' AND d.deleted_at IS NULL), '9')
     AND NOT EXISTS (SELECT 1 FROM trip_stock_vehicle n WHERE n.object_id = t.object_id
       AND n.deleted_at IS NULL AND n.created_at > t.created_at AND n.created_at <= e.created_at))`;
 const COST = `COALESCE(t.purchase_price, t.consignor_price, 0) + ${EXPENSES}`;

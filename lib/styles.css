@@ -71,7 +71,7 @@
 /* The handover's list, ticked one by one. */
 .trip-checks {
   display: grid;
-  gap: var(--hd-space-2);
+  gap: var(--hd-space-4);
   min-width: 0;
   margin: 0 0 var(--hd-space-4);
   padding: 0;

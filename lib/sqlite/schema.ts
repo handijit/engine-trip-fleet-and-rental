@@ -109,6 +109,8 @@ const TABLES = {
       // Why a vehicle is not available, and when it is back if that is known.
       status_note: text,
       status_until: optionalWallTime,
+      // The days it was sold on and, once it came back, came back on: `[{ from, to }]`.
+      sold_json: list,
       hgs_tag_no: text,
       // What the vehicle is found by: its plate, chassis number, make, model, year and colour.
       card_words: text,

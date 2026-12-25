@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { addDays } from "@handijitcom/date";
 import { checkWorlds, runWorld } from "@handijitcom/engine-kit/testing";
 import type { Invariant, WorldStep } from "@handijitcom/engine-kit/testing";
 import {
@@ -23,11 +24,14 @@ type World = {
   readonly classId: string;
   /** Drives every rental: a person whose card says all a contract asks. */
   readonly driver: string;
+  /** What the reports said of each day once it was over. */
+  readonly past: Map<string, string>;
 };
 type Id = { readonly id: string };
 type Versioned = Id & { readonly version: number };
 
 const START = Date.parse("2026-11-02T09:00:00Z");
+const FIRST_DAY = "2026-11-02";
 const DAY_MS = 86_400_000;
 const PLATES = ["34 AB 100", "34 AB 200", "34 AB 300"];
 
@@ -73,6 +77,7 @@ const setup = (): World => {
     engine: engine as TripWorld,
     clock,
     classId,
+    past: new Map(),
     driver: save("party.account", {
       name: "Ali Sürücü",
       phone: "0532 999 00 11",
@@ -94,10 +99,18 @@ const pick = <T>(rows: readonly T[], draw: number): T =>
 /** What succeeded at least once: a world that only refuses proves nothing. */
 const done = new Set<string>();
 
+const CORRECTIONS = new Set(["charges.waive", "deals.deliver.reverse"]);
+
 /** Asks for an operation; a refusal is an answer, a fault breaks the world. */
-const ask = ({ host }: World, channel: string, input: unknown): unknown => {
+const ask = (
+  { host, past }: World,
+  channel: string,
+  input: unknown
+): unknown => {
   const answer = host.answer<{ ok: boolean; code?: string }>(channel, input);
   if (answer.ok) done.add(channel);
+  // What says that a record of a day behind was wrong changes that day.
+  if (answer.ok && CORRECTIONS.has(channel)) past.clear();
   return answer.ok ? "ok" : answer.code;
 };
 const all = <R>({ engine }: World, sql: string, ...params: string[]): R[] =>
@@ -382,10 +395,11 @@ const STEPS: Readonly<
       });
     return ask(world, "deals.deliver", { deal: id, day, notaryOn: day });
   },
-  undo: ({ engine }) => {
+  undo: ({ engine, past }) => {
     if (engine.undo.peek() === null) return "none";
     try {
       engine.undo.undo();
+      past.clear();
       done.add("undo");
       return "ok";
     } catch (error) {
@@ -424,6 +438,14 @@ const STEPS: Readonly<
       km: Math.floor(value * 90_000),
     });
   },
+  /** One more vehicle in the fleet: the days behind did without it. */
+  join: (world, [which = 0]) =>
+    ask(world, "vehicles.vehicle:save", {
+      plate: `34 YNI ${String(100 + Math.floor(which * 20))}`,
+      make: "Dacia",
+      model: "Sandero",
+      vehicle_class: world.classId,
+    }),
   spend: (world, [which = 0, amount = 0, who = 0]) =>
     ask(world, "vehicles.expense:save", {
       vehicle: pick(vehicles(world), which).id,
@@ -572,7 +594,60 @@ const LEFT = `SELECT source_type AS type, source_id AS source,
     SUM(CASE side WHEN 'debit' THEN amount ELSE -amount END) AS amount
   FROM party_movement WHERE (side = 'debit') = (reversal_of IS NULL) GROUP BY 1, 2`;
 
+/** What the reports say of a day: its rentals, its income, its sales. */
+const reportsOf = ({ host }: World, day: string): string => {
+  const period = { from: day, to: day };
+  const report = (
+    id: string,
+    keys: readonly string[],
+    filters: object = {},
+    more: object = {}
+  ): string[] =>
+    host
+      .call<{ rows: { values: Record<string, unknown> }[] }>(
+        "dashboard.report.page",
+        {
+          id,
+          request: { filters: { period, ...filters }, limit: 500, ...more },
+        }
+      )
+      .rows.map(({ values }) => keys.map((key) => values[key]).join(" "))
+      .toSorted();
+  const fleet = ["vehicles", "rentals", "rented_days", "days", "occupancy"];
+  return JSON.stringify([
+    report("occupancy", ["plate", ...fleet]),
+    report("occupancy", fleet, { by: "class" }),
+    report("rental-income", ["code", "item", "amount"]),
+    report("sales", ["code", "price", "cost", "partners", "ours"]),
+    // An expense is of the day the user gives it; a swap shares the rent anew.
+    report(
+      "vehicle-profit",
+      ["item", "income", "expense"],
+      {},
+      { grouping: "item" }
+    ).filter((row) => !/^(?:Masraf|Kira) /u.test(row)),
+  ]);
+};
+
 const INVARIANTS: readonly Invariant<World>[] = [
+  {
+    name: "what is written later leaves the days behind as they were",
+    check: (world) => {
+      const { clock, engine, past } = world;
+      const yesterday = addDays(engine.clock.today(), -1);
+      if (yesterday < FIRST_DAY) return [];
+      if (!past.has(yesterday))
+        past.set(yesterday, reportsOf(world, yesterday));
+      // One of the days in every state, each in its turn.
+      const days = [...past];
+      const [day, said] = days[Math.floor(clock.now / 7) % days.length] as [
+        string,
+        string,
+      ];
+      const says = reportsOf(world, day);
+      return says === said ? [] : [`${day}: ${said} -> ${says}`];
+    },
+  },
   {
     // 1: a plate is booked once at a time, and the class is never sold twice.
     name: "no vehicle is with two renters",
@@ -864,6 +939,8 @@ describe("S13: random worlds keep section 3.4's promises", () => {
           "collect",
           "deposit",
           "deposit",
+          // A toll finds its rental only when one was out as that day began.
+          "tolls",
           ...Object.keys(STEPS),
         ],
         run,

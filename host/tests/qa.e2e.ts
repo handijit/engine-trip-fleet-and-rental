@@ -17,7 +17,7 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { menu as press, openRow, settings } from "./drive";
+import { ask, menu as press, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 /** The engine's own folder, and the folder of the runs' reports. */
@@ -103,6 +103,35 @@ const REPORTS = [
 ];
 const RENTED = /KS-000035/;
 const CLIO = /34 KRL 101/;
+
+/**
+ * A rental whose vehicle is back and whose differences wait. The sample settles its own, and the
+ * turn settles this one too: another vehicle comes back, far over its km, when none waits.
+ */
+const waiting = async (page: Page): Promise<string> => {
+  const { rows } = await ask<{
+    rows: { id: string; code: string; status: string }[];
+  }>(page, "rental.contract:list", { limit: 100 });
+  const back = rows.find(({ status }) => status === "returned");
+  if (back !== undefined) return back.code;
+  const out = rows.find(
+    ({ code, status }) =>
+      (status === "open" || status === "overdue") && !RENTED.test(code)
+  );
+  if (out === undefined) throw new Error("No rental is out in the sample.");
+  const { lines } = await ask<{ lines: { out: { km: number } }[] }>(
+    page,
+    "rental.contract.detail",
+    { contract: out.id }
+  );
+  await ask(page, "rental.handover.in", {
+    contract: out.id,
+    km: (lines.at(-1)?.out.km ?? 0) + 9_000,
+    fuel: 4,
+    isKmSure: true,
+  });
+  return out.code;
+};
 const STOCKED = /06 GLR 406/;
 
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
@@ -440,6 +469,20 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       "Örnek veri",
       "Lisans",
     ].map((name) => ({ ...section(name), dialogs: [] })),
+    // Last: it brings a vehicle back, and the screens before it show the sample as it came.
+    ...(hasDialogs
+      ? [
+          {
+            name: "Hesabı kapat",
+            open: async (qaPage: QaPage) => {
+              const page = asPage(qaPage);
+              const code = await waiting(page);
+              await opening("Kiralamalar", new RegExp(code))(qaPage);
+              await click(page, "Hesabı kapat");
+            },
+          },
+        ]
+      : []),
   ].map((route) => (hasDialogs ? route : { ...route, dialogs: [] }));
 
 /** Papers the law and the engine's document name, and a listing's price as listings write it. */
@@ -452,6 +495,8 @@ const allow = [
   /Fiyat: [\d.]+ TL/u,
   // The regulation's own word for a consumer's deposit (Kiralama Yön. md. 14/3).
   /[Kk]art provizyonu/u,
+  // The screen that settles a rental with its renter (ux document); a customer's account is free.
+  "Hesabı kapat",
 ];
 /** A till's money that went out and a vehicle's loss are signed; neither is an account's debt. */
 const rules = {
@@ -503,7 +548,7 @@ test("QA gates", async () => {
     routes: routes({ hasDialogs: true }),
   });
   const report = await runQa(page, qa, {
-    out: REPORTS_FOLDER,
+    out: join(REPORTS_FOLDER, "gates"),
     checks: ["tour"],
   });
   await app.close();
