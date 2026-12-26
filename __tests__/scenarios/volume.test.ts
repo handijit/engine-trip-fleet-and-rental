@@ -1,12 +1,17 @@
 // S12: 300 vehicles, 100,000 contracts, 500,000 tolls and fines, 20,000 cards of stock, and an HGS
-// file of 10,000 lines read over them, without ANALYZE as in a program. Run by hand (`VOLUME=1 npx vitest run volume`).
+// file of 10,000 lines read over them, then a till of 250,000 movements with its invoices, deposits
+// and sales, without ANALYZE as in a program. Run by hand (`VOLUME=1 npx vitest run volume`).
 import { performance } from "node:perf_hooks";
 
+import { newId } from "@handijitcom/data";
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { expect, it } from "vitest";
 
 import { DAY, openTrip } from "../support/trip";
 import type { Row } from "../support/trip";
+import { fillTill, neverCounted } from "../support/till-volume";
+import { everyList, LIST_MS, say, slowOf } from "../support/volume-limits";
+import type { Limit } from "../support/volume-limits";
 
 const VEHICLES = 300;
 const CONTRACTS = Number(process.env["VOLUME_CONTRACTS"] ?? 100_000);
@@ -26,9 +31,6 @@ const MODELS = [
 const LETTERS = "ABCDEFGHIJKLMNOPRSTU";
 const plateOf = (city: string, index: number): string =>
   `${city} ${LETTERS.charAt(index % 20)}${LETTERS.charAt(Math.floor(index / 20) % 20)} ${String(1_000 + (index % 8_999))}`;
-const say = (text: string): void => {
-  process.stdout.write(`${text}\n`);
-};
 
 it.runIf(process.env["VOLUME"] === "1")(
   "answers the search, the lists, the calendar and the reports of a large file in time",
@@ -124,7 +126,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     db.exec("BEGIN");
     for (let index = 0; index < CONTRACTS; index += 1) {
       const offset = (index % per) - (per - 60);
-      const id = crypto.randomUUID();
+      const id = newId();
       const vehicleId = (vehicles[Math.floor(index / per)] as Row).id;
       const [from, to] = [dayAt(offset), dayAt(offset + 1)];
       contract.run(
@@ -229,7 +231,7 @@ it.runIf(process.env["VOLUME"] === "1")(
       (): unknown =>
         trip.call("dashboard.report.page", { id, request: { filters } });
     const grid = { from: dayAt(0).slice(0, 10), days: 31 };
-    const limits: readonly [string, number, () => unknown][] = [
+    const limits: readonly Limit[] = [
       [
         "search, a plate",
         150,
@@ -402,23 +404,11 @@ it.runIf(process.env["VOLUME"] === "1")(
       ],
       [
         "charges report, a year",
-        5_000,
+        1_000,
         report("charges", { period: { from: "2026-01-01", to: "2026-12-31" } }),
       ],
     ];
-    const slow = limits.filter(([name, limit, run]) => {
-      const times = [0, 1, 2].map(() => {
-        const at = performance.now();
-        run();
-        return performance.now() - at;
-      });
-      // The first read also fills the page cache: it is printed, the middle one is held to the limit.
-      const middle = [...times].sort((a, b) => a - b)[1] as number;
-      say(
-        `${name}: ${times.map((time) => time.toFixed(1)).join(" / ")} ms (${String(limit)})`
-      );
-      return middle > limit;
-    });
+    const slow = slowOf(limits);
     started = performance.now();
     const tolls = trip.call<{ created: number; matched: number }>(
       "charges.import",
@@ -457,7 +447,130 @@ it.runIf(process.env["VOLUME"] === "1")(
     const taken = performance.now() - started;
     say(`${String(IMPORTED)} customers imported: ${taken.toFixed(0)} ms`);
     expect(trip.list("party.account", { search: "yeni" }).total).toBe(IMPORTED);
-    expect(slow.map(([name]) => name)).toEqual([]);
+
+    // Five years of a till, and what is asked of it: every filter and order of every list, the
+    // reports row by row, the day end of a till counted each day and of one never counted.
+    started = performance.now();
+    const { today } = fillTill(trip);
+    say(
+      `till written in ${((performance.now() - started) / 1_000).toFixed(0)} s`
+    );
+    const year = { period: { from: "2026-01-01", to: "2026-12-31" } };
+    const everyYear = { period: { from: "2020-01-01", to: "2026-12-31" } };
+    const named = { search: "çınar demir" };
+    const account = String((customers[7] as Row)["name"]);
+    const dayEnd = (which: string): Limit[] => [
+      [`day end, ${which}`, LIST_MS, read("treasury.session.read")],
+      [
+        `days counted, ${which}`,
+        LIST_MS,
+        read("treasury.session.list", { closed: true, limit: 50 }),
+      ],
+      [
+        `days counted, ${which}, searched`,
+        LIST_MS,
+        read("treasury.session.list", {
+          closed: true,
+          search: "12.2025",
+          limit: 50,
+        }),
+      ],
+    ];
+    const rowByRow = (
+      id: string,
+      filters: object = {},
+      limit = 1_000
+    ): Limit => [
+      `report, row by row: ${id} ${JSON.stringify(filters)}`,
+      limit,
+      () =>
+        trip.call("dashboard.report.page", {
+          id,
+          request: { filters, grouping: null },
+        }),
+    ];
+    slow.push(
+      ...slowOf([
+        ...everyList(trip),
+        ...[
+          "billing.payment",
+          "billing.invoice",
+          "billing.deposit",
+          "deals.deal",
+        ].map((channel): Limit => [
+          `${channel}, a name`,
+          LIST_MS,
+          () =>
+            trip.list(channel, {
+              ...named,
+              limit: 100,
+              countLimit: LIST_COUNT_LIMIT,
+            }),
+        ]),
+        ...["billing.payment", "billing.invoice", "charges.chargeback"].map(
+          (channel): Limit => [
+            `${channel}, a later page`,
+            LIST_MS,
+            () => trip.list(channel, { limit: 100, cursor: "5000" }),
+          ]
+        ),
+        ...["state", "kind", "vehicle"].map((grouping): Limit => [
+          `charges report, a year by ${grouping}`,
+          1_000,
+          () =>
+            trip.call("dashboard.report.page", {
+              id: "charges",
+              request: { filters: year, grouping },
+            }),
+        ]),
+        ...["vehicle", "month", "item"].map((grouping): Limit => [
+          `profit, a year by ${grouping}`,
+          1_000,
+          () =>
+            trip.call("dashboard.report.page", {
+              id: "vehicle-profit",
+              request: { filters: year, grouping },
+            }),
+        ]),
+        rowByRow("charges", year),
+        ...["Eşleşmeyen", "Yansıtılacak", "Tahsil edildi"].map((state) =>
+          rowByRow("charges", { ...year, state })
+        ),
+        ...["Trafik cezası", "Hasar"].map((kind) =>
+          rowByRow("charges", { ...year, charge_kind: kind })
+        ),
+        rowByRow("vehicle-profit", year),
+        rowByRow("rental-income", year, 3_000),
+        rowByRow("rental-income", { ...year, has_reason: true }, 3_000),
+        rowByRow("rental-income", { ...year, item: "İptal bedeli" }, 3_000),
+        rowByRow("cash-day", year),
+        rowByRow("cash-day", everyYear),
+        rowByRow("cash-day", { ...year, account }),
+        rowByRow("cash-day", { ...everyYear, account }),
+        rowByRow("cash-day", { ...everyYear, account: "yokböylebiri" }),
+        rowByRow("cash-day", { ...everyYear, method: "cheque" }),
+        rowByRow("vehicle-expenses", everyYear),
+        rowByRow("vehicle-expenses", { ...everyYear, expense_kind: "Lastik" }),
+        rowByRow("vehicle-expenses", { ...everyYear, expense_kind: "Noter" }),
+        rowByRow("sales", everyYear),
+        rowByRow("sales", { ...everyYear, is_below: true }),
+        rowByRow("sales", { ...everyYear, ownership: "Konsinye" }),
+        rowByRow("occupancy", year),
+        rowByRow("deposits"),
+        rowByRow("deposits", { is_held: true }),
+        rowByRow("deposits", { state: "Kesildi" }),
+        rowByRow("wanted"),
+        rowByRow("stock"),
+        rowByRow("stock", { is_aging: true }),
+        rowByRow("debtors"),
+        rowByRow("debtors", { search: account }),
+        rowByRow("vehicle-documents", { document: "Kasko" }),
+        ...dayEnd("a till counted each day"),
+      ])
+    );
+    neverCounted(trip, today);
+    slow.push(...slowOf(dayEnd("a till never counted")));
+    expect(slow).toEqual([]);
   },
   3_600_000
 );

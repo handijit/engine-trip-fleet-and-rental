@@ -10,7 +10,7 @@ import type { FilterValues, ReportDefinition } from "@handijitcom/report";
 import { addDays } from "@handijitcom/date";
 
 import { accountName } from "./account";
-import { CARD, choices, TITLE, words } from "./report-parts";
+import { CARD, choices, quoted, TITLE, words } from "./report-parts";
 import { plateSql } from "./vehicle-card";
 import {
   CHARGE_INCOME,
@@ -324,6 +324,24 @@ const rentalIncome = (): ReportDefinition => ({
   sort: { key: "day", direction: "desc" },
 });
 
+/** The statuses the rows of a charge's state are kept with, so that a report of one reads only those. */
+const STATUSES_OF: Readonly<Record<string, readonly string[]>> = {
+  late: ["unmatched", "matched"],
+  collected: ["charged"],
+};
+/** The rows of the choice `label` of a filter alone: the label itself is compared outside. */
+const ofChoice = (
+  column: string,
+  options: readonly { readonly value: string; readonly label: string }[],
+  label: unknown,
+  kept: Readonly<Record<string, readonly string[]>> = {}
+): string => {
+  const value = options.find((option) => option.label === label)?.value;
+  return value === undefined
+    ? ""
+    : ` AND ${column} IN (${quoted(kept[value] ?? [value])})`;
+};
+
 /** Every charge with where it stands and what of it is still owed. */
 const charges = (today: () => string): ReportDefinition => ({
   id: "charges",
@@ -332,31 +350,37 @@ const charges = (today: () => string): ReportDefinition => ({
   description:
     "Geçişler, cezalar ve iade farkları: eşleşmeyen, yansıtılan, tahsil edilen ve açık tutarlar.",
   keywords: "hgs ogs ceza geçiş yansıtma hasar",
-  source: ({ period }: FilterValues) => {
+  source: ({ charge_kind: kind, period, state }: FilterValues) => {
     const { from, to } = (period ?? { from: null, to: null }) as Range;
     return {
       // The days asked for, as the index keeps them: not every charge ever is read for a month.
       params: [from ?? "", to === null ? "9" : addDays(to, 1)],
       sql: `SELECT z.*, CASE WHEN z.is_charged THEN z.total - z.open ELSE 0 END AS collected,
-        CASE ${CHARGE_STATES.map(
-          ({ value, label }) => `WHEN z.state = '${value}' THEN '${label}'`
-        ).join(" ")} END AS state_label
+        ${words("z.state", CHARGE_STATES)} AS state_label
       FROM (SELECT y.*, CASE
           WHEN y.status IN ('unmatched', 'matched') AND y.due_on < '${today()}' THEN 'late'
           WHEN y.status = 'charged' AND y.open = 0 THEN 'collected' ELSE y.status END AS state
         FROM (SELECT h.id AS id, h.occurred_at AS occurred_at, substr(h.occurred_at, 1, 10) AS day,
-            ${plateSql("o.code")} AS plate, o.code_key AS plate_sort, ${words("h.kind", CHARGE_KINDS)} AS charge_kind,
+            v.plate AS plate, v.plate_sort AS plate_sort, ${words("h.kind", CHARGE_KINDS)} AS charge_kind,
             h.document_no AS document_no, ${ofContract("k.code")} AS code,
             ${ofContract(accountName("k.account_id"))} AS customer,
             h.amount AS amount, h.fee_amount AS fee, h.amount + h.fee_amount AS total,
             h.status AS status, h.due_on AS due_on, h.status IN ('charged', 'disputed') AS is_charged,
             -- Only a charge that was written to an account can have a debt open there.
-            CASE WHEN h.charged_on IS NULL THEN 0 ELSE COALESCE((SELECT SUM(oi.open_amount)
-              FROM party_movement m JOIN party_open_item oi ON oi.movement_id = m.id
-              WHERE m.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND m.source_id = h.id
-                AND m.side = 'debit'), 0) END AS open
-          FROM trip_chargeback h JOIN trip_vehicle t ON t.id = h.vehicle_id ${CARD}
-          WHERE h.deleted_at IS NULL AND h.occurred_at >= ? AND h.occurred_at < ?) y) z`,
+            CASE WHEN h.charged_on IS NULL THEN 0 ELSE COALESCE(w.amount, 0) END AS open
+          -- The vehicles are read once, not for each charge: LIMIT -1 keeps SQLite from joining
+          -- their cards into the charges. A year has hundreds of thousands of them.
+          FROM trip_chargeback h JOIN (SELECT t.id AS id, ${plateSql("o.code")} AS plate,
+              o.code_key AS plate_sort FROM trip_vehicle t ${CARD} LIMIT -1) v ON v.id = h.vehicle_id
+          -- The debts still open, read once: few beside the charges, and from the open items on,
+          -- as CROSS JOIN says; SQLite has no statistics here to tell it.
+          LEFT JOIN (SELECT m.source_id AS id, SUM(oi.open_amount) AS amount
+            FROM party_open_item oi CROSS JOIN party_movement m ON m.id = oi.movement_id
+            WHERE oi.open_amount > 0 AND m.source_type = '${TRIP_RECORD_TYPES.chargeback}'
+              AND m.side = 'debit' GROUP BY m.source_id) w ON w.id = h.id
+          WHERE h.deleted_at IS NULL AND h.occurred_at >= ? AND h.occurred_at < ?
+            ${ofChoice("h.status", CHARGE_STATES, state, STATUSES_OF)}
+            ${ofChoice("h.kind", CHARGE_KINDS, kind)}) y) z`,
     };
   },
   rowKey: "id",
@@ -379,7 +403,6 @@ const charges = (today: () => string): ReportDefinition => ({
       key: "period",
       label: "Tarih",
       type: "dateRange",
-      column: "day",
       default: "month",
     },
     {

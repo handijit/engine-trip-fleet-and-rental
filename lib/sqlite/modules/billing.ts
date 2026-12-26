@@ -215,8 +215,9 @@ const billingModule = (
       types: [...SALES_INVOICE_TYPES],
       row: invoiceRow,
       filters: {
-        "no-e-document": (row, value) =>
-          (row as Record<string, unknown>)["lacks_e_document"] === value,
+        "no-e-document": {
+          query: (value) => ({ lacksEDocument: value === true }),
+        },
       },
     }),
     "restore"
@@ -255,7 +256,8 @@ const billingModule = (
   // --- The day end -----------------------------------------------------------------------------
   /**
    * What the POS took since the till was last counted: a day left open overnight is counted with
-   * its evening, one opened again without what was counted already.
+   * its evening, one opened again without what was counted already. CROSS JOIN: from the POS to its own
+   * movements; a till never counted would have every movement of the years read by its day.
    */
   const cardSince = (till: string): number =>
     (
@@ -265,8 +267,8 @@ const billingModule = (
               COALESCE(MAX(closing_date), '') AS day
              FROM treasury_session WHERE account_id = ? AND deleted_at IS NULL)
            SELECT COALESCE(SUM(m.amount), 0) AS total
-           FROM counted c JOIN treasury_account a ON a.kind = 'pos'
-           JOIN treasury_movement m ON m.account_id = a.id
+           FROM counted c CROSS JOIN treasury_account a ON a.kind = 'pos'
+           CROSS JOIN treasury_movement m ON m.account_id = a.id
              AND m.date >= c.day AND m.created_at > c.at`
         )
         .get(till) as { total: number }

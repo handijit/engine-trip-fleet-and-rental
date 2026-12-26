@@ -1,3 +1,8 @@
+import {
+  CHARGE_KINDS,
+  CHARGE_STATES,
+  WANTED_STATES,
+} from "@handijitcom/engine-trip-fleet-and-rental";
 import { describe, expect, it } from "vitest";
 
 import { openGallery } from "../support/gallery";
@@ -446,4 +451,53 @@ describe("a figure shown twice", () => {
       pick(rows, "code", "balance").toSorted();
     expect(balances(debts)).toEqual(balances(owing));
   }, 60_000);
+
+  it("answer a filter with the rows the whole has of it", () => {
+    const trip = openTrip({ sector: { sample: SAMPLE } });
+    trip.call("sample.load");
+    const year = { period: { from: "2026-01-01", to: "2026-12-31" } };
+    const ask = (filters: Values = {}): Values[] =>
+      report(
+        trip,
+        "charges",
+        { ...year, ...filters },
+        { grouping: null, limit: 200 }
+      );
+    const whole = ask();
+    const seen = (column: string, labels: readonly string[]): number =>
+      labels.filter((label) => {
+        const rows = whole.filter((row) => row[column] === label);
+        const key = column === "state_label" ? "state" : column;
+        expect(ask({ [key]: label }), label).toEqual(rows);
+        return rows.length > 0;
+      }).length;
+    // Those the sample has none of are asked too: they answer with no row.
+    expect(
+      seen(
+        "state_label",
+        CHARGE_STATES.map(({ label }) => label)
+      )
+    ).toBeGreaterThan(2);
+    expect(
+      seen(
+        "charge_kind",
+        CHARGE_KINDS.map(({ label }) => label)
+      )
+    ).toBeGreaterThan(1);
+    for (const [channel, states] of [
+      ["charges.chargeback", CHARGE_STATES],
+      ["wanted.wanted", WANTED_STATES],
+    ] as const) {
+      const { rows } = trip.list(channel, { limit: 200 });
+      const found = states.filter(({ value }) => {
+        const those = rows.filter(({ state }) => state === value);
+        const filters = { state: [value] };
+        expect(trip.list(channel, { limit: 200, filters }).rows, value).toEqual(
+          those
+        );
+        return those.length > 0;
+      });
+      expect(found.length).toBeGreaterThan(2);
+    }
+  });
 });

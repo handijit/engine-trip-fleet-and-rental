@@ -34,18 +34,28 @@ import { TRIP_TABLE } from "../schema";
 const ROAD = ROAD_KINDS.map(({ value }) => `'${value}'`).join(", ");
 /** The charges whose debt is not paid yet, read from the open items: few of the many there are. */
 const OWED = `t.id IN (SELECT pm.source_id FROM party_open_item oi
-  JOIN party_movement pm ON pm.id = oi.movement_id
+  CROSS JOIN party_movement pm ON pm.id = oi.movement_id
   WHERE pm.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND oi.open_amount > 0)`;
+/** The same of one row, for the few a page shows: the set above would be read for them whole. */
+const ROW_OWED = `EXISTS (SELECT 1 FROM party_movement pm
+  CROSS JOIN party_open_item oi ON oi.movement_id = pm.id
+  WHERE pm.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND pm.source_id = t.id AND oi.open_amount > 0)`;
 const WAITING = "('unmatched', 'matched')";
-/** What makes each state, so that a list of one reads only its rows. */
-const stateClauses = (today: string): Readonly<Record<string, string>> => {
+/**
+ * What makes each state, so that a list of one reads only its rows. `+`: those still owed are read
+ * from the open debts, few beside the charges ever collected.
+ */
+const stateClauses = (
+  today: string,
+  owed = OWED
+): Readonly<Record<string, string>> => {
   const inTime = `(t.due_on IS NULL OR t.due_on >= '${today}')`;
   return {
     unmatched: `(t.status = 'unmatched' AND ${inTime})`,
     matched: `(t.status = 'matched' AND ${inTime})`,
     late: `(t.status IN ${WAITING} AND t.due_on < '${today}')`,
-    charged: `(t.status = 'charged' AND ${OWED})`,
-    collected: `(t.status = 'charged' AND NOT ${OWED})`,
+    charged: `(+t.status = 'charged' AND ${owed})`,
+    collected: `(t.status = 'charged' AND NOT ${owed})`,
     disputed: "t.status = 'disputed'",
     waived: "t.status = 'waived'",
   };
@@ -96,7 +106,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
         LEFT JOIN party_contact c ON c.id = a.contact_id`,
       where: `t.kind IN (${ROAD})`,
       select: () => {
-        const states = stateClauses(clock.today());
+        const states = stateClauses(clock.today(), ROW_OWED);
         return `t.kind AS charge_kind, t.vehicle_id AS vehicle, ${plateSql("o.code")} AS plate,
           t.occurred_at AS occurred_at, t.amount AS amount, NULLIF(t.place, '') AS place,
           NULLIF(t.document_no, '') AS document_no, t.notified_on AS notified_on,

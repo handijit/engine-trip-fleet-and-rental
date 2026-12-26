@@ -6,12 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.5] - 2026-12-26
+## [1.0.5] - 2026-12-27
 
-Takes `@handijitcom/app-kit` 8.25.2 and `@handijitcom/ui` 4.26.1.
+Takes `@handijitcom/app-kit` 8.25.2, `@handijitcom/ui` 4.26.1, `@handijitcom/engine-kit` 2.28.1,
+`@handijitcom/report` 1.8.3, `@handijitcom/domain-commercial-document` 2.27.0 and
+`@handijitcom/domain-treasury` 3.18.2.
 
 ### Fixed
 
+- Lists and reports of a company with years of records answer in time; their rows are the same.
+  - The invoices without an e-document's number are found by the query: every invoice was read one by one.
+  - Tolls and fines by their last day, and those still owed or collected, are read from the open debts.
+  - What customers look for, by its state: the stock is looked through only for those who still wait.
+  - "Ceza ve geçiş" reads the open debts and the vehicles once, and a state or a kind asked for reads its own rows.
+  - "Araç kârlılığı" adds up a vehicle's rents and charges before it looks for its card.
+  - The day end of a till never counted reads the POS's own movements for the card total.
 - A button that does its work by the press alone says it is at work until the answer and takes no second press: every
   "Yazdır" and Excel, "Müsait yap", "Kesinleştir", "Fatura hazırla", "Faturayı kes", "Taslağı sil", "Hepsini yansıt",
   "Yeniden eşleştir", "Dosya seç", "Km onayla", a damage opened again, a missing paper added, the ready classes, the

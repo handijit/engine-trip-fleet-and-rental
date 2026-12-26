@@ -61,8 +61,16 @@ const isOpenSql = (today: string): string =>
   `(t.status = 'open' AND COALESCE(t.expires_on, '9') >= '${today}')`;
 /** How many of the stock's vehicles are what it looks for. */
 const MATCH_COUNT = `(SELECT COUNT(*) FROM ${MATCH})`;
+/** Whether any is: the first one found answers it. */
+const HAS_MATCH = `EXISTS (SELECT 1 FROM ${MATCH})`;
+/** What makes each state, so that the stock is looked through only for a row that still waits. */
+const stateClauses = (today: string): Readonly<Record<string, string>> => ({
+  closed: `NOT ${isOpenSql(today)}`,
+  matched: `(${isOpenSql(today)} AND ${HAS_MATCH})`,
+  open: `(${isOpenSql(today)} AND NOT ${HAS_MATCH})`,
+});
 const wantedStateSql = (today: string): string =>
-  `CASE WHEN NOT ${isOpenSql(today)} THEN 'closed' WHEN ${MATCH_COUNT} > 0 THEN 'matched' ELSE 'open' END`;
+  `CASE WHEN NOT ${isOpenSql(today)} THEN 'closed' WHEN ${HAS_MATCH} THEN 'matched' ELSE 'open' END`;
 
 type MatchRow = {
   readonly id: string;
@@ -109,8 +117,7 @@ const wantedModule = (world: TripWorld): OperationTable => {
   const store = createStore(data, TRIP_TABLE.wanted);
   const isOpen = (): string => isOpenSql(clock.today());
   const state = (): string => wantedStateSql(clock.today());
-  const toTell = (): string =>
-    `(${isOpen()} AND ${TASK} AND ${MATCH_COUNT} > 0)`;
+  const toTell = (): string => `(${isOpen()} AND ${TASK} AND ${HAS_MATCH})`;
 
   const record: RecordService = tableRecord(data, {
     table: TRIP_TABLE.wanted,
@@ -134,10 +141,13 @@ const wantedModule = (world: TripWorld): OperationTable => {
       expires_on: "COALESCE(t.expires_on, '9')",
     },
     filters: {
-      state: (value) => ({
-        sql: `(${state()}) IN (${(value as string[]).map(() => "?").join(",")})`,
-        params: value as string[],
-      }),
+      state: (value) => {
+        const states = stateClauses(clock.today());
+        return {
+          sql: `(${(value as string[]).map((state) => states[state]).join(" OR ")})`,
+          params: [],
+        };
+      },
       "to-tell": (value) => ({
         sql: `${toTell()} = ${value === true ? "1" : "0"}`,
         params: [],

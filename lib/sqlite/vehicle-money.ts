@@ -173,22 +173,25 @@ const takenBackArms: readonly string[] = (
 const DEAL_OF_STOCK = `trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_vehicle_id
   WHERE d.stage = 'delivered' AND d.deleted_at IS NULL`;
 /**
- * What each vehicle brought and cost, entry by entry, without VAT: `object_id, day, item, income,
- * expense`, a query a kind. A sold one's price and purchase are those its sale's profit is counted
- * from. For one vehicle only its own contracts and charges are read.
+ * What each vehicle of the fleet brought, entry by entry, without VAT: `id, vehicle_id, day, item,
+ * income, expense`, a query a kind. For one vehicle only its own contracts and charges are read.
  */
-const moneyArms = (isOne: boolean): readonly string[] => [
-  `SELECT s.id AS id, v.object_id AS object_id, s.day AS day, 'Kira' AS item,
+const fleetArms = (isOne: boolean): readonly string[] => [
+  `SELECT s.id AS id, s.vehicle_id AS vehicle_id, s.day AS day, 'Kira' AS item,
     s.amount AS income, 0 AS expense
-  FROM (${rentShares(isOne ? OF_VEHICLE : undefined)}) s JOIN trip_vehicle v ON v.id = s.vehicle_id`,
-  `SELECT h.id AS id, v.object_id AS object_id, h.charged_on AS day,
+  FROM (${rentShares(isOne ? OF_VEHICLE : undefined)}) s`,
+  `SELECT h.id AS id, h.vehicle_id AS vehicle_id, h.charged_on AS day,
     'Yansıtma' AS item, ${CHARGE_WITHOUT_VAT} AS income, 0 AS expense
-  FROM trip_chargeback h JOIN trip_vehicle v ON v.id = h.vehicle_id
-  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_CHARGED}`,
-  `SELECT h.id || ':off' AS id, v.object_id AS object_id, h.uncharged_on AS day,
+  FROM trip_chargeback h WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_CHARGED}`,
+  `SELECT h.id || ':off' AS id, h.vehicle_id AS vehicle_id, h.uncharged_on AS day,
     'Yansıtma' AS item, -(${CHARGE_WITHOUT_VAT}) AS income, 0 AS expense
-  FROM trip_chargeback h JOIN trip_vehicle v ON v.id = h.vehicle_id
-  WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_UNCHARGED}`,
+  FROM trip_chargeback h WHERE ${isOne ? "h.vehicle_id = ? AND " : ""}${IS_UNCHARGED}`,
+];
+/**
+ * What the sales and the expenses brought and cost, the same way but by the vehicle's own card:
+ * `object_id`. A sold one's price and purchase are those its sale's profit is counted from.
+ */
+const cardArms: readonly string[] = [
   ...takenBackArms,
   `SELECT d.id || ':price' AS id, t.object_id AS object_id, d.delivered_on AS day, 'Satış' AS item,
     d.price AS income, 0 AS expense
@@ -203,21 +206,40 @@ const moneyArms = (isOne: boolean): readonly string[] => [
 ];
 
 /** One vehicle's money: binds its id `ONE_VEHICLE_BINDS` times. */
-const ONE_VEHICLE_MONEY = moneyArms(true).join(" UNION ALL ");
+const ONE_VEHICLE_MONEY = [
+  ...fleetArms(true).map(
+    (
+      arm
+    ) => `SELECT a.id AS id, v.object_id AS object_id, a.day AS day, a.item AS item,
+      a.income AS income, a.expense AS expense
+    FROM (${arm}) a JOIN trip_vehicle v ON v.id = a.vehicle_id`
+  ),
+  ...cardArms,
+].join(" UNION ALL ");
 const ONE_VEHICLE_BINDS = ONE_VEHICLE_MONEY.split("?").length - 1;
 
+/** The entries of a kind over a first and last day, added up by `owner`, month and kind. */
+const byMonth = (arm: string, owner: string): string =>
+  `SELECT ${owner} AS owner, substr(day, 1, 7) AS month, item, SUM(income) AS income, SUM(expense) AS expense
+  FROM (${arm}) WHERE day >= ? AND day <= ? GROUP BY ${owner}, substr(day, 1, 7), item`;
 /**
  * Every vehicle's money added up by month and kind, over the first and last day bound for each of
- * the `MONEY_KINDS`. Each kind is added up on its own, which sorts far less than all together.
+ * the `MONEY_KINDS`. Each kind is added up on its own, which sorts far less than all together, and
+ * the fleet's before its vehicles' cards are looked up: a year has many entries a vehicle.
  */
-const MONTHLY_MONEY = moneyArms(false)
-  .map(
-    (arm) => `SELECT object_id AS object, substr(day, 1, 7) AS month, item,
-      SUM(income) AS income, SUM(expense) AS expense
-    FROM (${arm}) WHERE day >= ? AND day <= ? GROUP BY object_id, substr(day, 1, 7), item ${WITH_RENT}`
-  )
-  .join(" UNION ALL ");
-const MONEY_KINDS = moneyArms(false).length;
+const MONTHLY_MONEY = [
+  ...fleetArms(false).map(
+    (arm) => `SELECT v.object_id AS object, g.month AS month, g.item AS item,
+      SUM(g.income) AS income, SUM(g.expense) AS expense
+    FROM (${byMonth(arm, "vehicle_id")}) g JOIN trip_vehicle v ON v.id = g.owner
+    GROUP BY v.object_id, g.month, g.item HAVING g.item <> 'Kira' OR SUM(g.income) <> 0`
+  ),
+  ...cardArms.map(
+    (arm) => `SELECT owner AS object, month, item, income, expense
+    FROM (${byMonth(arm, "object_id")})`
+  ),
+].join(" UNION ALL ");
+const MONEY_KINDS = fleetArms(false).length + cardArms.length;
 
 export type { RentShare, TakenBack };
 export {
