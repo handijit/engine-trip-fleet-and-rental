@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { PROGRAM } from "../../host/program";
 import { SAMPLE } from "../../host/sample";
+import type { Route } from "../../lib/react/routes";
 import { openRental } from "../support/rental";
 import { openTrip, tl } from "../support/trip";
 import { show } from "../support/window";
@@ -61,6 +62,35 @@ const rented = () => {
 
 describe("one page", { timeout: 60_000 }, () => {
   afterEach(cleanup);
+
+  it.each([
+    ["on the vehicle's page", (id: string): Route => ({ view: "vehicle", id })],
+    ["in its row", (): Route => ({ view: "vehicles", tab: "off" })],
+  ] as const)(
+    "says a press %s is taken and takes no second one until its answer",
+    async (_, route) => {
+      const trip = openTrip({ program: PROGRAM });
+      const { id } = trip.vehicle(trip.vehicleClass("Ekonomi"), {
+        status: "damaged",
+      });
+      const waiting: (() => void)[] = [];
+      show(trip, route(id as string), (channel) =>
+        channel === "upkeep.back"
+          ? new Promise((resolve) => {
+              waiting.push(resolve);
+            })
+          : undefined
+      );
+      const back = await screen.findByRole("button", { name: "Müsait yap" });
+      fireEvent.click(back);
+      expect(back.getAttribute("aria-busy")).toBe("true");
+      fireEvent.click(back);
+      await waitFor(() => expect(waiting).toHaveLength(1));
+      waiting[0]?.();
+      await screen.findByText(/ müsait\.$/);
+      expect(waiting).toHaveLength(1);
+    }
+  );
 
   it("closes a rental's account as it proposes", async () => {
     const { back, detail, go, id, out, world } = rented();

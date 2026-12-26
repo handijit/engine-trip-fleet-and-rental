@@ -213,12 +213,11 @@ const LetterDialog = ({
       isDirty={office !== ""}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("charges.driverNotice", { charge: charge.id, office })
-        );
-        if (!isDone) return;
-        void print({ output: "driver-notice", record: charge.id });
-        onDone();
+        const isDone = await save.run(async () => {
+          await call("charges.driverNotice", { charge: charge.id, office });
+          await print({ output: "driver-notice", record: charge.id });
+        });
+        if (isDone) onDone();
       }}
       size="compact"
       testId="letter-dialog"
@@ -572,8 +571,8 @@ const ChargesPage = ({
     label: "Dosya yükle",
     onClick: () => navigation.navigate({ view: "charges-import" }),
   };
-  const chargeAll = (): void =>
-    void act(async () => {
+  const chargeAll = (): Promise<void> =>
+    act(async () => {
       const { total } = await call<Page<Charge>>("charges.chargeback:list", {
         filters: MATCHED,
         limit: 1,
@@ -648,7 +647,7 @@ const ChargesPage = ({
             label: "Yeniden eşleştir",
             isWrite: true,
             onSelect: () =>
-              void act(async () => {
+              act(async () => {
                 const { matched, left } = await call<{
                   matched: number;
                   left: number;

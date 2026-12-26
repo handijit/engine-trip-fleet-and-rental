@@ -128,7 +128,7 @@ const StockPage = ({ tab }: { readonly tab?: StockTab }): ReactElement => {
     id: `feed-${format}`,
     label,
     onSelect: () =>
-      void saveFile({
+      saveFile({
         channel: "stock.feed.export",
         input: { format },
         title: "Stok listesi",

@@ -134,7 +134,7 @@ const OWN_ACT_TABS: readonly string[] = ["damage"];
 type Step = {
   readonly label: string;
   readonly isWrite: boolean;
-  readonly onClick: () => void;
+  readonly onClick: () => void | Promise<void>;
 };
 /** A record's next step: its main button, or first in its menu where the tab has a main act. */
 const nextStepOn = (
@@ -144,7 +144,7 @@ const nextStepOn = (
   readonly button?: { readonly nextStep: Step };
   readonly menu: readonly (Omit<Step, "onClick"> & {
     readonly id: string;
-    readonly onSelect: () => void;
+    readonly onSelect: () => void | Promise<void>;
   })[];
 } =>
   OWN_ACT_TABS.includes(tab)

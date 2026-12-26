@@ -21,7 +21,6 @@ import {
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
-  Button,
   DataTable,
   formatPhone,
   FormGrid,
@@ -175,8 +174,8 @@ const StockVehiclePage = ({
     close();
     setRound((value) => value + 1);
   };
-  const copyListing = (): void =>
-    void act(async () => {
+  const copyListing = (): Promise<void> =>
+    act(async () => {
       const { text } = await call<{ text: string }>("stock.listing.text", {
         vehicle: id,
       });
@@ -251,7 +250,7 @@ const StockVehiclePage = ({
           {
             id: "price-card",
             label: "Taşıt tanıtım kartını yazdır",
-            onSelect: () => void print({ output: "price-card", record: id }),
+            onSelect: () => print({ output: "price-card", record: id }),
           },
           ...(isConsigned
             ? [
@@ -259,14 +258,14 @@ const StockVehiclePage = ({
                   id: "slip",
                   label: "Taşıt teslim belgesini yazdır",
                   onSelect: () =>
-                    void print({ output: "consignment-slip", record: id }),
+                    print({ output: "consignment-slip", record: id }),
                 },
               ]
             : []),
           {
             id: "label",
             label: "Plaka etiketi yazdır",
-            onSelect: () => void print({ output: "plate-label", record: id }),
+            onSelect: () => print({ output: "plate-label", record: id }),
           },
           ...(isHere && isConsigned
             ? [write("return", "Sahibine geri ver")]
@@ -444,7 +443,7 @@ const SummaryTab = ({
   readonly row: StockVehicle;
   readonly summary: Summary;
   readonly onChanged: () => void;
-  readonly onCopy: () => void;
+  readonly onCopy: () => Promise<void>;
   readonly onSpend: () => void;
   readonly onGiveBack: () => void;
 }): ReactElement => {
@@ -543,14 +542,15 @@ const SummaryTab = ({
         <ContentCard
           title="İlan"
           actions={
-            <Button
+            <WriteButton
+              isWrite={false}
               type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               onClick={onCopy}
             >
               İlan metnini kopyala
-            </Button>
+            </WriteButton>
           }
         >
           <FormGrid>
@@ -899,15 +899,16 @@ const ListingTab = ({
                 Kendim yazayım
               </WriteButton>
             )}
-            <Button
+            <WriteButton
+              isWrite={false}
               type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               disabled={text === ""}
-              onClick={() => void act(() => copyText(text))}
+              onClick={() => act(() => copyText(text))}
             >
               Kopyala
-            </Button>
+            </WriteButton>
           </>
         }
         testId="listing"

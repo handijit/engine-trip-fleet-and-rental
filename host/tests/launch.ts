@@ -12,9 +12,12 @@ const HOST = join(import.meta.dirname, "..");
 export const launchHost = async ({
   folder = qaFolder(),
   switches = [],
+  part,
 }: {
   readonly folder?: string;
   readonly switches?: readonly string[];
+  /** One of the two programs alone (`HOST_PART`); both in one window without it. */
+  readonly part?: "rental" | "gallery";
 } = {}): Promise<{
   app: ElectronApplication;
   page: Page;
@@ -23,7 +26,7 @@ export const launchHost = async ({
   const app = await _electron.launch({
     args: [
       ...QA_LAUNCH_ARGS,
-      HOST,
+      part === undefined ? HOST : join(HOST, "out", part, "main/index.js"),
       "--use-mock-keychain",
       `--handijit-app-data=${folder}`,
       ...switches,

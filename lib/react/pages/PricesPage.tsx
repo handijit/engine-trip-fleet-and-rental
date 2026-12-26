@@ -275,7 +275,7 @@ const PriceForm = ({
               type="button"
               variant={UIVariant.SECONDARY}
               isLoading={save.isSaving}
-              onClick={() => void submit(false)}
+              onClick={() => submit(false)}
             >
               Taslağı kaydet
             </WriteButton>
@@ -283,7 +283,7 @@ const PriceForm = ({
               type="button"
               variant={UIVariant.PRIMARY}
               isLoading={save.isSaving}
-              onClick={() => void submit(true)}
+              onClick={() => submit(true)}
             >
               Yürürlüğe koy
             </WriteButton>

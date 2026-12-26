@@ -191,13 +191,15 @@ const MissingPapers = ({
     else onAdded();
   };
   /** What a missing paper asks for: a file of its kind, or the day of the report already there. */
-  const askFor = (paper: string): { label: string; run: () => void } => {
+  const askFor = (
+    paper: string
+  ): { label: string; run: () => Promise<void> } => {
     const api = files as AttachmentApi;
     if (paper === REPORT_DATE)
       return {
         label: "Ekspertiz raporunun tarihini yaz",
         run: () =>
-          void act(async () => {
+          act(async () => {
             const known = await api.list(entity);
             setReport(known.find((each) => each.category === REPORT) ?? null);
           }),
@@ -205,8 +207,7 @@ const MissingPapers = ({
     return {
       label:
         paper === FRESH_REPORT ? "Yeni ekspertiz raporu ekle" : `${paper} ekle`,
-      run: () =>
-        void act(() => add(api, paper === FRESH_REPORT ? REPORT : paper)),
+      run: () => act(() => add(api, paper === FRESH_REPORT ? REPORT : paper)),
     };
   };
   return (

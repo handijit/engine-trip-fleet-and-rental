@@ -27,7 +27,6 @@ import {
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
-  Button,
   DataTable,
   FormGrid,
   formatDate,
@@ -308,24 +307,26 @@ const HandoverTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
         title={`${line.plate}: ${kind === "out" ? "teslim" : "iade"}`}
         actions={
           <>
-            <Button
+            <WriteButton
+              isWrite={false}
               type="button"
               variant={UIVariant.SECONDARY}
               onClick={() =>
-                void print({ output: "handover-slip", record: slip.id })
+                print({ output: "handover-slip", record: slip.id })
               }
             >
               {kind === "out"
                 ? "Teslim belgesini yazdır"
                 : "İade belgesini yazdır"}
-            </Button>
+            </WriteButton>
             {(slip.givenAs === "" || !slip.isSigned) && (
               <WriteButton
                 type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() => {
-                  if (slip.givenAs === "") setSigning({ slip, kind });
-                  else void takeBack(slip);
+                  if (slip.givenAs !== "") return takeBack(slip);
+                  setSigning({ slip, kind });
+                  return undefined;
                 }}
               >
                 {slip.givenAs !== ""
@@ -778,12 +779,13 @@ const NoticeTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
               isAlwaysVisible: true,
               render: (row) => (
                 <span className="trip-row-actions">
-                  <Button
+                  <WriteButton
+                    isWrite={false}
                     type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     onClick={() =>
-                      void act(async () => {
+                      act(async () => {
                         const { text } = await call<{ text: string }>(
                           "rental.notice.text",
                           { notice: row.id }
@@ -794,7 +796,7 @@ const NoticeTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
                     }
                   >
                     Bilgileri kopyala
-                  </Button>
+                  </WriteButton>
                   {row.status === "pending" && (
                     <WriteButton
                       type="button"

@@ -495,7 +495,7 @@ const ReturnForm = ({
             type="button"
             variant={UIVariant.PRIMARY}
             isLoading={save.isSaving}
-            onClick={() => void submit()}
+            onClick={() => submit()}
           >
             Hesabı kapat
           </WriteButton>

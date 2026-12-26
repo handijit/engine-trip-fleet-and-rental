@@ -6,6 +6,18 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-26
+
+Takes `@handijitcom/app-kit` 8.25.2 and `@handijitcom/ui` 4.26.1.
+
+### Fixed
+
+- A button that does its work by the press alone says it is at work until the answer and takes no second press: every
+  "Yazdır" and Excel, "Müsait yap", "Kesinleştir", "Fatura hazırla", "Faturayı kes", "Taslağı sil", "Hepsini yansıt",
+  "Yeniden eşleştir", "Dosya seç", "Km onayla", a damage opened again, a missing paper added, the ready classes, the
+  listing's text copied. So does the row of a past day's count, which prints its report. On a slow computer nothing
+  said that the press was taken.
+
 ## [1.0.4] - 2026-12-26
 
 ### Fixed

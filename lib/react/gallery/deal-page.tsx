@@ -113,8 +113,8 @@ const DealPage = ({
   };
   const isOpen =
     deal !== null && !["delivered", "cancelled"].includes(deal.stage);
-  const invoice = (): void =>
-    void act(async () => {
+  const invoice = (): Promise<void> =>
+    act(async () => {
       const draft =
         data?.invoices[0] ??
         (await call<{ id: string }>("billing.invoice.draft", {
@@ -126,7 +126,10 @@ const DealPage = ({
     deal: { credit_status, payment_way, stage },
     invoices,
     money,
-  }: DealDetail): { label: string; onClick: () => void } | null => {
+  }: DealDetail): {
+    label: string;
+    onClick: () => void | Promise<void>;
+  } | null => {
     const ask = (which: Dialog) => (): void => setDialog(which);
     if (stage === "cancelled") return null;
     if (stage === "delivered")
@@ -151,7 +154,7 @@ const DealPage = ({
   const paper = (output: string, label: string): RecordAction => ({
     id: output,
     label,
-    onSelect: () => void print({ output, record: id }),
+    onSelect: () => print({ output, record: id }),
   });
   const actions: RecordAction[] =
     deal === null || data === null

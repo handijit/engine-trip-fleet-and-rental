@@ -186,8 +186,8 @@ const VehiclesPage = ({
     label: `Yeni ${lower("vehicle")}`,
     onClick: () => setAdding(true),
   };
-  const back = (row: VehicleRow): void =>
-    void act(async () => {
+  const back = (row: VehicleRow): Promise<void> =>
+    act(async () => {
       await call("upkeep.back", { vehicle: row.id });
       toast.success(`${row.plate} müsait.`);
       reload();
@@ -290,7 +290,7 @@ const RowAction = ({
 }: {
   readonly row: VehicleRow;
   readonly onSend: () => void;
-  readonly onBack: () => void;
+  readonly onBack: () => Promise<void>;
 }): ReactElement | null => {
   const isOff = ["maintenance", "damaged", "out_of_service"].includes(
     row.state
@@ -302,7 +302,9 @@ const RowAction = ({
       size={UISize.XSMALL}
       onClick={(event) => {
         event.stopPropagation();
-        (isOff ? onBack : onSend)();
+        if (isOff) return onBack();
+        onSend();
+        return undefined;
       }}
     >
       {isOff ? "Müsait yap" : "Bakıma al"}

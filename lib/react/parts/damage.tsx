@@ -110,7 +110,7 @@ const DamageForm = ({
             type="button"
             variant={UIVariant.PRIMARY}
             isLoading={save.isSaving}
-            onClick={() => void submit()}
+            onClick={() => submit()}
           >
             Krokiyi kaydet
           </WriteButton>
@@ -304,7 +304,7 @@ const DamageTab = ({
                   size={UISize.XSMALL}
                   aria-label={`${sign} ${part}: yeniden aç`}
                   onClick={() =>
-                    void act(async () => {
+                    act(async () => {
                       await call("vehicles.damage.reopen", {
                         mark: mark.id,
                         version: mark.version,

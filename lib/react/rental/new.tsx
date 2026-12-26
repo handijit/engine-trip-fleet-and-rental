@@ -650,7 +650,7 @@ const RentalForm = ({
                 size={UISize.XSMALL}
                 isLoading={opening.isSaving}
                 onClick={() =>
-                  void act(async () => {
+                  act(async () => {
                     const row = rowOf(
                       await createRecordClient(CUSTOMER, client.answer).save({
                         kind: "person",

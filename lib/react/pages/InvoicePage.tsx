@@ -221,7 +221,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                 label: "Faturayı kes",
                 isWrite: true,
                 onClick: () =>
-                  void act(async () => {
+                  act(async () => {
                     await call("billing.invoice.issue", {
                       invoice: id,
                       version: invoice.version,
@@ -251,7 +251,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                   label: "Taslağı sil",
                   isDanger: true,
                   onSelect: () =>
-                    void act(async () => {
+                    act(async () => {
                       await call("billing.invoice:remove", {
                         id,
                         version: invoice.version,

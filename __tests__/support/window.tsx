@@ -11,15 +11,20 @@ import type { Route } from "../../lib/react/routes";
 import { Screen } from "../../lib/react/screen";
 import type { Trip } from "./trip";
 
-/** A screen over the world's own channels, in the program's frame. */
-const show = (trip: Pick<Trip, "world">, route: Route): void => {
+/** A screen over the world's own channels, in the program's frame; `until` keeps an answer back. */
+const show = (
+  trip: Pick<Trip, "world">,
+  route: Route,
+  until: (channel: string) => Promise<void> | undefined = () => undefined
+): void => {
   const bridge = {
-    invoke: (
+    invoke: async (
       channel: string,
       input: { channel: string; input: unknown }
     ): Promise<unknown> => {
       switch (channel) {
         case "program:invoke":
+          await until(input.channel);
           return Promise.resolve(trip.world.answer(input.channel, input.input));
         case "program:info":
           return Promise.resolve({

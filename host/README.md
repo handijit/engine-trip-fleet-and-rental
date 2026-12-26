@@ -4,5 +4,6 @@ A thin program over the engine with every module on (ORTAK section 18), not in t
 It is built from the engine's sources (`lib/`), so a change shows at once.
 
 - `npm run dev`: the program with a development data folder and a local licence.
-- `npm run test:host`: built and driven in Electron: `tests/*.e2e.ts`, the tasks and QA gates.
+- `npm run test:host`: built and driven in Electron: `tests/*.e2e.ts`, the tasks and QA gates. `HOST_PART=rental` or
+  `gallery` builds the host with that program's modules alone, in `out/<part>`.
 - `npm run dist:dir`: an unpacked application in `host/dist`, everything it needs inside.

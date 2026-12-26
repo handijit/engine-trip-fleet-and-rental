@@ -25,10 +25,15 @@ const alias = [
 ];
 
 const target = resolveBuildTarget(process.env);
+/** `HOST_PART=rental` or `gallery`: that program's modules alone, in a folder of its own. */
+const part = process.env["HOST_PART"] ?? "";
+const out = (name: string): string => dir(`out/${part}/${name}`);
+const define = { __HOST_PART__: JSON.stringify(part) };
 
 export default defineConfig({
   main: {
     define: {
+      ...define,
       __BUILD_TARGET__: JSON.stringify(target),
       __IS_LOCAL_BUILD__: JSON.stringify(target.name === "local"),
       // Read here: the packed application has no stylesheet files to read at start.
@@ -36,7 +41,7 @@ export default defineConfig({
     },
     resolve: { alias },
     build: {
-      outDir: dir("out/main"),
+      outDir: out("main"),
       externalizeDeps: false,
       rollupOptions: {
         input: {
@@ -52,7 +57,7 @@ export default defineConfig({
   preload: {
     resolve: { alias },
     build: {
-      outDir: dir("out/preload"),
+      outDir: out("preload"),
       externalizeDeps: false,
       rollupOptions: {
         input: { index: dir("src/preload/index.ts") },
@@ -64,11 +69,12 @@ export default defineConfig({
   },
   renderer: {
     root: dir("src/renderer"),
+    define,
     resolve: { alias, dedupe: ["react", "react-dom"] },
     logLevel: "error",
     oxc: { jsx: { runtime: "automatic" } },
     build: {
-      outDir: dir("out/renderer"),
+      outDir: out("renderer"),
       rollupOptions: { input: { index: dir("src/renderer/index.html") } },
     },
   },

@@ -1,9 +1,8 @@
-import { useNavigation, Wizard } from "@handijitcom/app-kit/react";
+import { useNavigation, Wizard, WriteButton } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import type { WireCell } from "@handijitcom/data";
 import {
   Alert,
-  Button,
   ChipGroup,
   DataTable,
   Field,
@@ -118,8 +117,8 @@ const ChargesImportPage = (): ReactElement => {
     [file, sheet, mapping]
   );
   const data = preview.data;
-  const pick = (): void =>
-    void act(async () => {
+  const pick = (): Promise<void> =>
+    act(async () => {
       const { fileName, sheets, error } = await client.transfer.readSheet({
         withTime: true,
       });
@@ -206,13 +205,14 @@ const ChargesImportPage = (): ReactElement => {
                     ? "Excel ya da CSV dosyası seçin. Plaka, tarih, saat ve tutar sütunları gerekir."
                     : `${sheet.fileName}: ${sheet.rows.length.toLocaleString("tr")} satır`}
                 </p>
-                <Button
+                <WriteButton
+                  isWrite={false}
                   type="button"
                   variant={UIVariant.SECONDARY}
                   onClick={pick}
                 >
                   {sheet === null ? "Dosya seç" : "Başka dosya seç"}
-                </Button>
+                </WriteButton>
               </FormGridItem>
             </FormGrid>
           ),

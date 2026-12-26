@@ -472,8 +472,7 @@ const AppraisalPage = ({
           {
             id: "print",
             label: "Teklif formunu yazdır",
-            onSelect: () =>
-              void print({ output: "appraisal-form", record: id }),
+            onSelect: () => print({ output: "appraisal-form", record: id }),
           },
           ...(isLive
             ? [

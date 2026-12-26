@@ -11,7 +11,7 @@ const { version } = createRequire(import.meta.url)(electron);
 export default {
   appId: "com.handijit.engine-trip-fleet-and-rental-host",
   directories: { output: "dist" },
-  files: ["out/**", "package.json"],
+  files: ["out/**", "!out/{rental,gallery}/**", "package.json"],
   asar: true,
   npmRebuild: false,
   electronVersion: version,

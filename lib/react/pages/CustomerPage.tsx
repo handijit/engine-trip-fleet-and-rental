@@ -214,7 +214,7 @@ const CustomerPage = ({
                 label: "Risk işaretini kaldır",
                 isWrite: true,
                 onSelect: () =>
-                  void act(async () => {
+                  act(async () => {
                     await call("party.risk.flag", {
                       customer: id,
                       risky: false,
@@ -687,8 +687,8 @@ const AccountTab = ({
         opening={statement.data?.opening ?? 0}
         range={range}
         onRangeChange={setRange}
-        onPrint={() => void print(item)}
-        onExport={() => void excel(item)}
+        onPrint={() => print(item)}
+        onExport={() => excel(item)}
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}

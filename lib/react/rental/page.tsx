@@ -160,12 +160,12 @@ const RentalPage = ({
   const write = (
     action: string,
     label: string,
-    onSelect: () => void
+    onSelect: () => void | Promise<void>
   ): RecordAction => ({ id: action, label, isWrite: true, onSelect });
   const paper = (output: string, label: string, record = id): RecordAction => ({
     id: output,
     label,
-    onSelect: () => void print({ output, record }),
+    onSelect: () => print({ output, record }),
   });
 
   const stepOf = ({
@@ -214,17 +214,14 @@ const RentalPage = ({
         : []),
       ...(["open", "returned", "closed"].includes(status)
         ? [
-            write(
-              "invoice",
-              "Fatura hazırla",
-              () =>
-                void act(async () => {
-                  const { id: invoice } = await call<{ id: string }>(
-                    "billing.invoice.draft",
-                    { source: { type: TRIP_RECORD_TYPES.contract, id } }
-                  );
-                  land({ view: "invoice", id: invoice });
-                })
+            write("invoice", "Fatura hazırla", () =>
+              act(async () => {
+                const { id: invoice } = await call<{ id: string }>(
+                  "billing.invoice.draft",
+                  { source: { type: TRIP_RECORD_TYPES.contract, id } }
+                );
+                land({ view: "invoice", id: invoice });
+              })
             ),
           ]
         : []),
@@ -254,11 +251,11 @@ const RentalPage = ({
       ...(status === "draft"
         ? [
             {
-              ...write("cancel", "Kiralamayı iptal et", () =>
-                money.held > 0
-                  ? toast.error("Önce tutulan teminatı geri verin.")
-                  : setDialog("cancel")
-              ),
+              ...write("cancel", "Kiralamayı iptal et", () => {
+                if (money.held > 0)
+                  toast.error("Önce tutulan teminatı geri verin.");
+                else setDialog("cancel");
+              }),
               isDanger: true,
             },
           ]

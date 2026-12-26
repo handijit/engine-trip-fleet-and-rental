@@ -432,7 +432,7 @@ const ClassSettings = (): ReactElement => {
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               onClick={() =>
-                void act(async () => {
+                act(async () => {
                   await call("rates.setup");
                   toast.success("Hazır sınıflar ve ek kalemler eklendi.");
                   reload();

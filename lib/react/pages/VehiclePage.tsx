@@ -163,7 +163,7 @@ const VehiclePage = ({
             label: "Müsait yap",
             isWrite: true,
             onClick: () =>
-              void act(async () => {
+              act(async () => {
                 await call("upkeep.back", { vehicle: id });
                 toast.success(`${vehicle.plate} müsait.`);
                 changed();
@@ -222,12 +222,12 @@ const VehiclePage = ({
           {
             id: "card",
             label: "Araç kartını yazdır",
-            onSelect: () => void print({ output: "vehicle-card", record: id }),
+            onSelect: () => print({ output: "vehicle-card", record: id }),
           },
           {
             id: "label",
             label: "Plaka etiketi yazdır",
-            onSelect: () => void print({ output: "plate-label", record: id }),
+            onSelect: () => print({ output: "plate-label", record: id }),
           },
           {
             id: "remove",
@@ -295,7 +295,7 @@ const VehiclePage = ({
                       round={round}
                       onDialog={setDialog}
                       onConfirm={(reading) =>
-                        void act(async () => {
+                        act(async () => {
                           await call("vehicles.meter.confirm", {
                             reading: reading.id,
                           });
@@ -585,7 +585,7 @@ const UpkeepTab = ({
   /** Changes when something was saved: the readings are read again. */
   readonly round: number;
   readonly onDialog: (dialog: Dialog) => void;
-  readonly onConfirm: (reading: Reading) => void;
+  readonly onConfirm: (reading: Reading) => Promise<void>;
 }): ReactElement => {
   const { call } = useEngine();
   const readings = useMoreList<Reading>("vehicles.meter.history", { vehicle }, [

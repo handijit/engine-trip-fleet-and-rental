@@ -4,7 +4,7 @@ import { electronHooks } from "@handijitcom/qa";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { ask, menu } from "./drive";
+import { ask, menu, settings } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const LISTS = [
@@ -15,7 +15,6 @@ const LISTS = [
   "Alım ve takas",
   "Satışlar",
   "Arayışlar",
-  "Müşteriler",
   "Kasa ve faturalar",
   "Fiyatlar",
   "Personel",
@@ -94,3 +93,54 @@ test("a list's tabs fit a window of 1440, the papers' tab only while it is open"
   expect(await cutTabs(page)).toEqual([]);
   await app.close();
 });
+
+// The customers' kinds of a rental and of a gallery are never in one program: each is measured as sold.
+for (const { part, names } of [
+  {
+    part: "rental",
+    names: ["Bireysel", "Kurumsal", "Borçlular", "Riskli", "Tümü"],
+  },
+  {
+    part: "gallery",
+    names: [
+      "Alıcılar",
+      "Satıcılar",
+      "Ortaklar ve araç sahipleri",
+      "Borçlular",
+      "Tümü",
+    ],
+  },
+] as const)
+  test(`the customers' tabs of the ${part} program fit a window of 1440 in every text size`, async () => {
+    const { app, page } = await launchHost({ part });
+    await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+    await electronHooks(app).setViewport(page, { width: 1440, height: 900 });
+    for (const size of ["Normal", "Büyük", "Çok büyük"]) {
+      await settings(page, "Görünüm");
+      const before = await page.evaluate(() => window.devicePixelRatio);
+      const choice = page
+        .getByRole("radiogroup", { name: "Yazı boyutu" })
+        .getByRole("radio", { name: size, exact: true });
+      await choice.click();
+      await expect(choice).toBeChecked();
+      if (size !== "Normal")
+        await expect
+          .poll(() => page.evaluate(() => window.devicePixelRatio))
+          .toBeGreaterThan(before);
+      await menu(page, "Müşteriler");
+      const tabs = page.getByRole("tablist").first().getByRole("tab");
+      await expect(tabs).toHaveText(
+        names.map((name) => new RegExp(`^${name}\\d+$`, "u"))
+      );
+      expect(await cutTabs(page), size).toEqual([]);
+      const room = await page.evaluate(() => {
+        const last = [...document.querySelectorAll('[role="tab"]')].at(-1);
+        return {
+          window: window.innerWidth,
+          end: Math.round(last?.getBoundingClientRect().right ?? 0),
+        };
+      });
+      console.log(part, size, JSON.stringify(room));
+    }
+    await app.close();
+  });

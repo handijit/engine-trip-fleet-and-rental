@@ -305,7 +305,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
                         label: "Kesinleştir",
                         isWrite: true,
                         onSelect: () =>
-                          void act(async () => {
+                          act(async () => {
                             await call("rental.reservation.confirm", {
                               reservation: id,
                             });
@@ -327,7 +327,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
                   id: "print",
                   label: "Rezervasyon formunu yazdır",
                   onSelect: () =>
-                    void print({ output: "reservation-confirm", record: id }),
+                    print({ output: "reservation-confirm", record: id }),
                 },
               ]),
           ...(row?.is_open === true
