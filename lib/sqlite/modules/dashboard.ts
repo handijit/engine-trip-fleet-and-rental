@@ -18,6 +18,13 @@ const BY_PRESSURE: readonly (readonly TodayState[])[] = [
   ["waiting"],
 ];
 
+/**
+ * Where a line stands among those as pressing: the oldest day and hour first. What is missing has
+ * no day and stays on top; one that is over by its km alone comes after those that say a day.
+ */
+const placeOf = ({ due, isMissing = false }: TodayItem): string =>
+  due ?? (isMissing ? "" : "9999");
+
 /** The most lines Bugün answers with; a list's own line is always among them. */
 const TODAY_LINES = 200;
 
@@ -58,7 +65,13 @@ const dashboardModule = (world: TripWorld): OperationTable => {
           .flatMap((part) => part.items ?? [])
           .map((item) => ({ ...item, state: stateOf(item) }));
         const ordered = BY_PRESSURE.flatMap((states) =>
-          items.filter(({ state }) => states.includes(state))
+          items
+            .filter(({ state }) => states.includes(state))
+            // Of the same moment they stand as their modules gave them.
+            .sort((one, other) => {
+              const [a, b] = [placeOf(one), placeOf(other)];
+              return a === b ? 0 : a < b ? -1 : 1;
+            })
         );
         const lists = ordered.filter(({ isList }) => isList === true);
         const shown = new Set([

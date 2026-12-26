@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
 import { isDayTold } from "../support/today-line";
-import { openTrip } from "../support/trip";
+import { openRental } from "../support/rental";
+import { openTrip, tl } from "../support/trip";
 
 const line = {
   group: "papers",
@@ -54,6 +55,57 @@ describe("a line of Bugün", () => {
     const file = items.filter(({ group }) => group === "stock-file");
     expect(new Set(file.map(({ state }) => state))).toEqual(
       new Set(["missing"])
+    );
+  });
+
+  it("stands by its day and hour among those as pressing, whichever module it is of", () => {
+    const w = openRental();
+    const upkeep = (startOn: string, name: string): void => {
+      w.call("upkeep.plan.set", {
+        vehicle: w.clio.id,
+        name,
+        everyMonths: 1,
+        everyKm: null,
+        startOn,
+      });
+    };
+    const other = w.vehicle(w.economy);
+    const third = w.vehicle(w.economy);
+    const man = w.driver("Ali Demir");
+    // Three to be given on one day, written out of the order of their hours, and one the day before.
+    for (const [vehicle, startsAt] of [
+      [w.clio, "2026-12-24T15:00"],
+      [other, "2026-12-24T09:00"],
+      [third, "2026-12-23T18:00"],
+    ] as const)
+      w.save({
+        customer: man.id,
+        drivers: [{ customer: man.id }],
+        vehicle: vehicle.id,
+        startsAt,
+        endsAt: "2026-12-28T12:00",
+        total: tl(4_000),
+        manualReason: "Anlaşma",
+      });
+    // Its day was between them; two of one day stay as they were given.
+    upkeep("2026-11-24", "Yağ");
+    upkeep("2026-11-20", "Filtre");
+    w.go("2026-12-25T12:00");
+    w.stock();
+    const { items } = w.today();
+    const late = items.filter(({ state }) => state === "late");
+    expect(late.map(({ due }) => due)).toEqual([
+      "2026-12-20",
+      "2026-12-23T18:00",
+      "2026-12-24",
+      "2026-12-24T09:00",
+      "2026-12-24T15:00",
+    ]);
+    // What is missing has no day: it stays over them, as it was.
+    expect(items[0]).toMatchObject({ state: "missing" });
+    const near = items.filter(({ state }) => state === "near");
+    expect(near.map(({ due }) => due)).toEqual(
+      near.map(({ due }) => due).toSorted()
     );
   });
 

@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-26
+
+### Fixed
+
+- The lines of Bugün stand by their day and hour among those as pressing, the oldest first, whichever module they are
+  of; those of the same moment stay as they were. Missing papers stay on top, a maintenance over by its km alone comes
+  after the late ones that say a day.
+
 ## [1.0.3] - 2026-12-26
 
 Takes `@handijitcom/app-kit` 8.25.
