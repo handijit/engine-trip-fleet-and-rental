@@ -199,7 +199,9 @@ describe("the copies Bugün waits for", () => {
         record: first.id,
         title: first.code,
         text: "Teslim belgesi kiracıya verilmedi",
-        tone: "info",
+        due: null,
+        isList: true,
+        state: "waiting",
       },
     ]);
     const other = rental.vehicle(rental.economy, {
@@ -214,7 +216,9 @@ describe("the copies Bugün waits for", () => {
         record: "all",
         title: "2 kiralamada belge verilmedi",
         text: "",
-        tone: "info",
+        due: null,
+        isList: true,
+        state: "waiting",
       },
     ]);
     expect(new Set(waiting(rental))).toEqual(new Set([first.id, second.id]));

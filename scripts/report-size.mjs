@@ -9,7 +9,7 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // return on one page, a sale's payments told apart); 2 % is left for the gzip of the release machine.
 const BUDGETS = {
   "build/index.mjs": 36_000,
-  "build/sqlite.mjs": 140_000,
+  "build/sqlite.mjs": 141_000,
   "build/react.mjs": 113_700,
   "build/sample.mjs": 12_000,
   "build/testing.mjs": 3_000,

@@ -152,7 +152,6 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         "Kirada",
         "Dönüşü geçen",
         "Kapanacak",
-        "Belgesi verilmeyen",
         "Tümü",
         "Kurallar",
       ],

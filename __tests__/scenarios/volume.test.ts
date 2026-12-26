@@ -87,8 +87,8 @@ it.runIf(process.env["VOLUME"] === "1")(
     const stamp = "2, ?, ?";
     const contract = db.prepare(
       `INSERT INTO trip_rental_contract (id, version, created_at, updated_at, code, code_key, account_id,
-         vehicle_id, search, kind, renter_is_consumer, cover_kind, status, starts_at, ends_at, km_limit_mode, price_json, total)
-       VALUES (?, ${stamp}, ?, ?, ?, ?, ?, 'short', 1, 'kasko', ?, ?, ?, 'unlimited', '{}', 500000)`
+         vehicle_id, search, kind, renter_is_consumer, cover_kind, status, starts_at, ends_at, km_limit_mode, price_json, total, share_json)
+       VALUES (?, ${stamp}, ?, ?, ?, ?, ?, 'short', 1, 'kasko', ?, ?, ?, 'unlimited', '{}', 500000, ?)`
     );
     const line = db.prepare(
       `INSERT INTO trip_rental_line (id, version, created_at, updated_at, contract_id, vehicle_id,
@@ -138,7 +138,24 @@ it.runIf(process.env["VOLUME"] === "1")(
         `k${String(index)}`,
         offset < 0 ? "closed" : "open",
         from,
-        to
+        to,
+        // One in fifty was given another vehicle on its last day, with half of its rent.
+        JSON.stringify(
+          offset < 0 && index % 50 === 0
+            ? [-208_333, 208_333].map((amount) => ({
+                on: to.slice(0, 10),
+                vehicle:
+                  amount < 0
+                    ? vehicleId
+                    : (
+                        vehicles[
+                          (Math.floor(index / per) + 1) % VEHICLES
+                        ] as Row
+                      ).id,
+                amount,
+              }))
+            : []
+        )
       );
       const lineId = crypto.randomUUID();
       const account = (customers[index % CUSTOMERS] as Row).id;

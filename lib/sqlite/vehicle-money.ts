@@ -98,42 +98,42 @@ const countedExpense = (
 const minutesSql = (from: string, to: string): string =>
   `MAX(0, CAST(ROUND((julianday(${to}) - julianday(${from})) * 1440) AS INTEGER))`;
 
-/** The contracts whose vehicle was swapped: few, and only they are shared out. */
-const SWAPPED =
-  "SELECT contract_id FROM trip_rental_line WHERE swapped_from_id IS NOT NULL";
-/** The contracts a vehicle was in. Binds the vehicle. */
-const OF_VEHICLE =
-  "SELECT contract_id FROM trip_rental_line WHERE vehicle_id = ? AND deleted_at IS NULL";
-
-/**
- * The same by vehicle: a contract whose vehicle was swapped is shared by the minutes each was
- * with the renter, to the kuruş; one no vehicle was out in is the first one's. A debt has one day:
- * it stands in the partitions so that a period asked for outside reaches the debts themselves.
- */
-const rentShares = (
-  contracts?: string
-): string => `SELECT r.id || ':' || l.id AS id,
-    l.vehicle_id AS vehicle_id, r.day AS day, r.amount AS amount
-  FROM (${rentDebts(contracts)}) r
-  JOIN trip_rental_line l ON l.contract_id = r.contract_id AND l.deleted_at IS NULL
-  WHERE r.contract_id NOT IN (${SWAPPED})
-  UNION ALL
-  SELECT id || ':' || line_id, vehicle_id, day,
-    CASE WHEN whole > 0 THEN CAST(ROUND(amount * 1.0 * upto / whole) AS INTEGER)
-        - CAST(ROUND(amount * 1.0 * (upto - part) / whole) AS INTEGER)
-      WHEN place = 1 THEN amount ELSE 0 END
-  FROM (SELECT d.*, SUM(d.part) OVER (PARTITION BY d.id, d.day ORDER BY d.starts_at, d.line_id) AS upto,
-      SUM(d.part) OVER (PARTITION BY d.id, d.day) AS whole,
-      ROW_NUMBER() OVER (PARTITION BY d.id, d.day ORDER BY d.starts_at, d.line_id) AS place
-    FROM (SELECT r.id AS id, r.day AS day, r.amount AS amount, l.id AS line_id,
-        l.vehicle_id AS vehicle_id, l.starts_at AS starts_at,
-        ${minutesSql("MAX(l.starts_at, r.from_at)", "MIN(COALESCE(l.returned_at, l.ends_at), r.to_at)")} AS part
-      FROM (${rentDebts(contracts === undefined ? SWAPPED : `${SWAPPED} INTERSECT ${contracts}`)}) r
-      JOIN trip_rental_line l ON l.contract_id = r.contract_id AND l.deleted_at IS NULL) d)`;
-
 /** An amount with the general rate inside it, without it. */
 const withoutVat = (amount: string): string =>
   `CAST(ROUND((${amount}) * 100.0 / 120) AS INTEGER)`;
+
+/** What a vehicle has more, or less, of a contract's rent since a day; without VAT. */
+type RentShare = {
+  readonly on: string;
+  readonly vehicle: string;
+  readonly amount: number;
+};
+/** The contracts a vehicle was in. Binds the vehicle. */
+const OF_VEHICLE =
+  "SELECT contract_id FROM trip_rental_line WHERE vehicle_id = ? AND deleted_at IS NULL";
+/** The debts of one contract, without VAT. Binds its id `RENT_DEBTS_OF_ONE_BINDS` times. */
+const RENT_DEBTS_OF_ONE = `SELECT ${withoutVat("amount")} AS net, from_at AS "from", to_at AS "to"
+  FROM (${rentDebts("SELECT ?")}) ORDER BY day, id`;
+const RENT_DEBTS_OF_ONE_BINDS = RENT_DEBTS_OF_ONE.split("?").length - 1;
+
+/**
+ * The same by vehicle, without VAT: a debt is the contract's first vehicle's on its own day, and
+ * what a swap moved from it to another is of the day it was moved (`shareRent`). Those shared are
+ * few, by an index of their own. Entries only to be added up, `WITH_RENT` after.
+ */
+const rentShares = (
+  contracts?: string
+): string => `SELECT r.id AS id, l.vehicle_id AS vehicle_id, r.day AS day, ${withoutVat("r.amount")} AS amount
+  FROM (${rentDebts(contracts)}) r
+  JOIN trip_rental_line l ON l.contract_id = r.contract_id AND l.swapped_from_id IS NULL
+    AND l.deleted_at IS NULL
+  UNION ALL
+  SELECT k.id || ':' || s.key, json_extract(s.value, '$.vehicle'), json_extract(s.value, '$.on'),
+    json_extract(s.value, '$.amount')
+  FROM trip_rental_contract k JOIN json_each(k.share_json) s
+  WHERE k.share_json <> '[]'${contracts === undefined ? "" : ` AND k.id IN (${contracts})`}`;
+/** Once added up: a rent wholly moved to another vehicle leaves no line of nought. */
+const WITH_RENT = "HAVING item <> 'Kira' OR SUM(income) <> 0";
 
 /** What is only passed on to the renter: the fee over it is the company's, not the toll or fine. */
 const PASSED_ON = quoted(["toll", "toll_violation", "traffic_fine"]);
@@ -179,7 +179,7 @@ const DEAL_OF_STOCK = `trip_deal d JOIN trip_stock_vehicle t ON t.id = d.stock_v
  */
 const moneyArms = (isOne: boolean): readonly string[] => [
   `SELECT s.id AS id, v.object_id AS object_id, s.day AS day, 'Kira' AS item,
-    ${withoutVat("s.amount")} AS income, 0 AS expense
+    s.amount AS income, 0 AS expense
   FROM (${rentShares(isOne ? OF_VEHICLE : undefined)}) s JOIN trip_vehicle v ON v.id = s.vehicle_id`,
   `SELECT h.id AS id, v.object_id AS object_id, h.charged_on AS day,
     'Yansıtma' AS item, ${CHARGE_WITHOUT_VAT} AS income, 0 AS expense
@@ -214,12 +214,12 @@ const MONTHLY_MONEY = moneyArms(false)
   .map(
     (arm) => `SELECT object_id AS object, substr(day, 1, 7) AS month, item,
       SUM(income) AS income, SUM(expense) AS expense
-    FROM (${arm}) WHERE day >= ? AND day <= ? GROUP BY object_id, substr(day, 1, 7), item`
+    FROM (${arm}) WHERE day >= ? AND day <= ? GROUP BY object_id, substr(day, 1, 7), item ${WITH_RENT}`
   )
   .join(" UNION ALL ");
 const MONEY_KINDS = moneyArms(false).length;
 
-export type { TakenBack };
+export type { RentShare, TakenBack };
 export {
   backField,
   CHARGE_INCOME,
@@ -235,4 +235,7 @@ export {
   ONE_VEHICLE_BINDS,
   ONE_VEHICLE_MONEY,
   RENT_DEBTS,
+  RENT_DEBTS_OF_ONE,
+  RENT_DEBTS_OF_ONE_BINDS,
+  WITH_RENT,
 };

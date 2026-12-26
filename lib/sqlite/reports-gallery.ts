@@ -113,7 +113,7 @@ const wanted = (sql: {
   group: "wanted",
   title: "Arayış",
   description:
-    "Müşterilerin aradığı araçlar, stokta eşleşenler ve satışa dönenler.",
+    "Müşterilerin aradığı araçlar, stokta eşleşenler ve satışa dönenler. Durum ve eşleşme bugünkü hâliyle.",
   keywords: "arayış talep bekleyen müşteri eşleşme dönüşüm",
   source: () => ({
     sql: `SELECT y.*, ${words("y.state_code", WANTED_STATES)} AS state,

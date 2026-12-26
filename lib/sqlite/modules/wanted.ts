@@ -249,7 +249,7 @@ const wantedModule = (world: TripWorld): OperationTable => {
       record: row.id,
       title: `${row["customer_name"] as string} · ${row["sought"] as string}`,
       text: `Stokta eşleşen ${String(row["matches"])} araç var; haber verin`,
-      tone: "info",
+      due: null,
     }));
     return { figures: { wantedToTell: total }, items };
   });

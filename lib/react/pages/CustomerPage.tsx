@@ -625,10 +625,10 @@ const AccountTab = ({
   const [range, setRange] = useState<StatementRange>(firstRange);
   const statement = useLoad(
     () =>
-      call<{ rows: readonly StatementLine[] }>("party.account.statement", {
-        customer,
-        ...range,
-      }),
+      call<{ opening: number; rows: readonly StatementLine[] }>(
+        "party.account.statement",
+        { customer, ...range }
+      ),
     [customer, range.from, range.to]
   );
   const item = {
@@ -684,6 +684,7 @@ const AccountTab = ({
           ...line,
           document: { label: line.label },
         }))}
+        opening={statement.data?.opening ?? 0}
         range={range}
         onRangeChange={setRange}
         onPrint={() => void print(item)}

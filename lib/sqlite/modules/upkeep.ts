@@ -105,7 +105,8 @@ const upkeepModule = (world: TripWorld): OperationTable => {
           : isLate
             ? "Günü geçti"
             : "Günü yaklaşıyor",
-        tone: isLate ? "danger" : "warning",
+        due: plan.dueOn,
+        isOver: plan.isKmDue,
       };
     }),
   }));

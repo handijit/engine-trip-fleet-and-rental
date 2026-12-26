@@ -438,7 +438,7 @@ const HandoverForm = ({
           onChange={(drafts) => set({ drafts })}
         />
       ) : (
-        <div>
+        <div className="trip-row-actions">
           <Button
             type="button"
             variant={UIVariant.SECONDARY}
@@ -449,7 +449,7 @@ const HandoverForm = ({
             Hasar ekle
           </Button>
           {damage.marks.length > 0 && (
-            <span>{` Bilinen ${String(damage.marks.length)} hasar kayıtlı.`}</span>
+            <span className="trip-hint">{`Bilinen ${String(damage.marks.length)} hasar kayıtlı.`}</span>
           )}
         </div>
       )}

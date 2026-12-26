@@ -1,6 +1,6 @@
 import {
   ALL_RECORDS,
-  APPRAISAL_STEPS,
+  APPRAISAL_FORM,
   FORM_FIELDS,
   FORM_RECORDS,
   STOCK_VEHICLE,
@@ -24,7 +24,7 @@ describe("a form", () => {
         form,
         strangers(FORM_RECORDS[form as keyof typeof FORM_FIELDS], fields),
       ]).toEqual([form, []]);
-    for (const fields of Object.values(APPRAISAL_STEPS))
+    for (const fields of Object.values(APPRAISAL_FORM))
       expect(strangers("appraisal", fields)).toEqual([]);
   });
 
@@ -42,7 +42,7 @@ describe("a form", () => {
       deal: FORM_FIELDS.dealNew,
       wanted: FORM_FIELDS.wanted,
       employee: FORM_FIELDS.staff,
-      appraisal: Object.values(APPRAISAL_STEPS).flat(),
+      appraisal: Object.values(APPRAISAL_FORM).flat(),
     } as Readonly<Record<string, readonly string[]>>;
     for (const { id, fields } of ALL_RECORDS) {
       const asked = NEW[id];
@@ -68,7 +68,7 @@ describe("a form", () => {
     };
     for (const [form, fields] of Object.entries(FORM_FIELDS))
       ask(FORM_RECORDS[form as keyof typeof FORM_FIELDS], fields);
-    for (const fields of Object.values(APPRAISAL_STEPS))
+    for (const fields of Object.values(APPRAISAL_FORM))
       ask("appraisal", fields);
     // Given elsewhere than in a form of names.
     const elsewhere: Readonly<Record<string, readonly string[]>> = {

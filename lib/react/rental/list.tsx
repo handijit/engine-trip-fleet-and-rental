@@ -221,21 +221,23 @@ const RentalsPage = ({ tab }: { readonly tab?: RentalsTab }): ReactElement => {
         action: reserve,
       },
     }),
-    ...RENTALS.map(({ id, label, filters, empty, text }) =>
-      listTab<ContractRow>({
-        id,
-        label,
-        channel: "rental.contract",
-        ...(filters === undefined ? {} : { filters }),
-        ...(id === "all"
-          ? {}
-          : { sort: { field: "ends_at", direction: "asc" } as const }),
-        noun: "kiralama",
-        placeholder: "Sözleşme no, kiracı ya da plaka",
-        columns: contractColumns(),
-        onOpen: (row) => navigation.navigate({ view: "rental", id: row.id }),
-        empty: { title: empty, description: text },
-      })
+    // The rentals whose papers were not given are a view Bugün opens: its tab stands while it is open.
+    ...RENTALS.filter(({ id }) => id !== "papers" || tab === id).map(
+      ({ id, label, filters, empty, text }) =>
+        listTab<ContractRow>({
+          id,
+          label,
+          channel: "rental.contract",
+          ...(filters === undefined ? {} : { filters }),
+          ...(id === "all"
+            ? {}
+            : { sort: { field: "ends_at", direction: "asc" } as const }),
+          noun: "kiralama",
+          placeholder: "Sözleşme no, kiracı ya da plaka",
+          columns: contractColumns(),
+          onOpen: (row) => navigation.navigate({ view: "rental", id: row.id }),
+          empty: { title: empty, description: text },
+        })
     ),
   ];
   return (

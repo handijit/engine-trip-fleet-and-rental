@@ -94,13 +94,15 @@ const ARTICLES: readonly HelpArticle<Route>[] = [
   {
     id: "appraisal",
     title: "Alınacak ya da takasa gelen aracı değerlendirmek",
-    summary: "Alım ve takas > Araç değerlendir: araç, kroki, fiyat, karar.",
+    summary: "Alım ve takas > Araç değerlendir: araç ve vereceğiniz fiyat.",
     body: (
       <p>
-        Plakayı yazınca aracın önceki değerlendirmeleri görünür. Krokide boyalı
-        ve değişen parçaları işaretleyin, vereceğiniz fiyatı ve teklifin son
-        gününü yazın. Anlaşırsanız Stoğa al&apos;a basın: bilgiler stok kartına
-        geçer.
+        Plakayı yazınca aracın önceki değerlendirmeleri görünür. Boyalı ve
+        değişen parçaları Hasar ekle ile krokide işaretleyebilirsiniz. Teklifin
+        son günü Diğer bilgiler bölümündedir. Kaydettikten sonra anlaşırsanız
+        kaydın sayfasında Stoğa al&apos;a basın: bilgiler stok kartına geçer.
+        Anlaşamazsanız Reddet&apos;i seçin. Takasa gelen araç, satışta seçilir
+        ve satış teslim edilince stoğa girer.
       </p>
     ),
     keywords: ["takas", "değerlendirme", "ekspertiz", "teklif", "alım"],

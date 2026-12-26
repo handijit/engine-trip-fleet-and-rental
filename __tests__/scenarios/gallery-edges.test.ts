@@ -60,7 +60,10 @@ describe("an appraisal", () => {
     expect(itemsOf(g, "appraisals")).toHaveLength(0);
     g.change("stock.appraisal", offer, { valid_until: "2026-12-24" });
     expect(itemsOf(g, "appraisals")).toMatchObject([
-      { text: "Verilen değer 24.12.2026 gününe kadar geçerli" },
+      {
+        title: `${offer["plate"] as string} · ${owner["name"] as string}`,
+        text: "Verilen değer 24.12.2026 gününe kadar geçerli",
+      },
     ]);
     g.days(2);
     expect(itemsOf(g, "appraisals")).toMatchObject([
@@ -75,6 +78,16 @@ describe("an appraisal", () => {
     expect(listed({ purpose: ["purchase"], customer: [owner.id] })).toBe(1);
     const again = g.appraise(owner, { plate: null, vin: null });
     expect(again["plate"]).toBeNull();
+    // Its line on Bugün is named as its page is: by the plate, or by the vehicle.
+    g.change("stock.appraisal", again, {
+      valid_until: g.today().day,
+      make: "Ford",
+      model: "Focus",
+      model_year: 2023,
+    });
+    expect(itemsOf(g, "appraisals")).toMatchObject([
+      { title: `Ford Focus 2023 · ${owner["name"] as string}` },
+    ]);
     expect(
       g.call("stock.appraisal.history", { plate: "34 tks 01" })
     ).toMatchObject([
@@ -586,14 +599,14 @@ describe("a sale", () => {
     open({});
     expect(
       itemsOf(g, "deals")
-        .map(({ text, tone }) => `${tone}: ${text}`)
+        .map(({ text, state }) => `${state}: ${text}`)
         .sort()
     ).toEqual([
-      "danger: Kredisi reddedildi",
-      "danger: Noter günü geçti (21.12.2026)",
-      "warning: Kredisi bekleniyor",
-      "warning: Noter günü 24.12.2026",
-      "warning: Noter günü bugün",
+      "late: Noter günü geçti (21.12.2026)",
+      "near: Noter günü 24.12.2026",
+      "near: Noter günü bugün",
+      "waiting: Kredisi bekleniyor",
+      "waiting: Kredisi reddedildi",
     ]);
     expect(g.today().figures["openDeals"]).toBe(6);
     expect(

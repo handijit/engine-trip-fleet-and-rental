@@ -6,6 +6,37 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-26
+
+Takes `@handijitcom/app-kit` 8.25.
+
+### Changed
+
+- A line of Bugün says by its day alone how pressing it is, in one place: "Gecikti" once its day or its km has passed,
+  "Yaklaşıyor" while it is ahead, "Bekliyor" when it has none. Notices, unmatched tolls and a credit waited for or
+  refused have none. The late ones and a vehicle's missing papers ("Eksik") stand first, those that only wait last.
+- "Belgesi verilmeyen" among the rentals stands while its view is open, from Bugün's line; the other tabs fit the
+  window without scrolling, "Kurallar" too.
+- "Araç değerlendir" is one screen: the owner, the purpose, the vehicle and the two prices. The sketch opens by "Hasar
+  ekle"; the chassis number, the body, the offer's last day and the note stand in a closed section. The summary and
+  "Karar" steps are gone: it is decided on the appraisal's page, by "Stoğa al" or "Reddet". `APPRAISAL_STEPS` is
+  `APPRAISAL_FORM` now.
+- "Arayış" says that its state and its matches are today's, whatever period it is asked for.
+
+### Fixed
+
+- "Araç kârlılığı" and a vehicle's own page leave the days behind as they were when a rented vehicle is swapped. The
+  rent stays the first vehicle's on the day it was owed; what goes to the other is taken from the one and given to the
+  other on the day of the swap, and a late or early return, another end or another rent is told on its own day too. Both
+  vehicles' shares were counted again over the past months before (`trip_rental_contract.share_json`).
+- Bugün draws every line that waits: ten, then the rest by "Daha fazla". Those after the tenth could not be reached. Of
+  more than two hundred the most pressing are drawn, with every line that opens a list.
+- A customer's statement on the screen starts with what was owed before its first day, "Önceki dönemden devreden", as
+  the printed one does.
+- An appraisal's line on Bugün starts with the plate, as its page is headed and as a sale's line does.
+- "Araçla dönenler" and "Araçla verilenler" read as the form's other labels, and the damages known stand beside
+  "Hasar ekle" as a note.
+
 ## [1.0.2] - 2026-12-26
 
 Takes `@handijitcom/app-kit` 8.24.

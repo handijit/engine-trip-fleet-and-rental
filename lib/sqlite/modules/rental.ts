@@ -127,7 +127,8 @@ const rentalModule = (
             record: first.id,
             title: first.code,
             text: `${names[first.kinds as "in" | "out"] ?? "Teslim ve iade belgesi"} kiracıya verilmedi`,
-            tone: "info",
+            due: null,
+            isList: true,
           }
         : {
             group: "papers",
@@ -135,7 +136,8 @@ const rentalModule = (
             record: "all",
             title: `${waiting.length.toLocaleString("tr")} kiralamada belge verilmedi`,
             text: "",
-            tone: "info",
+            due: null,
+            isList: true,
           },
     ];
   };
@@ -149,14 +151,14 @@ const rentalModule = (
       line: Line,
       group: string,
       text: string,
-      tone: TodayItem["tone"]
+      due: string
     ): TodayItem => ({
       group,
       id: line.id,
       record: line.contract,
       title: `${line.plate} · ${line.name}`,
       text,
-      tone,
+      due,
     });
     const items: TodayItem[] = [
       ...out
@@ -167,13 +169,13 @@ const rentalModule = (
                 line,
                 "overdue",
                 `Dönüşü ${momentText(line.endsAt)} idi`,
-                "danger"
+                line.endsAt
               )
             : lineItem(
                 line,
                 "returning",
                 `Bugün ${line.endsAt.slice(11)} dönecek`,
-                "info"
+                line.endsAt
               )
         ),
       ...going.map((line) =>
@@ -183,7 +185,7 @@ const rentalModule = (
           line.startsAt < now
             ? `Teslimi ${momentText(line.startsAt)} idi`
             : `Bugün ${line.startsAt.slice(11)} teslim edilecek`,
-          line.startsAt < now ? "danger" : "info"
+          line.startsAt
         )
       ),
       ...reservationsWhere({ open: true })
@@ -203,7 +205,7 @@ const rentalModule = (
                 ? `Alışı ${momentText(row["pickup_at"] as string)} idi`
                 : "Gelmedi, bekleme süresi doldu"
               : `Bugün ${(row["pickup_at"] as string).slice(11)} alacak`,
-            tone: isPast ? "danger" : "info",
+            due: row["pickup_at"] as string,
           };
         }),
       ...reservationsWhere({ "plate-missing": true }).map((row): TodayItem => ({
@@ -212,7 +214,7 @@ const rentalModule = (
         record: row.id,
         title: row["title"] as string,
         text: `Plakası atanmamış, alış ${momentText(row["pickup_at"] as string)}`,
-        tone: "warning",
+        due: row["pickup_at"] as string,
       })),
       // What was paid for a reservation that ended goes back within seven days (md. 11).
       ...paidAndEnded().flatMap((row): TodayItem[] => {
@@ -230,7 +232,7 @@ const rentalModule = (
             record: customer,
             title: row["title"] as string,
             text: `Ödediği tutar en geç ${dayText(back)} iade edilir`,
-            tone: back < today ? "danger" : "warning",
+            due: back,
           },
         ];
       }),
@@ -241,7 +243,7 @@ const rentalModule = (
         record: contract,
         title: code,
         text: `${noticeName(kind)} bekliyor`,
-        tone: "warning",
+        due: null,
       })),
     ];
     return {

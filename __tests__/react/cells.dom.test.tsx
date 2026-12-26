@@ -187,7 +187,10 @@ describe("the tables", { timeout: 120_000 }, () => {
     show(trip, { view: "stock-vehicle", id: car.id, tab: "interests" });
     const add = await screen.findByRole("button", { name: "İlgi kaydı ekle" });
     fireEvent.click(add);
-    const note = document.querySelector("tbody tr") as HTMLElement;
+    // The new row is drawn once the list is read, whenever the button was pressed.
+    const note = (await screen.findByText("Şimdi")).closest(
+      "tr"
+    ) as HTMLElement;
     await type(note.children[2] as HTMLElement, "textbox", "0532 111 22 33");
     await act(async () => {
       fireEvent.blur(note);

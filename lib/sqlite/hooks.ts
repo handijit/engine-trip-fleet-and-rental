@@ -22,8 +22,18 @@ type TodayItem = {
   readonly record: string;
   readonly title: string;
   readonly text: string;
-  readonly tone: "danger" | "warning" | "info";
+  /** The day or the moment it is waited for (`2026-12-26`, `2026-12-26T14:00`); null: it has none. */
+  readonly due: string | null;
+  /** What it waited for came by another measure than a day: a vehicle's km. */
+  readonly isOver?: boolean;
+  /** Something the record must have is not there: pressing without a day. */
+  readonly isMissing?: boolean;
+  /** It stands for a whole list, which opens from here: never left out, however many lines wait. */
+  readonly isList?: boolean;
 };
+
+/** What a line of Bugün is: late, lacking something, coming near, or waiting without a day. */
+type TodayState = "late" | "missing" | "near" | "waiting";
 
 /** A maintenance waited for: by its day, by its km or by both. */
 type MaintenanceDue = {
@@ -92,5 +102,12 @@ const createHooks = (events: EventBus): TripHooks => ({
   closings: [],
 });
 
-export type { MaintenanceDue, TodayFigures, TodayItem, TripEvent, TripHooks };
+export type {
+  MaintenanceDue,
+  TodayFigures,
+  TodayItem,
+  TodayState,
+  TripEvent,
+  TripHooks,
+};
 export { createHooks };

@@ -6,14 +6,24 @@ import {
   registerReportFunctions,
 } from "@handijitcom/report/sqlite";
 
-import type { TodayFigures } from "../hooks";
+import type { TodayFigures, TodayItem, TodayState } from "../hooks";
 import { nothing } from "../input";
 import { REPORT_GROUPS, tripReports } from "../reports";
 import type { TripWorld } from "../world";
 
+/** Bugün's order: what is late or missing, what comes near, then what waits without a day. */
+const BY_PRESSURE: readonly (readonly TodayState[])[] = [
+  ["late", "missing"],
+  ["near"],
+  ["waiting"],
+];
+
+/** The most lines Bugün answers with; a list's own line is always among them. */
+const TODAY_LINES = 200;
+
 /** `dashboard`: Bugün, and Raporlar, each report as a page, a printout and an Excel file. */
 const dashboardModule = (world: TripWorld): OperationTable => {
-  const { clock, db, hooks, operations, outputs, program } = world;
+  const { clock, db, hooks, operations, outputs, program, wallNow } = world;
   registerReportFunctions(db.raw);
   const definitions = tripReports(world);
   const reports = createReportOperations({
@@ -32,18 +42,40 @@ const dashboardModule = (world: TripWorld): OperationTable => {
       input: nothing,
       run: () => {
         const today = clock.today();
+        const now = wallNow();
+        // The one place that says it: a line without a day is never late nor coming near.
+        const stateOf = ({
+          due,
+          isMissing = false,
+          isOver = false,
+        }: TodayItem): TodayState => {
+          if (isOver) return "late";
+          if (due === null) return isMissing ? "missing" : "waiting";
+          return due < now.slice(0, due.length) ? "late" : "near";
+        };
         const parts = hooks.today.map((source) => source(today));
-        const items = parts.flatMap((part) => part.items ?? []);
+        const items = parts
+          .flatMap((part) => part.items ?? [])
+          .map((item) => ({ ...item, state: stateOf(item) }));
+        const ordered = BY_PRESSURE.flatMap((states) =>
+          items.filter(({ state }) => states.includes(state))
+        );
+        const lists = ordered.filter(({ isList }) => isList === true);
+        const shown = new Set([
+          ...ordered
+            .filter(({ isList }) => isList !== true)
+            .slice(0, TODAY_LINES - lists.length),
+          ...lists,
+        ]);
         return {
           day: today,
           figures: Object.assign(
             {},
             ...parts.map(({ figures }) => figures)
           ) as TodayFigures,
-          items: [
-            ...items.filter((item) => item.tone === "danger"),
-            ...items.filter((item) => item.tone !== "danger"),
-          ],
+          items: ordered.filter((item) => shown.has(item)),
+          /** How many wait, those not answered with too. */
+          total: ordered.length,
         };
       },
     }),

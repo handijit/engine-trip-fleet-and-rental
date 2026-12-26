@@ -1,7 +1,7 @@
 {
   "engine": {
     "name": "@handijitcom/engine-trip-fleet-and-rental",
-    "version": "1.0.2"
+    "version": "1.0.3"
   },
   "program": {
     "menu": "a13f4249f19f32db",
@@ -104,7 +104,6 @@
     "Kiralama › Uzat",
     "Kiralama › Özet",
     "Kiralamalar",
-    "Kiralamalar › Belgesi verilmeyen",
     "Kiralamalar › Dönüşü geçen",
     "Kiralamalar › Kapanacak",
     "Kiralamalar › Kirada",
@@ -298,7 +297,6 @@
     "Kiralama › Uzat",
     "Kiralama › Özet",
     "Kiralamalar",
-    "Kiralamalar › Belgesi verilmeyen",
     "Kiralamalar › Dönüşü geçen",
     "Kiralamalar › Kapanacak",
     "Kiralamalar › Kirada",
@@ -492,7 +490,6 @@
     "Kiralama › Uzat",
     "Kiralama › Özet",
     "Kiralamalar",
-    "Kiralamalar › Belgesi verilmeyen",
     "Kiralamalar › Dönüşü geçen",
     "Kiralamalar › Kapanacak",
     "Kiralamalar › Kirada",

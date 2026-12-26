@@ -305,7 +305,7 @@ describe("Kiralama Yönetmeliği, a consumer's short rental", () => {
       expect.objectContaining({
         group: "deposits",
         text: "Teminatın iade süresi geçti (02.01.2027)",
-        tone: "danger",
+        state: "late",
       })
     );
     const longer = rental.save({

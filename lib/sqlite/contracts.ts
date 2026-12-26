@@ -19,6 +19,7 @@ import { addDays } from "@handijitcom/date";
 
 import type { SourceRef } from "./money-source";
 import type { RentalQuote } from "./quote";
+import { shareRent } from "./rental/share";
 import { TRIP_TABLE } from "./schema";
 import type { TripWorld } from "./world";
 
@@ -338,6 +339,7 @@ const createContracts = ({
         } satisfies RentDay,
       ]),
     });
+    shareRent({ clock, data }, contract.id);
   };
 
   return {

@@ -1,11 +1,11 @@
 import {
   ContentCard,
+  NewRecordPage,
   PatternState,
   RecordPage,
   Reference,
   TableCard,
   useNavigation,
-  Wizard,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
 import {
@@ -26,23 +26,22 @@ import {
 } from "@handijitcom/domain-vehicle/react";
 import {
   APPRAISAL,
+  APPRAISAL_FORM,
   APPRAISAL_PURPOSES,
   APPRAISAL_STATE_TONES,
   APPRAISAL_STATES,
-  APPRAISAL_STEPS,
   BODIES,
   omit,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
-  ChipGroup,
+  Button,
   DataTable,
-  Field,
   FormGrid,
   formatMoney,
   StatusBadge,
   toast,
-  TotalsList,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -58,7 +57,6 @@ import {
   labelIn,
   moneyText,
   plusDays,
-  TextField,
   useOpen,
 } from "../kit";
 import { FilesTab } from "../parts/files";
@@ -264,13 +262,6 @@ const EarlierTable = ({
   );
 };
 
-type Decision = "buy" | "reject" | "wait";
-const DECISIONS = [
-  { value: "wait", label: "Teklif verildi, bekliyor" },
-  { value: "buy", label: "Stoğa alınacak" },
-  { value: "reject", label: "Alınmayacak" },
-] as const;
-
 /** The days an offer stands unless the user says otherwise. */
 const OFFER_DAYS = 7;
 
@@ -279,7 +270,7 @@ const AppraisalForm = ({
 }: {
   readonly row: Appraisal | null;
 }): ReactElement => {
-  const { call, client } = useEngine();
+  const { client } = useEngine();
   const navigation = useNavigation<Route>();
   const land = useLanding();
   const isHere = useOnScreen();
@@ -300,78 +291,68 @@ const AppraisalForm = ({
         }))
   );
   const [errors, setErrors] = useState<Errors>({});
-  const [index, setIndex] = useState(0);
   const [isDirty, setDirty] = useState(false);
-  const [decision, setDecision] = useState<Decision>("wait");
-  const [why, setWhy] = useState("");
-  // Kept so that a decision refused after the saving does not write the appraisal twice.
-  const [saved, setSaved] = useState<{ id: string; version: number } | null>(
-    row
-  );
+  const [isDamaged, setDamaged] = useState(drafts.length > 0);
   const change = (next: Values, name: string): void => {
     setDirty(true);
     setValues(next);
     setErrors({ ...errors, [name]: undefined });
   };
-  const check = (required: readonly string[]) => (): string | null => {
-    const missing = missingOf(required, values);
-    setErrors(missing);
-    return Object.keys(missing).length === 0
-      ? null
-      : "İşaretli alanları doldurun.";
-  };
+  const { fields, more } = APPRAISAL_FORM;
   const save = async (): Promise<void> => {
-    let id: string;
     try {
-      const written = rowOf(
+      const { id } = rowOf(
         await createRecordClient(APPRAISAL, client.answer).save({
-          ...(saved === null ? {} : { id: saved.id, version: saved.version }),
+          ...(row === null ? {} : { id: row.id, version: row.version }),
           ...Object.fromEntries(
-            [...APPRAISAL_STEPS.vehicle, ...APPRAISAL_STEPS.price].map(
-              (name) => [name, values[name] ?? null]
-            )
+            [...fields, ...more].map((name) => [name, values[name] ?? null])
           ),
           findings: JSON.stringify(
             drafts.map((draft) => omit(draft, "key", "id", "version"))
           ),
         } as never)
       );
-      ({ id } = written);
-      setSaved({ id, version: Number(written["version"]) });
+      toast.success("Değerlendirme kaydedildi.");
+      land({ view: "appraisal", id }, "replace");
     } catch (cause) {
-      if (!(cause instanceof RecordRefusal)) throw cause;
-      const found: Errors = Object.fromEntries(
-        cause.fields.map(({ field, message }) => [field, message])
-      );
-      const at = [
-        APPRAISAL_STEPS.vehicle,
-        ["findings"],
-        APPRAISAL_STEPS.price,
-      ].findIndex((names) => names.some((name) => found[name] !== undefined));
-      if (at < 0 || !isHere()) throw cause;
-      setErrors(found);
-      setIndex(at);
-      return;
+      if (cause instanceof RecordRefusal && isHere())
+        setErrors(
+          Object.fromEntries(
+            cause.fields.map(({ field, message }) => [field, message])
+          )
+        );
+      throw cause;
     }
-    if (decision === "reject") {
-      await call("stock.appraisal.reject", { appraisal: id, note: why });
-      toast.success("Değerlendirme reddedildi.");
-    } else toast.success("Değerlendirme kaydedildi.");
-    land(
-      decision === "buy"
-        ? { view: "stock-new", appraisal: id }
-        : { view: "appraisal", id },
-      "replace"
-    );
   };
-  const body = (values["body"] ?? null) as VehicleBody | null;
+  const drawn = (names: readonly string[]): ReactElement => (
+    <RecordFields
+      record={APPRAISAL}
+      names={names}
+      values={values}
+      errors={errors}
+      renderers={{
+        customer: customerBox(
+          row === null ? null : { id: row.customer, name: row.customer_name }
+        ),
+      }}
+      onChange={change}
+    />
+  );
   return (
-    <Wizard
+    <NewRecordPage
       title={row === null ? "Araç değerlendir" : "Değerlendirmeyi düzenle"}
-      stepIndex={index}
-      onStepChange={setIndex}
-      finishLabel={decision === "buy" ? "Kaydet ve stoğa al" : "Kaydet"}
+      saveLabel="Kaydet"
       isDirty={isDirty}
+      validate={() => {
+        const missing = missingOf(
+          ["customer", "purpose", "make", "model", "valid_until"],
+          values
+        );
+        setErrors(missing);
+        return Object.keys(missing).length === 0
+          ? null
+          : "İşaretli alanları doldurun.";
+      }}
       onCancel={() =>
         navigation.navigate(
           row === null
@@ -379,130 +360,40 @@ const AppraisalForm = ({
             : { view: "appraisal", id: row.id }
         )
       }
-      onFinish={save}
+      onSave={save}
+      hasMoreProblem={more.some((name) => errors[name] !== undefined)}
+      more={drawn(more)}
       testId="appraisal-form"
-      steps={[
-        {
-          id: "vehicle",
-          label: "Araç",
-          validate: check(["customer", "purpose", "make", "model"]),
-          render: () => (
-            <>
-              <RecordFields
-                record={APPRAISAL}
-                names={APPRAISAL_STEPS.vehicle}
-                values={values}
-                errors={errors}
-                renderers={{
-                  customer: customerBox(
-                    row === null
-                      ? null
-                      : { id: row.customer, name: row.customer_name }
-                  ),
-                }}
-                onChange={change}
-              />
-              <EarlierTable
-                plate={(values["plate"] ?? null) as string | null}
-                except={row?.id ?? null}
-              />
-            </>
-          ),
-        },
-        {
-          id: "damage",
-          label: "Hasar ve boya krokisi",
-          render: () => (
-            <DamageEditor
-              body={body}
-              value={drafts}
-              onChange={(next) => {
-                setDirty(true);
-                setDrafts(next);
-              }}
-              withPaint
-            />
-          ),
-        },
-        {
-          id: "price",
-          label: "Fiyat",
-          validate: check(["valid_until"]),
-          render: () => (
-            <RecordFields
-              record={APPRAISAL}
-              names={APPRAISAL_STEPS.price}
-              values={values}
-              errors={errors}
-              onChange={change}
-            />
-          ),
-        },
-        {
-          id: "decision",
-          label: "Karar",
-          render: () => (
-            <>
-              <TotalsList
-                items={[
-                  {
-                    term: "Araç",
-                    description: [
-                      values["plate"],
-                      values["make"],
-                      values["model"],
-                      values["model_year"],
-                    ]
-                      .filter((part) => !isBlank(part))
-                      .join(" "),
-                  },
-                  {
-                    term: "Krokide",
-                    description:
-                      drafts.length === 0
-                        ? "İşaret yok"
-                        : `${String(drafts.length)} işaret`,
-                  },
-                  {
-                    term: "İstenen",
-                    description:
-                      moneyText(values["asked_price"] as number | null) ??
-                      "Yazılmadı",
-                  },
-                  {
-                    term: "Verilen değer",
-                    description:
-                      moneyText(values["offered_price"] as number | null) ??
-                      "Yazılmadı",
-                    isTotal: true,
-                  },
-                ]}
-              />
-              <Field label="Karar">
-                {({ id }) => (
-                  <ChipGroup<Decision>
-                    id={id}
-                    label="Karar"
-                    options={DECISIONS.filter(
-                      ({ value }) =>
-                        // A vehicle taken in part payment comes with its sale.
-                        value !== "buy" || values["purpose"] !== "tradein"
-                    )}
-                    value={decision}
-                    onChange={(next) => {
-                      if (next !== null) setDecision(next);
-                    }}
-                  />
-                )}
-              </Field>
-              {decision === "reject" && (
-                <TextField label="Neden" value={why} onChange={setWhy} />
-              )}
-            </>
-          ),
-        },
-      ]}
-    />
+    >
+      {drawn(fields)}
+      <EarlierTable
+        plate={(values["plate"] ?? null) as string | null}
+        except={row?.id ?? null}
+      />
+      {isDamaged ? (
+        <DamageEditor
+          body={(values["body"] ?? null) as VehicleBody | null}
+          value={drafts}
+          onChange={(next) => {
+            setDirty(true);
+            setDrafts(next);
+          }}
+          withPaint
+        />
+      ) : (
+        <div className="trip-row-actions">
+          <Button
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={() => {
+              setDamaged(true);
+            }}
+          >
+            Hasar ekle
+          </Button>
+        </div>
+      )}
+    </NewRecordPage>
   );
 };
 

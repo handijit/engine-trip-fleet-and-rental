@@ -304,12 +304,12 @@ describe("a deposit", () => {
     const said = () =>
       rental.today().items.filter(({ group }) => group === "deposits");
     expect(said()).toMatchObject([
-      { text: "Kart provizyonu 30.12.2026 bitiyor", tone: "warning" },
+      { text: "Kart provizyonu 30.12.2026 bitiyor", state: "near" },
     ]);
     rental.days(2);
     expect(said()).toMatchObject([{ text: "Kart provizyonu bugün bitiyor" }]);
     rental.days(1);
-    expect(said()).toMatchObject([{ tone: "danger" }]);
+    expect(said()).toMatchObject([{ state: "late" }]);
     expect(rental.refusal("billing.deposit.refund", { deposit: card })).toBe(
       "WRONG_STATUS"
     );

@@ -6,7 +6,10 @@ import type {
   TestWorldOptions,
 } from "@handijitcom/engine-trip-fleet-and-rental/testing";
 import type { TripWorld } from "@handijitcom/engine-trip-fleet-and-rental/sqlite";
-import { onTestFinished } from "vitest";
+import { expect, onTestFinished } from "vitest";
+
+import { isDayTold } from "./today-line";
+import type { TodayLine } from "./today-line";
 
 type Row = Readonly<Record<string, unknown>> & {
   readonly id: string;
@@ -114,13 +117,17 @@ const openTrip = (options: TestWorldOptions = {}) => {
       .replace(/<[^>]+>/gu, " ")
       .replace(/\s+/gu, " ")
       .trim();
-  /** Bugün as its page reads it. */
-  const today = () =>
-    call<{
+  /** Bugün as its page reads it; no line of any test is late or coming near without a day. */
+  const today = () => {
+    const read = call<{
       day: string;
       figures: Record<string, number>;
-      items: { group: string; title: string; text: string; tone: string }[];
+      items: TodayLine[];
+      total: number;
     }>("dashboard.today");
+    expect(read.items.filter((item) => !isDayTold(item))).toEqual([]);
+    return read;
+  };
 
   return {
     ...world,

@@ -27,17 +27,17 @@ type Today = {
     readonly record: string;
     readonly title: string;
     readonly text: string;
-    readonly tone: "danger" | "warning" | "info";
+    readonly state: keyof typeof BADGES;
   }[];
+  /** More than the lines answered with when very many wait. */
+  readonly total: number;
 };
 
-/** How many waiting lines Bugün draws; the most pressing stand first. */
-const WAITING = 10;
-
 const BADGES = {
-  danger: { label: "Gecikti", tone: "danger" },
-  warning: { label: "Yaklaşıyor", tone: "warning" },
-  info: { label: "Bekliyor", tone: "info" },
+  late: { label: "Gecikti", tone: "danger" },
+  missing: { label: "Eksik", tone: "danger" },
+  near: { label: "Yaklaşıyor", tone: "warning" },
+  waiting: { label: "Bekliyor", tone: "info" },
 } as const;
 
 /** Where a waiting line opens. */
@@ -116,6 +116,7 @@ const TodayPage = (): ReactElement => {
   const data = load.data;
   const figures = data?.today?.figures ?? {};
   const items = data?.today?.items ?? [];
+  const total = data?.today?.total ?? 0;
   const tile = (
     id: string,
     label: string,
@@ -232,19 +233,16 @@ const TodayPage = (): ReactElement => {
               ]
             : []),
         ]}
-        nextUp={items.slice(0, WAITING).map((item) => ({
+        nextUp={items.map((item) => ({
           id: item.id,
           title: item.title,
           meta: item.text,
-          status:
-            item.group === "stock-file"
-              ? { label: "Eksik", tone: "danger" }
-              : BADGES[item.tone],
+          status: BADGES[item.state],
           onOpen: () => navigation.navigate(routeOf(item.group, item.record)),
         }))}
         nextUpTitle={
-          items.length > WAITING
-            ? `Bekleyenler (${String(items.length)}, ilk ${String(WAITING)})`
+          total > items.length
+            ? `Bekleyenler (toplam ${total.toLocaleString("tr")}, en acil ${String(items.length)})`
             : "Bekleyenler"
         }
         emptyNextUp={{

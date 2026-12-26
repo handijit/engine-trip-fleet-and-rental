@@ -34,7 +34,11 @@ import { accountName, setPayable } from "../account";
 import { damageMark, day, id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
 import { CARD_JOINS, cardSelect, plateSql, vehicleUse } from "../vehicle-card";
-import { ONE_VEHICLE_BINDS, ONE_VEHICLE_MONEY } from "../vehicle-money";
+import {
+  ONE_VEHICLE_BINDS,
+  ONE_VEHICLE_MONEY,
+  WITH_RENT,
+} from "../vehicle-money";
 import type { Named, TripWorld } from "../world";
 
 /** A date no document ends on: an empty one never comes first. */
@@ -412,7 +416,7 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
           : due.daysLeft === 0
             ? "Bugün bitiyor"
             : `${due.daysLeft} gün kaldı`,
-      tone: due.daysLeft < 0 ? "danger" : "warning",
+      due: due.endsOn,
     })),
   }));
 
@@ -449,7 +453,7 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
           const rows = data.db
             .prepare(
               `SELECT item, SUM(income) AS income, SUM(expense) AS expense FROM (${ONE_VEHICLE_MONEY})
-               WHERE object_id = ? AND day >= ? AND day <= ? GROUP BY item ORDER BY MIN(day), item`
+               WHERE object_id = ? AND day >= ? AND day <= ? GROUP BY item ${WITH_RENT} ORDER BY MIN(day), item`
             )
             .all(
               ...Array.from({ length: ONE_VEHICLE_BINDS }, () => vehicle),

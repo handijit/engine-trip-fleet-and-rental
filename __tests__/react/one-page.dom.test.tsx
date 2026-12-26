@@ -1,10 +1,17 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { PROGRAM } from "../../host/program";
+import { SAMPLE } from "../../host/sample";
 import { openRental } from "../support/rental";
-import { tl } from "../support/trip";
+import { openTrip, tl } from "../support/trip";
 import { show } from "../support/window";
 
 // The frame around a program's screens: its updates and licence are other packages' screens.
@@ -124,6 +131,48 @@ describe("one page", { timeout: 60_000 }, () => {
     await waitFor(() => {
       expect(detail(id).status).toBe("open");
     });
+  });
+
+  it("appraises on one page; the sketch and the seldom asked open when wanted", async () => {
+    const trip = openTrip({ program: PROGRAM });
+    const owner = trip.customer("Satan Kişi");
+    const old = trip.add("stock.appraisal", {
+      customer: owner.id,
+      purpose: "purchase",
+      make: "Renault",
+      model: "Clio",
+      offered_price: tl(300_000),
+      valid_until: "2026-12-29",
+      note: "Telefonla",
+    });
+    show(trip, { view: "appraisal", id: old.id, isEditing: true });
+    await screen.findByTestId("appraisal-form");
+    expect(isClosed("Diğer bilgiler")).toBe(true);
+    // The last day is asked for where it stands.
+    const day = screen.getByLabelText(/^Geçerli olduğu son gün/);
+    fireEvent.change(day, { target: { value: "" } });
+    fireEvent.blur(day);
+    press("Kaydet");
+    await screen.findByText("İşaretli alanları doldurun.");
+    expect(isClosed("Diğer bilgiler")).toBe(false);
+    fireEvent.change(day, { target: { value: "2027-01-05" } });
+    fireEvent.blur(day);
+    press("Hasar ekle");
+    expect(screen.queryByRole("button", { name: "Kaydet" })).toBeTruthy();
+    fireEvent.change(box(/^Verilen değer/), { target: { value: "310000" } });
+    fireEvent.blur(box(/^Verilen değer/));
+    press("Kaydet");
+    await waitFor(() => {
+      expect(trip.get("stock.appraisal", old.id)).toMatchObject({
+        offered_price: tl(310_000),
+        valid_until: "2027-01-05",
+        note: "Telefonla",
+        status: "open",
+      });
+    });
+    // It is decided on its page, with the reason beside the note.
+    await screen.findByRole("button", { name: "Stoğa al" });
+    expect(screen.queryByRole("radio", { name: "Alınmayacak" })).toBeNull();
   });
 
   it("asks a new rental what it lacks, the prefilled terms closed", async () => {
@@ -286,5 +335,59 @@ describe("one page", { timeout: 60_000 }, () => {
       expect(screen.queryByText("İki kayıt birleştirildi.")).toBeNull();
     });
     expect(rental.list("party.account").total).toBe(2);
+  });
+
+  it("draws ten lines of Bugün, then all; the papers' line opens their tab, there only while open", async () => {
+    const trip = openTrip({ program: PROGRAM, sector: { sample: SAMPLE } });
+    trip.call("sample.load");
+    const { rows } = trip.list("rental.contract", {
+      filters: { state: ["open"] },
+      limit: 2,
+    });
+    for (const { id } of rows) {
+      const { lines } = trip.call<{ lines: { out: { id: string } }[] }>(
+        "rental.contract.detail",
+        { contract: id }
+      );
+      trip.call("rental.handover.ungive", { handover: lines.at(-1)?.out.id });
+    }
+    expect(trip.today().items).toHaveLength(15);
+    show(trip, { view: "today" });
+    const waiting = within(
+      await screen.findByRole("region", { name: "Bekleyenler" })
+    );
+    expect(waiting.getAllByRole("listitem")).toHaveLength(10);
+    const text = "2 kiralamada belge verilmedi";
+    expect(waiting.queryByText(text)).toBeNull();
+    fireEvent.click(waiting.getByRole("button", { name: /^Daha fazla/ }));
+    expect(waiting.getAllByRole("listitem")).toHaveLength(15);
+    const line = waiting.getByText(text);
+    expect(line.closest("li")?.textContent).toContain("Bekliyor");
+    fireEvent.click(line);
+    const papers = { name: /^Belgesi verilmeyen/ };
+    expect(
+      (await screen.findByRole("tab", papers)).getAttribute("aria-selected")
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: /^Kirada/ }));
+    await waitFor(() => {
+      expect(screen.queryByRole("tab", papers)).toBeNull();
+    });
+    expect(screen.getByRole("tab", { name: "Kurallar" })).toBeTruthy();
+  });
+
+  it("says on a customer's statement what was owed before its first day", async () => {
+    const rental = openRental({ program: PROGRAM });
+    const { id } = rental.customer("Veli Can", { opening_balance: tl(750) });
+    // The statement opens on the first day of last month: the debt is older by then.
+    rental.days(70);
+    vi.useFakeTimers({ now: rental.clock.now, toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    show(rental, { view: "customer", id, tab: "account" });
+    const carried = await screen.findByRole("row", {
+      name: /^Önceki dönemden devreden/,
+    });
+    expect(carried.textContent).toContain("750,00");
   });
 });

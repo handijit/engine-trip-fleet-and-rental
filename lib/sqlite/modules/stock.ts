@@ -564,7 +564,8 @@ const stockModule = (
       record: stock,
       title: `${plate} · ${title}`,
       text: `Belgesi eksik: ${(JSON.parse(missing) as string[]).join(", ")}`,
-      tone: "danger" as const,
+      due: null,
+      isMissing: true,
     })),
   }));
 

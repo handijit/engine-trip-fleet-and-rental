@@ -36,6 +36,7 @@ import type { TripWorld } from "../world";
 import type { Closing } from "./closing";
 import { createComparison } from "./compare";
 import { refuseBusy, tryQuote } from "./plan";
+import { shareRent } from "./share";
 
 /** The kinds a return is charged with: a toll or a fine comes from the road. */
 const RETURN_KINDS = CHARGE_KINDS.map(({ value }) => value).filter(
@@ -562,6 +563,8 @@ const returnOperations = (
             description: schedule.description,
           });
         }
+        // Another end shares it otherwise, for the same price too.
+        shareRent(world, contractId);
         if (contract.kind === "short")
           renewDrafts(world, refOf(contractId), contract.account_id);
         return { total: next.total, difference: next.total - contract.total };

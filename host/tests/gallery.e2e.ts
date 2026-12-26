@@ -25,7 +25,6 @@ import {
   fact,
   kurus,
   look,
-  next,
   pickCard,
   PNG,
   save,
@@ -165,13 +164,13 @@ test("S07: an appraised vehicle is bought, sold on credit and delivered", async 
     await field(page, "Model").fill("Megane");
     await field(page, "Model yılı").fill(String(new Date().getFullYear() - 4));
     await field(page, "Km").fill("90000");
-    await next(page);
-    await next(page);
     await field(page, "İstenen fiyat").fill("850000");
     await field(page, "Verilen değer").fill("800000");
-    await next(page);
-    await page.getByRole("radio", { name: "Stoğa alınacak" }).click();
-    await button(page, "Kaydet ve stoğa al").click();
+    await look(page, "galeri-arac-degerlendir");
+    await button(page, "Hasar ekle").click();
+    await look(page, "galeri-arac-degerlendir-kroki");
+    await button(page, "Kaydet").click();
+    await button(page, "Stoğa al").click();
     await expect(field(page, "Plaka")).toHaveValue("34 GLR 701");
     await page.getByText("Diğer bilgiler").click();
     await expect(field(page, "Alış fiyatı")).toHaveValue(/^800\.?000/);

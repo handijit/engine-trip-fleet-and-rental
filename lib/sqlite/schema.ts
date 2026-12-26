@@ -237,6 +237,8 @@ const TABLES = {
       // What each change of a short one's debt had of the extras and why, by its day: the reports of
       // the days behind read it, not the price as it is now (`RentDay`).
       rent_json: list,
+      // What the other vehicles have of a swapped contract's rent, by the day it was known (`RentShare`).
+      share_json: list,
       special_terms: text,
       billing_schedule_id: optionalId,
       cancel_reason: text,
@@ -252,6 +254,8 @@ const TABLES = {
       "CREATE INDEX $_recent_idx ON $ (starts_at, vehicle_id, account_id, search, deleted_at, id) WHERE deleted_at IS NULL",
       // The few whose debt was changed on a later day: only theirs is added up day by day.
       "CREATE INDEX $_changed_idx ON $ (id) WHERE json_array_length(rent_json) > 1",
+      // The few whose rent is shared among vehicles.
+      "CREATE INDEX $_shared_idx ON $ (id) WHERE share_json <> '[]'",
     ],
     checks: [
       "ends_at > starts_at",

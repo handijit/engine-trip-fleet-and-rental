@@ -31,6 +31,7 @@ import type { TripWorld } from "../world";
 import type { Closing } from "./closing";
 import { depositAskedOf } from "./deposit";
 import { refuseBusy } from "./plan";
+import { shareRent } from "./share";
 
 const MONTHLY = { schema: 1, frequency: "monthly" } as const;
 /** A signature's picture, as the signature field gives it. */
@@ -372,6 +373,7 @@ const handoverOperations = (
     contracts.update(contract.id, { status: "returned" });
     if (contract.billing_schedule_id !== null)
       endSchedule(contract, returnedAt);
+    shareRent(world, contract.id);
     contracts.notice(contract.id, line.id, "end");
     setVehicle(line.vehicle_id, input.vehicleStatus, input.note);
     closing.settleClean(contract.id);
@@ -556,6 +558,7 @@ const handoverOperations = (
           swap_reason: input.reason,
         }) as unknown as LineRow;
         contracts.update(contract.id, { vehicle_id: input.vehicle });
+        shareRent(world, contract.id);
         const to = writeLook(next, "out", { ...input.to, at });
         contracts.notice(contract.id, next.id, "change");
         setVehicle(line.vehicle_id, input.from.vehicleStatus, input.reason);
@@ -590,6 +593,12 @@ const accrueRent = (world: TripWorld, schedule?: string): number => {
     services.party.ledger.settle(accountId);
     draftInvoice(world, { type: "billingschedule.accrual", id: accrual });
   }
+  // A month of a swapped contract is of the vehicles that were out in it.
+  for (const billed of new Set(created.map(({ scheduleId }) => scheduleId)))
+    shareRent(
+      world,
+      services.billingSchedule.getSchedule(billed as never).sourceId as string
+    );
   return created.length;
 };
 

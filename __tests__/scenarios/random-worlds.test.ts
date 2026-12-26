@@ -16,7 +16,6 @@ import { describe, expect, it } from "vitest";
 
 import { DRIVER } from "../support/rental";
 
-type Past = { readonly said: string; readonly rent: number };
 type World = {
   readonly host: TestWorld;
   readonly engine: TripWorld;
@@ -26,7 +25,7 @@ type World = {
   /** Drives every rental: a person whose card says all a contract asks. */
   readonly driver: string;
   /** What the reports said of each day once it was over. */
-  readonly past: Map<string, Past>;
+  readonly past: Map<string, string>;
 };
 type Id = { readonly id: string };
 type Versioned = Id & { readonly version: number };
@@ -750,15 +749,14 @@ const reportsOf = (world: World, day: string): string => {
   const report = (
     id: string,
     keys: readonly string[],
-    filters: object = {},
-    more: object = {}
+    filters: object = {}
   ): string[] =>
     host
       .call<{ rows: { values: Record<string, unknown> }[] }>(
         "dashboard.report.page",
         {
           id,
-          request: { filters: { period, ...filters }, limit: 500, ...more },
+          request: { filters: { period, ...filters }, limit: 500 },
         }
       )
       .rows.map(({ values }) => keys.map((key) => values[key]).join(" "))
@@ -769,12 +767,7 @@ const reportsOf = (world: World, day: string): string => {
     report("occupancy", fleet, { by: "class" }),
     report("rental-income", ["code", "item", "amount"]),
     report("sales", ["code", "price", "cost", "partners", "ours"]),
-    report(
-      "vehicle-profit",
-      ["item", "income", "expense"],
-      {},
-      { grouping: "item" }
-    ).filter((row) => !row.startsWith("Kira ")),
+    report("vehicle-profit", ["plate", "item", "income", "expense"]),
     report("vehicle-expenses", ["amount", "vat"]),
     // What each kind of record owes and the tills held at the day's end, merged accounts together.
     all<{ said: string }>(
@@ -790,22 +783,6 @@ const reportsOf = (world: World, day: string): string => {
   ]);
 };
 
-/**
- * The day's rent by the vehicles' profit. A swap shares a debt among other vehicles than before:
- * each one's part is without VAT, so the sum may move by their kuruş.
- */
-const rentOf = ({ host }: World, day: string): number =>
-  host
-    .call<{ rows: { values: { item: string; income: number } }[] }>(
-      "dashboard.report.page",
-      {
-        id: "vehicle-profit",
-        request: { filters: { period: { from: day, to: day } }, limit: 500 },
-      }
-    )
-    .rows.filter(({ values }) => values.item === "Kira")
-    .reduce((sum, { values }) => sum + values.income, 0);
-
 const INVARIANTS: readonly Invariant<World>[] = [
   {
     name: "what is written later leaves the days behind as they were",
@@ -814,23 +791,15 @@ const INVARIANTS: readonly Invariant<World>[] = [
       const yesterday = addDays(engine.clock.today(), -1);
       if (yesterday < FIRST_DAY) return [];
       if (!past.has(yesterday))
-        past.set(yesterday, {
-          said: reportsOf(world, yesterday),
-          rent: rentOf(world, yesterday),
-        });
+        past.set(yesterday, reportsOf(world, yesterday));
       // One of the days in every state, each in its turn.
       const days = [...past];
-      const [day, { rent, said }] = days[
-        Math.floor(clock.now / 7) % days.length
-      ] as [string, Past];
-      const says = reportsOf(world, day);
-      const rents = rentOf(world, day);
-      return [
-        ...(says === said ? [] : [`${day}: ${said} -> ${says}`]),
-        ...(Math.abs(rents - rent) <= 5
-          ? []
-          : [`${day}: the rent ${String(rent)} -> ${String(rents)}`]),
+      const [day, said] = days[Math.floor(clock.now / 7) % days.length] as [
+        string,
+        string,
       ];
+      const says = reportsOf(world, day);
+      return says === said ? [] : [`${day}: ${said} -> ${says}`];
     },
   },
   {

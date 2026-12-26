@@ -1,5 +1,5 @@
 export {
-  APPRAISAL_STEPS,
+  APPRAISAL_FORM,
   FORM_FIELDS,
   FORM_RECORDS,
   stockFormOf,

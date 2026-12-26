@@ -322,7 +322,6 @@ const billingModule = (
       const back = (from.deposit as DepositRules).backOn(record);
       const isEnding = ends !== null && ends <= addDays(today, HOLD_WARN_DAYS);
       if (back === null && !isEnding) return [];
-      const isLate = (back !== null && back < today) || (ends ?? "9") < today;
       return [
         {
           group: "deposits",
@@ -335,7 +334,8 @@ const billingModule = (
               : back < today
                 ? `Teminatın iade süresi geçti (${dayText(back)})`
                 : `Teminat en geç ${dayText(back)} iade edilir`,
-          tone: isLate ? ("danger" as const) : ("warning" as const),
+          // The day that comes first: the deposit's own, or the card hold's.
+          due: [back, ends].filter((day) => day !== null).sort()[0] as string,
         },
       ];
     }),

@@ -180,11 +180,11 @@ describe("a company's reservation", () => {
     const said = (group: string) =>
       rental.today().items.filter((item) => item.group === group);
     expect(said("reservations")).toMatchObject([
-      { text: "Bugün 12:00 alacak", tone: "info" },
+      { text: "Bugün 12:00 alacak", state: "near" },
     ]);
     rental.go("2026-12-23T14:00");
     expect(said("reservations")).toMatchObject([
-      { text: "Alışı 23.12.2026 12:00 idi", tone: "danger" },
+      { text: "Alışı 23.12.2026 12:00 idi", state: "late" },
     ]);
     rental.call("rental.reservation.noShow", {
       reservation: first.id,
@@ -193,11 +193,11 @@ describe("a company's reservation", () => {
     });
     expect(rental.balance(firm)).toBe(tl(-1_500));
     expect(said("refunds")).toMatchObject([
-      { text: "Ödediği tutar en geç 30.12.2026 iade edilir", tone: "warning" },
+      { text: "Ödediği tutar en geç 30.12.2026 iade edilir", state: "near" },
     ]);
     // What was kept of it is paid as any debt.
     rental.days(8);
-    expect(said("refunds")).toMatchObject([{ tone: "danger" }]);
+    expect(said("refunds")).toMatchObject([{ state: "late" }]);
     rental.call("billing.pay", {
       customer: firm.id,
       amount: tl(1_500),
@@ -307,7 +307,7 @@ describe("a rental's own terms", () => {
       expect.objectContaining({
         group: "leaving",
         text: "Bugün 12:00 teslim edilecek",
-        tone: "info",
+        state: "near",
       })
     );
     rental.go("2026-12-22T12:30");
@@ -315,7 +315,7 @@ describe("a rental's own terms", () => {
       expect.objectContaining({
         group: "leaving",
         text: "Teslimi 22.12.2026 12:00 idi",
-        tone: "danger",
+        state: "late",
       })
     );
     const slip = rental.out(id, {

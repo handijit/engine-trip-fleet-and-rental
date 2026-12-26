@@ -249,11 +249,13 @@ describe("a vehicle", () => {
     ]);
     expect(states(trip, { "document-due": false })).toEqual([]);
     const { items } = trip.today();
-    expect(items.map(({ title, text, tone }) => [title, text, tone])).toEqual([
-      ["34 AB 100 · Muayene", "2 gün geçti", "danger"],
-      ["34 AB 100 · Trafik sigortası", "Bugün bitiyor", "warning"],
-      ["34 AB 200 · Kasko", "19 gün kaldı", "warning"],
-    ]);
+    expect(items.map(({ title, text, state }) => [title, text, state])).toEqual(
+      [
+        ["34 AB 100 · Muayene", "2 gün geçti", "late"],
+        ["34 AB 100 · Trafik sigortası", "Bugün bitiyor", "near"],
+        ["34 AB 200 · Kasko", "19 gün kaldı", "near"],
+      ]
+    );
     expect(trip.call<Row[]>("vehicles.docs.due", { days: 5 })).toHaveLength(2);
     expect(trip.call<Row[]>("vehicles.docs.due")).toHaveLength(3);
   });

@@ -232,7 +232,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           dueOn < today
             ? `Son günü ${dueOn.split("-").reverse().join(".")} geçti`
             : `Son günü ${dueOn.split("-").reverse().join(".")}`,
-        tone: dueOn < today ? ("danger" as const) : ("warning" as const),
+        due: dueOn,
       })),
       ...(
         [
@@ -247,7 +247,8 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           record: state,
           title: `${many.toLocaleString("tr")} ${text}`,
           text: "",
-          tone: "warning" as const,
+          due: null,
+          isList: true,
         })),
     ];
     return { figures: { unmatchedCharges: unmatched }, items };

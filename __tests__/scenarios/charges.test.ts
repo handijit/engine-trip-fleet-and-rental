@@ -403,7 +403,7 @@ describe("a charge written by hand", () => {
       expect.objectContaining({
         group: "charges",
         text: "Son günü 24.12.2026",
-        tone: "warning",
+        state: "near",
       })
     );
     // The handover was in truth an hour earlier.
@@ -416,7 +416,7 @@ describe("a charge written by hand", () => {
     expect(rental.today().items).toContainEqual(
       expect.objectContaining({
         text: "Son günü 24.12.2026 geçti",
-        tone: "danger",
+        state: "late",
       })
     );
     expect(

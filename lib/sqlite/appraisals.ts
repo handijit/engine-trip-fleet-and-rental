@@ -202,12 +202,13 @@ const appraisalOperations = (
         group: "appraisals",
         id: row.id,
         record: row.id,
-        title: `${String(row["customer_name"])} · ${String(row["title"])}`,
+        // Named as its page is headed: by the plate, or by the vehicle that has none.
+        title: `${String(row["plate"] ?? row["title"])} · ${String(row["customer_name"])}`,
         text:
           row["valid_until"] === today
             ? "Verilen değer bugün geçerliliğini yitiriyor"
             : `Verilen değer ${(row["valid_until"] as string).split("-").reverse().join(".")} gününe kadar geçerli`,
-        tone: "warning",
+        due: row["valid_until"] as string,
       })),
   }));
 

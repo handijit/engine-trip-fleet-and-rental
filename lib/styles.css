@@ -77,3 +77,24 @@
   padding: 0;
   border: 0;
 }
+
+/* A group's name reads as a field's own label. */
+.trip-checks > legend,
+.trip-driver > legend {
+  padding: 0;
+  font-size: var(--hd-type-small-size);
+  font-weight: var(--hd-font-weight-medium);
+  line-height: var(--hd-type-h4-line-height);
+}
+.trip-checks > legend {
+  margin-block-end: var(--hd-space-2);
+}
+.trip-driver > legend {
+  padding-inline: var(--hd-space-1);
+}
+
+/* What is known, said beside the button that adds to it. */
+.trip-hint {
+  color: var(--hd-text-2);
+  font-size: var(--hd-type-small-size);
+}

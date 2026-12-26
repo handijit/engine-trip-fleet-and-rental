@@ -34,6 +34,7 @@ import { draftInvoice } from "../invoicing";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { hasDeal, plateSql, withStatus } from "../vehicle-card";
+import type { TodayItem } from "../hooks";
 import { DELIVERED } from "../reports-gallery";
 import type { TakenBack } from "../vehicle-money";
 import type { TripWorld } from "../world";
@@ -526,7 +527,7 @@ const dealsModule = (
     },
   }));
   hooks.today.push((today) => ({
-    items: rowsAt(OPEN_STAGES).flatMap((row) => {
+    items: rowsAt(OPEN_STAGES).flatMap((row): TodayItem[] => {
       const notaryOn = row["notary_on"] as string | null;
       const item = {
         group: "deals",
@@ -535,9 +536,7 @@ const dealsModule = (
         title: `${row["plate"] as string} · ${row["buyer_name"] as string}`,
       };
       if (row["credit_status"] === "rejected")
-        return [
-          { ...item, text: "Kredisi reddedildi", tone: "danger" as const },
-        ];
+        return [{ ...item, text: "Kredisi reddedildi", due: null }];
       if (notaryOn !== null && notaryOn <= addDays(today, NOTARY_DAYS))
         return [
           {
@@ -546,11 +545,11 @@ const dealsModule = (
               notaryOn < today
                 ? `Noter günü geçti (${dayText(notaryOn)})`
                 : `Noter günü ${notaryOn === today ? "bugün" : dayText(notaryOn)}`,
-            tone: notaryOn < today ? ("danger" as const) : ("warning" as const),
+            due: notaryOn,
           },
         ];
       return row["stage"] === "credit_pending"
-        ? [{ ...item, text: "Kredisi bekleniyor", tone: "warning" as const }]
+        ? [{ ...item, text: "Kredisi bekleniyor", due: null }]
         : [];
     }),
   }));

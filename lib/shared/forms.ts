@@ -218,20 +218,20 @@ const FORM_RECORDS: Readonly<Record<keyof typeof FORM_FIELDS, string>> =
     staff: "employee",
   });
 
-/** What each step of an appraisal asks; the sketch between them is drawn, not typed. */
-const APPRAISAL_STEPS = Object.freeze({
-  vehicle: [
+/** What an appraisal asks and, closed, what is seldom asked; its sketch is drawn, not typed. */
+const APPRAISAL_FORM = Object.freeze({
+  fields: [
     "customer",
     "purpose",
     "plate",
-    "vin",
     "make",
     "model",
     "model_year",
     "km",
-    "body",
+    "asked_price",
+    "offered_price",
   ],
-  price: ["asked_price", "offered_price", "valid_until", "note"],
+  more: ["vin", "body", "valid_until", "note"],
 } as const);
 
 const OWNERSHIP_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -274,4 +274,4 @@ const stockFormOf = (
   };
 };
 
-export { APPRAISAL_STEPS, FORM_FIELDS, FORM_RECORDS, stockFormOf };
+export { APPRAISAL_FORM, FORM_FIELDS, FORM_RECORDS, stockFormOf };
