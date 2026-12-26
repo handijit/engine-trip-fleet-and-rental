@@ -86,7 +86,7 @@ const CopyField = ({
   </Field>
 );
 
-/** İmzala ve ver: a slip written before, signed now; it and the contract are final from then on. */
+/** İmzala ve ver: a slip written before, signed or given now; it and the contract are final then. */
 const SignDialog = ({
   slip,
   kind,
@@ -106,9 +106,9 @@ const SignDialog = ({
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title={`${kind === "out" ? "Teslim" : "İade"} belgesini imzalat`}
-      description="İmzalanıp verilen belge ve sözleşme bir daha değişmez."
-      submitLabel="İmzalandı"
+      title={`${kind === "out" ? "Teslim" : "İade"} belgesini ${slip.isSigned ? "ver" : "imzalat"}`}
+      description="İmzalanan ya da verilen belge ve sözleşme değişmez."
+      submitLabel={slip.isSigned ? "Verildi" : "İmzalandı"}
       isSubmitting={save.isSaving}
       isDirty={signature !== null}
       error={save.error}
@@ -121,7 +121,7 @@ const SignDialog = ({
           })
         );
         if (!isDone) return;
-        toast.success("Belge imzalandı.", {
+        toast.success(slip.isSigned ? "Belge verildi." : "Belge imzalandı.", {
           action: {
             label: "Yazdır",
             onClick: () =>
@@ -133,12 +133,14 @@ const SignDialog = ({
       size="standard"
       testId="sign-dialog"
     >
-      <SignatureField
-        label="Kiracının imzası"
-        hint="Kâğıtta imzalatıyorsanız boş bırakın."
-        error={save.fieldError("signature")}
-        onChange={setSignature}
-      />
+      {!slip.isSigned && (
+        <SignatureField
+          label="Kiracının imzası"
+          hint="Kâğıtta imzalatıyorsanız boş bırakın."
+          error={save.fieldError("signature")}
+          onChange={setSignature}
+        />
+      )}
       <CopyField
         value={givenAs}
         onChange={setGivenAs}
@@ -249,7 +251,7 @@ const HandoverForm = ({
       { type: TRIP_RECORD_TYPES.handover, id: slip },
       form.photos
     );
-    if (form.givenAs !== null)
+    if (form.givenAs !== null || form.signature !== null)
       try {
         await call("rental.handover.sign", {
           handover: slip,
@@ -283,9 +285,6 @@ const HandoverForm = ({
       ...(form.look.fuel === null ? { fuel: "Yakıtı seçin." } : {}),
       ...(form.isLeft && form.leftAt === ""
         ? { leftAt: "Bırakıldığı zamanı yazın." }
-        : {}),
-      ...(form.signature !== null && form.givenAs === null
-        ? { givenAs: "İmzalanan belgenin nüshası nasıl verildi, seçin." }
         : {}),
     };
     // The km's own refusal stays with its box until the number changes.
@@ -472,7 +471,7 @@ const HandoverForm = ({
           set({ givenAs });
         }}
         error={errors["givenAs"]}
-        hint="Seçilince belge ve sözleşme kesinleşir, bir daha değişmez. Boş bırakırsanız kiralamanın sayfasından sonra imzalatırsınız."
+        hint="Elden verdiyseniz seçin. Belgeyi yazdırınca ya da PDF kaydedince verildi sayılır."
       />
     </NewRecordPage>
   );

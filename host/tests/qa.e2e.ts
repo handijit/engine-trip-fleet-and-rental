@@ -152,6 +152,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         "Kirada",
         "Dönüşü geçen",
         "Kapanacak",
+        "Belgesi verilmeyen",
         "Tümü",
         "Kurallar",
       ],
@@ -519,6 +520,19 @@ const TARGETS: Readonly<Record<string, string>> = {
     }).flatMap(([tile, list]) =>
       Array.from({ length: 100 }, (_, count) => [
         `${tile} ${String(count)} Listeyi gör →`,
+        list,
+      ])
+    )
+  ),
+  // A line of Bugün that gathers many lands on their list.
+  ...Object.fromEntries(
+    Object.entries({
+      "ceza ya da geçiş kiralamaya bağlanmadı": "Ceza ve geçişler",
+      "ceza ya da geçiş kiracıya yansıtılacak": "Ceza ve geçişler",
+      "kiralamada belge verilmedi": "Kiralamalar",
+    }).flatMap(([line, list]) =>
+      Array.from({ length: 100 }, (_, count) => [
+        `${String(count)} ${line}`,
         list,
       ])
     )

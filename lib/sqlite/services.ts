@@ -185,11 +185,13 @@ const createServices = (
   const attachments = createAttachmentStore(data);
   const cars = createVehicleService(facts, {
     asset: assets,
-    // A slip that was given to the renter says what it says: its marks no longer change.
+    // A slip that was signed or given to the renter says what it says: its marks no longer change.
     isDamageFinal: ({ type, id }) =>
       type === TRIP_RECORD_TYPES.handover &&
       data.db
-        .prepare("SELECT 1 FROM trip_handover WHERE id = ? AND given_as <> ''")
+        .prepare(
+          "SELECT 1 FROM trip_handover WHERE id = ? AND (given_as <> '' OR signature <> '')"
+        )
         .get(id) !== undefined,
     warnDays: SETTING_DEFAULTS["vehicles.docWarnDays"],
   });

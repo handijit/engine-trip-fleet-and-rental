@@ -28,7 +28,7 @@ import type { TermsBasis } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { Charges } from "./charges";
 import { rentalCompany } from "./company";
-import { isUnderRegulation, rentBasis } from "./contracts";
+import { finalSlip, isUnderRegulation, rentBasis } from "./contracts";
 import type { ContractRow, Contracts, HandoverRow, LineRow } from "./contracts";
 import { money, unitPriceText } from "./money";
 import { labelOf } from "./modules/stock";
@@ -151,7 +151,7 @@ const registerRentalOutputs = (
     layouts: { A4: RENTAL_CONTRACT },
     title: (id) => `Kiralama sözleşmesi ${contractOf(id).code}`,
     // Signed and given to the renter with the vehicle, it no longer changes.
-    frozen: (id) => (firstOut(id)?.given_as ?? "") !== "",
+    frozen: (id) => finalSlip(firstOut(id)),
     live: (id) => {
       const contract = contractOf(id);
       return {
@@ -275,7 +275,7 @@ const registerRentalOutputs = (
       );
       return `Araç ${kind === "out" ? "teslim" : "iade"} belgesi ${code}`;
     },
-    frozen: (id) => slipOf(id).given_as !== "",
+    frozen: (id) => finalSlip(slipOf(id)),
     data: (id, company) => {
       const slip = slipOf(id);
       const line = contracts.lines.require(slip.line_id);

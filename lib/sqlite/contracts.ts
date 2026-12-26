@@ -95,6 +95,16 @@ type HandoverRow = {
   readonly given_as: "" | "electronic" | "paper";
 };
 
+/**
+ * Whether a slip is final, and as which one: signed on the screen it is one for good; given to the
+ * renter it is until that is taken back, and the next one given is another.
+ */
+const finalSlip = (slip: HandoverRow | null): string | false => {
+  if (slip === null) return false;
+  if (slip.signature !== "") return "signed";
+  return slip.given_as === "" ? false : `given-${String(slip.version)}`;
+};
+
 type DriverRow = {
   readonly id: string;
   readonly contact_id: string;
@@ -413,6 +423,7 @@ export {
   createContracts,
   eligibilityText,
   extrasOf,
+  finalSlip,
   isUnderRegulation,
   rentBasis,
 };

@@ -745,7 +745,7 @@ describe("a handover", () => {
     expect(rental.today().items).toContainEqual(
       expect.objectContaining({
         group: "papers",
-        text: "İade belgesinin nüshası kiracıya verilmedi",
+        text: "Teslim ve iade belgesi kiracıya verilmedi",
       })
     );
     rental.call("rental.handover.sign", {

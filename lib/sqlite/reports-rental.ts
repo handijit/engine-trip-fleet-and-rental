@@ -350,10 +350,11 @@ const charges = (today: () => string): ReportDefinition => ({
             ${ofContract(accountName("k.account_id"))} AS customer,
             h.amount AS amount, h.fee_amount AS fee, h.amount + h.fee_amount AS total,
             h.status AS status, h.due_on AS due_on, h.status IN ('charged', 'disputed') AS is_charged,
-            COALESCE((SELECT SUM(oi.open_amount) FROM party_movement m
-              JOIN party_open_item oi ON oi.movement_id = m.id
+            -- Only a charge that was written to an account can have a debt open there.
+            CASE WHEN h.charged_on IS NULL THEN 0 ELSE COALESCE((SELECT SUM(oi.open_amount)
+              FROM party_movement m JOIN party_open_item oi ON oi.movement_id = m.id
               WHERE m.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND m.source_id = h.id
-                AND m.side = 'debit'), 0) AS open
+                AND m.side = 'debit'), 0) END AS open
           FROM trip_chargeback h JOIN trip_vehicle t ON t.id = h.vehicle_id ${CARD}
           WHERE h.deleted_at IS NULL AND h.occurred_at >= ? AND h.occurred_at < ?) y) z`,
     };

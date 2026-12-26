@@ -83,6 +83,7 @@ const TRIP_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze({
   "rental.handover.out": "write",
   "rental.handover.in": "write",
   "rental.handover.sign": "write",
+  "rental.handover.ungive": "write",
   "rental.swap": "write",
   "rental.longTerm.accrue": "write",
   "rental.return.compare": "read",

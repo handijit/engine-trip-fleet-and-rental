@@ -72,6 +72,12 @@ const stateSql = (now: string): string => `CASE
   WHEN t.status = 'open' AND t.ends_at < '${now}' THEN 'overdue'
   WHEN t.status = 'returned' AND t.settled_at IS NOT NULL THEN 'settled' ELSE t.status END`;
 
+/** Until it is closed a rental waits for its renter's copies; later its own page says so. */
+const COPY_MISSING_STATUS = "t.status IN ('open','returned')";
+const COPY_MISSING = `(${COPY_MISSING_STATUS} AND EXISTS (SELECT 1 FROM trip_rental_line l
+  JOIN trip_handover h ON h.line_id = l.id WHERE l.contract_id = t.id AND l.deleted_at IS NULL
+    AND h.given_as = '' AND h.deleted_at IS NULL))`;
+
 const contractRecord = (world: TripWorld): RecordService => {
   const text = searchIn([CONTRACT_HAS]);
   const { clock, data, wallNow } = world;
@@ -82,7 +88,8 @@ const contractRecord = (world: TripWorld): RecordService => {
   // they would be looked up for every row found, before the sort.
   const beside = data.db.prepare(
     `SELECT c.name AS party_name, v.id AS vehicle, ${plateSql("o.code")} AS plate,
-      TRIM(p.make || ' ' || p.model) AS vehicle_name, ${OPEN_AMOUNT} AS open_amount
+      TRIM(p.make || ' ' || p.model) AS vehicle_name, ${OPEN_AMOUNT} AS open_amount,
+      ${COPY_MISSING} AS copy_missing
     FROM trip_rental_contract t
       LEFT JOIN trip_vehicle v ON v.id = t.vehicle_id
       LEFT JOIN asset_object o ON o.id = v.object_id
@@ -93,7 +100,10 @@ const contractRecord = (world: TripWorld): RecordService => {
   );
   const view = tableView(data, {
     table: TRIP_TABLE.rental_contract,
-    read: ({ id: contract }) => beside.get(contract) as Row,
+    read: ({ id: contract }) => {
+      const row = beside.get(contract) as Row;
+      return { ...row, copy_missing: row["copy_missing"] === 1 };
+    },
     select:
       () => `t.code AS code, t.account_id AS customer, t.kind AS contract_kind,
       t.starts_at AS starts_at, t.ends_at AS ends_at, ${state()} AS state, t.status AS status,
@@ -109,6 +119,10 @@ const contractRecord = (world: TripWorld): RecordService => {
       }),
       "returns-today": (value) => ({
         sql: `${returnsToday()} = ${value === true ? "1" : "0"}`,
+        params: [],
+      }),
+      "copy-missing": (value) => ({
+        sql: `${COPY_MISSING} = ${value === true ? "1" : "0"}`,
         params: [],
       }),
       customer: "t.account_id",
@@ -859,4 +873,4 @@ const contractOperations = (
   };
 };
 
-export { contractOperations, OPEN_AMOUNT, openSql };
+export { contractOperations, COPY_MISSING_STATUS, OPEN_AMOUNT, openSql };

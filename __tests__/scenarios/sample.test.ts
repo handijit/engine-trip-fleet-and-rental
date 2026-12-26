@@ -107,6 +107,10 @@ describe(
       expect(
         new Set(trip.today().items.map(({ group }) => group)).size
       ).toBeGreaterThan(3);
+      // What a company sees first is a morning's work, not a list of old papers.
+      expect(trip.today().items.length).toBeGreaterThanOrEqual(5);
+      expect(trip.today().items.length).toBeLessThanOrEqual(8);
+      expect(count(trip, "rental.contract", { "copy-missing": true })).toBe(0);
       clears(trip, [
         "vehicles.vehicle",
         "rental.contract",

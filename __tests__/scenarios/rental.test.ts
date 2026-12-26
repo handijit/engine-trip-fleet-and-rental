@@ -531,10 +531,10 @@ describe("a vehicle back as it left (S15)", () => {
       isSettled: true,
       invoices: [{ payable: tl(4_000), isFinal: false }],
     });
-    // The renter's copy of the papers is still asked for.
+    // Closed, it no longer waits on Bugün for the renter's copies.
     expect(
       rental.today().items.filter(({ group }) => group === "papers")
-    ).toHaveLength(2);
+    ).toEqual([]);
     rental.call("billing.collect.reverse", { movement, reason: "Kart iptal" });
     expect(rental.detail(id)).toMatchObject({
       status: "returned",

@@ -96,6 +96,18 @@ describe("a program of some modules", () => {
     ]);
   });
 
+  it("of the fleet's papers leave out what is only for sale", () => {
+    const trip = openTrip();
+    const kind = trip.vehicleClass("Ekonomi");
+    const own = trip.vehicle(kind, { inspection_on: "2026-12-23" });
+    trip.stock({ inspection_on: "2026-12-23" });
+    const due = trip.today().items.filter(({ group }) => group === "documents");
+    // Each line opens the fleet's vehicle; the stock's has its own page.
+    expect(due.map(({ title }) => title)).toEqual([
+      `${String(own["plate"])} · Muayene`,
+    ]);
+  });
+
   it("of a gallery asks no fleet papers on Bugün", () => {
     const trip = openTrip({ program: gallery });
     trip.stock({ insurance_on: "2026-12-23" });

@@ -2,6 +2,7 @@ import { RecordPage, useNavigation } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
   useEngine,
+  useKeptPrintouts,
   useLoad,
   useFormSave,
 } from "@handijitcom/app-kit/program-react";
@@ -139,9 +140,11 @@ const RentalPage = ({
   const land = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(isNew ? "deposit" : null);
   const [round, setRound] = useState(0);
+  // A slip printed here is given to the renter: the page says so at once.
+  const kept = useKeptPrintouts();
   const load = useLoad(
     () => call<Rental>("rental.contract.detail", { contract: id }),
-    [id, round]
+    [id, round, kept]
   );
   const rental = load.data;
   const close = (): void => {

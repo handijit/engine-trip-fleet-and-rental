@@ -6,6 +6,32 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-26
+
+Takes `@handijitcom/app-kit` 8.24.
+
+### Added
+
+- `rental.handover.ungive`, "Verilmedi say" on the rental's page: a copy marked given by mistake is taken back, and the
+  slip and the contract follow the record again. One signed on the screen, or one a charged damage rests on, stays.
+- "Belgesi verilmeyen" among the rentals: those not closed yet whose renter has no copy of a slip.
+
+### Changed
+
+- A handover's or a return's slip that is printed or saved as a PDF is the renter's copy: it is marked given by itself,
+  "Basılı" or "Elektronik". A cancelled or failed print marks nothing. How the copy was given is no longer asked for
+  with a signature.
+- Bugün waits for the copies of the rentals not closed yet alone, in one line that is never "Gecikti"; every slip ever
+  written stood there on a line of its own, in red. A closed rental's page still says so.
+- The rental sample opens with a morning's work on Bugün, not with ninety lines: its past rentals' papers were given.
+
+### Fixed
+
+- "Ceza ve geçiş" of a year asks for the open debt of the charged ones only: under 2 s with half a million charges,
+  where it took 6 to 7. What it says is the same.
+- With a fleet and a gallery in one program, Bugün's line for a stock vehicle's inspection opened "Kayıt bulunamadı":
+  the line is of the fleet's vehicles alone, the stock's have their file.
+
 ## [1.0.1] - 2026-12-26
 
 Takes `@handijitcom/app-kit` 8.23, `@handijitcom/domain-party` 1.24 and `@handijitcom/report` 1.8.1: ten thousand

@@ -22,7 +22,14 @@ type StockTab =
 type TillTab =
   "collections" | "payments" | "advances" | "deposits" | "invoices" | "till";
 type RentalsTab =
-  "reservations" | "draft" | "open" | "overdue" | "closing" | "all" | "rules";
+  | "reservations"
+  | "draft"
+  | "open"
+  | "overdue"
+  | "closing"
+  | "papers"
+  | "all"
+  | "rules";
 type ChargesTab = "unmatched" | "matched" | "charged" | "disputed" | "all";
 type AppraisalsTab = "open" | "accepted" | "rejected" | "expired";
 type DealsTab = "board" | "all";

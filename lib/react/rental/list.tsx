@@ -138,46 +138,52 @@ const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
   },
 ];
 
-/** Each tab of rentals: which states it lists and what an empty one says. */
+/** Each tab of rentals: what it lists and what an empty one says. */
 const RENTALS: readonly {
   readonly id: RentalsTab;
   readonly label: string;
-  readonly states: readonly string[] | null;
+  readonly filters?: Readonly<Record<string, unknown>>;
   readonly empty: string;
   readonly text: string;
 }[] = [
   {
     id: "draft",
     label: "Teslim bekleyen",
-    states: ["draft"],
+    filters: { state: ["draft"] },
     empty: "Teslim bekleyen kiralama yok.",
     text: "Sözleşmesi yapılıp aracı verilmeyen kiralamalar burada bekler.",
   },
   {
     id: "open",
     label: "Kirada",
-    states: ["open", "overdue"],
+    filters: { state: ["open", "overdue"] },
     empty: "Kirada araç yok.",
     text: "Araç teslim edilince kiralama buraya geçer.",
   },
   {
     id: "overdue",
     label: "Dönüşü geçen",
-    states: ["overdue"],
+    filters: { state: ["overdue"] },
     empty: "Dönüşü geçen kiralama yok.",
     text: "Dönüş saati geçip aracı gelmeyen kiralamalar burada görünür.",
   },
   {
     id: "closing",
     label: "Kapanacak",
-    states: ["returned", "settled"],
+    filters: { state: ["returned", "settled"] },
     empty: "Kapanacak kiralama yok.",
     text: "İadesi alınıp farkları, borcu ya da teminatı bekleyenler burada görünür.",
   },
   {
+    id: "papers",
+    label: "Belgesi verilmeyen",
+    filters: { "copy-missing": true },
+    empty: "Belgesi verilmeyen kiralama yok.",
+    text: "Teslim ya da iade belgesi kiracıya verilmeyen, kapanmamış kiralamalar burada görünür.",
+  },
+  {
     id: "all",
     label: "Tümü",
-    states: null,
     empty: "Henüz kiralama yok.",
     text: "Yeni kiralama ile başlayın.",
   },
@@ -215,12 +221,12 @@ const RentalsPage = ({ tab }: { readonly tab?: RentalsTab }): ReactElement => {
         action: reserve,
       },
     }),
-    ...RENTALS.map(({ id, label, states, empty, text }) =>
+    ...RENTALS.map(({ id, label, filters, empty, text }) =>
       listTab<ContractRow>({
         id,
         label,
         channel: "rental.contract",
-        ...(states === null ? {} : { filters: { state: states } }),
+        ...(filters === undefined ? {} : { filters }),
         ...(id === "all"
           ? {}
           : { sort: { field: "ends_at", direction: "asc" } as const }),

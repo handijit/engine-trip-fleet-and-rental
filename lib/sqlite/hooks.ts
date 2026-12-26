@@ -44,6 +44,13 @@ type TodayPart = {
   readonly items?: readonly TodayItem[];
 };
 
+/** A document that left the program, and how. */
+type HandedOut = {
+  readonly output: string;
+  readonly record: string;
+  readonly by: "pdf" | "print";
+};
+
 /**
  * The places a later module or a sector adds to an earlier one (engine document section 2): each
  * a list the earlier module reads when it answers.
@@ -53,6 +60,8 @@ type TripHooks = {
   readonly today: ((today: string) => TodayPart)[];
   /** Whether the company's facts and a vehicle's files are asked for; only the sample does without. */
   readonly papers: { isAsked: boolean };
+  /** Told of each document handed out, before it is kept: printed on paper, or saved as a PDF. */
+  readonly handedOut: ((item: HandedOut) => void)[];
   /** The maintenance due within some days, for Raporlar. */
   readonly maintenance: ((withinDays: number) => readonly MaintenanceDue[])[];
   /** The records money is taken for, by their type (`TRIP_RECORD_TYPES`). */
@@ -75,6 +84,7 @@ const createHooks = (events: EventBus): TripHooks => ({
   events: events as unknown as EventBus<TripEvent>,
   today: [],
   papers: { isAsked: true },
+  handedOut: [],
   maintenance: [],
   moneySources: new Map(),
   advances: [],

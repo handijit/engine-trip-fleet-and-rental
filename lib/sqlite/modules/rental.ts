@@ -23,7 +23,7 @@ import {
 } from "../rental-money";
 import type { Payments } from "../payments";
 import { createClosing } from "../rental/closing";
-import { contractOperations } from "../rental/contract";
+import { contractOperations, COPY_MISSING_STATUS } from "../rental/contract";
 import { handoverOperations } from "../rental/handover";
 import { planOperations } from "../rental/plan";
 import { reservationOperations } from "../rental/reservations";
@@ -103,6 +103,42 @@ const rentalModule = (
     ).map(({ id: ended }) => {
       return world.record(RESERVATION.id).get(ended) as RecordServiceRow;
     });
+
+  /** The rentals not closed yet whose renter lacks a copy: one line, with their list when many. */
+  const paperItems = (): TodayItem[] => {
+    const waiting = data.db
+      .prepare(
+        `SELECT t.id AS id, t.code AS code, group_concat(DISTINCT h.kind) AS kinds
+         FROM trip_rental_contract t JOIN trip_rental_line l ON l.contract_id = t.id
+         JOIN trip_handover h ON h.line_id = l.id
+         WHERE ${COPY_MISSING_STATUS} AND t.deleted_at IS NULL AND l.deleted_at IS NULL
+           AND h.given_as = '' AND h.deleted_at IS NULL
+         GROUP BY t.id ORDER BY t.starts_at, t.id`
+      )
+      .all() as { id: string; code: string; kinds: string }[];
+    const [first] = waiting;
+    if (first === undefined) return [];
+    const names = { in: "İade belgesi", out: "Teslim belgesi" };
+    return [
+      waiting.length === 1
+        ? {
+            group: "papers",
+            id: `papers:${first.id}`,
+            record: first.id,
+            title: first.code,
+            text: `${names[first.kinds as "in" | "out"] ?? "Teslim ve iade belgesi"} kiracıya verilmedi`,
+            tone: "info",
+          }
+        : {
+            group: "papers",
+            id: "papers:all",
+            record: "all",
+            title: `${waiting.length.toLocaleString("tr")} kiralamada belge verilmedi`,
+            text: "",
+            tone: "info",
+          },
+    ];
+  };
 
   hooks.today.push((today) => {
     const out = outside();
@@ -198,30 +234,7 @@ const rentalModule = (
           },
         ];
       }),
-      ...(
-        data.db
-          .prepare(
-            `SELECT h.id AS id, h.kind AS kind, l.contract_id AS contract,
-                    t.code AS code
-             FROM trip_handover h JOIN trip_rental_line l ON l.id = h.line_id
-             JOIN trip_rental_contract t ON t.id = l.contract_id
-             WHERE h.given_as = '' AND h.deleted_at IS NULL
-             ORDER BY h.at, h.id`
-          )
-          .all() as {
-          id: string;
-          kind: "in" | "out";
-          contract: string;
-          code: string;
-        }[]
-      ).map((row): TodayItem => ({
-        group: "papers",
-        id: `paper:${row.id}`,
-        record: row.contract,
-        title: row.code,
-        text: `${row.kind === "out" ? "Teslim" : "İade"} belgesinin nüshası kiracıya verilmedi`,
-        tone: "danger",
-      })),
+      ...paperItems(),
       ...notices.map(({ id: notice, kind, contract, code }): TodayItem => ({
         group: "notices",
         id: notice,

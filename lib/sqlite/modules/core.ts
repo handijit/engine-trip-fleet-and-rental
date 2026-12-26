@@ -103,6 +103,7 @@ const outputItem = z.object({
 
 /** `core`: the settings, the program's words and the outputs main asks for. */
 const coreModule = ({
+  hooks,
   operations,
   outputs,
   program,
@@ -130,9 +131,14 @@ const coreModule = ({
       run: (item) => outputs.render(item, { keep: false }),
     }),
     "outputs.keep": operation({
-      input: z.object({ items: z.array(outputItem).min(1).max(500) }),
+      input: z.object({
+        items: z.array(outputItem).min(1).max(500),
+        by: z.enum(["print", "pdf"]).default("print"),
+      }),
       write: true,
-      run: ({ items }) => {
+      run: ({ items, by }) => {
+        for (const { output, record } of items)
+          for (const tell of hooks.handedOut) tell({ output, record, by });
         outputs.merge(items);
       },
     }),

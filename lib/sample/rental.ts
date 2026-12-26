@@ -42,6 +42,7 @@ const PEOPLE = [
   "Pelin Uslu",
   "Cenk Bozkurt",
 ] as const;
+type Paper = { readonly id: string; readonly givenAs: string };
 /** The renters out now and next; those of the past go round the rest too. */
 const OUT = 8;
 /** The days whose till was counted in the evening, back from yesterday. */
@@ -143,8 +144,9 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
           transmission: index % 3 === 0 ? "automatic" : "manual",
           km: START_KM + index * 1_500,
           hgs_tag_no: String(1_002_003_000 + index),
-          inspection_on: day(index === 1 ? -3 : 60 + index * 17),
-          insurance_on: day(index === 0 ? 12 : 40 + index * 13),
+          // One in the yard is due soon.
+          inspection_on: day(index === 19 ? 12 : 60 + index * 17),
+          insurance_on: day(40 + index * 13),
           casco_on: day(90 + index * 11),
         })
       );
@@ -194,7 +196,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
         name: "Periyodik bakım",
         everyMonths: 12,
         everyKm: 15_000,
-        startOn: day(index === 17 ? -370 : -200 - index * 9),
+        startOn: day(-200 - index * 5),
         startKm: START_KM + index * 1_500 - 6_000,
       });
     for (const [index, partCode, kind] of [
@@ -218,16 +220,21 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
     );
     call("rental.notice.markManual", { notices: notices.map(({ id }) => id) });
   };
-  /** The renter has their copy of the handover's paper. */
-  const signOut = (contract: string): void => {
-    const { lines } = call<{ lines: { out: { id: string } }[] }>(
+  /** The renter has their copies of the handovers' papers. */
+  const givePapers = (contract: string): void => {
+    const { lines } = call<{ lines: Record<"in" | "out", Paper | null>[] }>(
       "rental.contract.detail",
       { contract }
     );
-    for (const { out } of lines)
-      context.withoutPapers(() => {
-        call("rental.handover.sign", { handover: out.id, givenAs: "paper" });
-      });
+    context.withoutPapers(() => {
+      for (const line of lines)
+        for (const paper of [line.out, line.in])
+          if (paper?.givenAs === "")
+            call("rental.handover.sign", {
+              handover: paper.id,
+              givenAs: "paper",
+            });
+    });
   };
   /** Cuts the invoice whose draft the rental left. */
   const issueOf = (contract: string): void => {
@@ -288,10 +295,9 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
           km: kmOf(vehicle()),
           fuel: 8,
         });
-        // Two of those out now still wait for their papers and their notice.
-        if (index === 6 || index === 7) return;
-        giveNotice(contract);
-        if (more.isBack !== true) signOut(contract);
+        givePapers(contract);
+        // One of those out now still waits for its notice.
+        if (index !== 7) giveNotice(contract);
       });
     });
     if (more.isBack !== true) return;
@@ -300,6 +306,7 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
       kms.set(vehicle().id, km);
       call("rental.handover.in", { contract, km, fuel: 8 });
       giveNotice(contract);
+      givePapers(contract);
       const { money } = call<{ money: { open: number } }>(
         "rental.contract.detail",
         { contract }
@@ -366,6 +373,10 @@ const RENTAL_SAMPLE: TripSampleScript = (call, context) => {
         contact_name: person["name"],
         phone: person["phone"],
         customer: person.id,
+        // The first still waits for its vehicle; the others have one of their class.
+        ...(index === 0
+          ? {}
+          : { vehicle: (vehicles[TURN - index] as SampleRow).id }),
         vehicle_class: classOf(
           index === 1 ? "SUV" : index % 2 === 0 ? "EKO" : "ORT"
         ),

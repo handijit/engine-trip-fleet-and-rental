@@ -94,6 +94,11 @@ it.runIf(process.env["VOLUME"] === "1")(
       `INSERT INTO trip_rental_line (id, version, created_at, updated_at, contract_id, vehicle_id,
          starts_at, ends_at, status) VALUES (?, ${stamp}, ?, ?, ?, ?, ?)`
     );
+    // Not one renter was ever given a copy: Bugün still reads those of the rentals not closed yet.
+    const slip = db.prepare(
+      `INSERT INTO trip_handover (id, version, created_at, updated_at, line_id, kind, at, km, fuel_eighths)
+       VALUES (?, ${stamp}, ?, ?, ?, 1000, 8)`
+    );
     const dayAt = (offset: number): string =>
       new Date(Date.parse(`${DAY}T10:00:00Z`) + offset * 86_400_000)
         .toISOString()
@@ -147,6 +152,10 @@ it.runIf(process.env["VOLUME"] === "1")(
         to,
         offset < -1 ? "returned" : offset < 0 ? "out" : "reserved"
       );
+      if (offset <= 0)
+        slip.run(crypto.randomUUID(), now, now, lineId, "out", from);
+      if (offset < -1)
+        slip.run(crypto.randomUUID(), now, now, lineId, "in", to);
       const owe = (type: string, source: string, amount: number): void => {
         const movement = crypto.randomUUID();
         debt.run(
@@ -238,6 +247,15 @@ it.runIf(process.env["VOLUME"] === "1")(
         300,
         read("rental.contract:list", {
           filters: { state: ["open", "overdue"] },
+          limit: 100,
+        }),
+      ],
+      [
+        "rentals whose copy was not given",
+        300,
+        read("rental.contract:list", {
+          filters: { "copy-missing": true },
+          sort: { field: "ends_at", direction: "asc" },
           limit: 100,
         }),
       ],
@@ -364,6 +382,11 @@ it.runIf(process.env["VOLUME"] === "1")(
         "charges report, a month",
         1_000,
         report("charges", { period: { from: "2026-12-01", to: "2026-12-31" } }),
+      ],
+      [
+        "charges report, a year",
+        5_000,
+        report("charges", { period: { from: "2026-01-01", to: "2026-12-31" } }),
       ],
     ];
     const slow = limits.filter(([name, limit, run]) => {

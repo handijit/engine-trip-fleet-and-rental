@@ -48,7 +48,9 @@ const routeOf = (group: string, id: string): Route => {
     case "leaving":
       return { view: "rental", id };
     case "papers":
-      return { view: "rental", id, tab: "handover" };
+      return id === "all"
+        ? { view: "rentals", tab: "papers" }
+        : { view: "rental", id, tab: "handover" };
     case "notices":
       return { view: "rental", id, tab: "notice" };
     case "deposits":

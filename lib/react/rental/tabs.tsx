@@ -285,11 +285,17 @@ const DriversTab = ({ rental }: TabProps): ReactElement => {
 
 /** Teslim ve iade: each vehicle as it was given and as it came, with its slips. */
 const HandoverTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
-  const { print } = useEngine();
+  const { call, print } = useEngine();
   const [signing, setSigning] = useState<{
     slip: Slip;
     kind: "in" | "out";
   } | null>(null);
+  const takeBack = ({ id: handover }: Slip): Promise<void> =>
+    act(async () => {
+      await call("rental.handover.ungive", { handover });
+      toast.success("Belge verilmedi sayıldı.");
+      onChanged();
+    });
   const card = (line: Line, kind: "in" | "out"): ReactElement | null => {
     const slip = line[kind];
     if (slip === null) return null;
@@ -313,13 +319,20 @@ const HandoverTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
                 ? "Teslim belgesini yazdır"
                 : "İade belgesini yazdır"}
             </Button>
-            {slip.givenAs === "" && (
+            {(slip.givenAs === "" || !slip.isSigned) && (
               <WriteButton
                 type="button"
                 variant={UIVariant.SECONDARY}
-                onClick={() => setSigning({ slip, kind })}
+                onClick={() => {
+                  if (slip.givenAs === "") setSigning({ slip, kind });
+                  else void takeBack(slip);
+                }}
               >
-                İmzalat
+                {slip.givenAs !== ""
+                  ? "Verilmedi say"
+                  : slip.isSigned
+                    ? "Nüshasını ver"
+                    : "İmzalat"}
               </WriteButton>
             )}
           </>
@@ -329,7 +342,7 @@ const HandoverTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
           <Fact label="Ne zaman">{wallText(slip.at)}</Fact>
           <Fact label="Km">{kmText(slip.km)}</Fact>
           <Fact label="Yakıt">{fuelText(slip.fuel)}</Fact>
-          <Fact label="İmza">
+          <Fact label="Kiracının nüshası">
             {slip.givenAs === "" ? (
               <StatusBadge tone="warning">Bekliyor</StatusBadge>
             ) : (
@@ -340,6 +353,7 @@ const HandoverTab = ({ rental, onChanged }: ChangingTab): ReactElement => {
               </StatusBadge>
             )}
           </Fact>
+          {slip.isSigned && <Fact label="İmza">Ekranda imzalandı</Fact>}
           <Fact label="Eksik">
             {lacking.length === 0 ? "Yok" : lacking.join(", ")}
           </Fact>

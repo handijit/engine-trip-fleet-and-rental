@@ -55,6 +55,11 @@ const stateSql = (today: string): string => `CASE
 const IN_FLEET = `(t.class_id IS NOT NULL OR NOT EXISTS (
   SELECT 1 FROM trip_stock_vehicle k WHERE k.object_id = t.object_id AND k.deleted_at IS NULL))`;
 
+/** What is still here: of the stock, what was neither sold nor given back to its owner. */
+const NOT_GONE = `(t.class_id IS NOT NULL OR NOT EXISTS (
+  SELECT 1 FROM trip_stock_vehicle k WHERE k.object_id = t.object_id AND k.deleted_at IS NULL
+    AND k.status IN ('sold', 'returned_to_owner')))`;
+
 /** Every vehicle an expense may be of: the fleet's and those in stock, by their plates. */
 const everyVehicle = (
   { cards, data }: TripWorld,
@@ -337,15 +342,13 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
   const reading = z.object({ reading: id });
 
   /** The papers whose end day is near or past, the soonest first; what is sold is left out. */
-  const documentsDue = (withinDays: number) => {
+  const documentsDue = (withinDays: number, where = NOT_GONE) => {
     const states = new Map(
       (
         data.db
           .prepare(
-            `SELECT object_id AS objectId, id AS vehicleId FROM trip_vehicle
-             WHERE deleted_at IS NULL AND status <> 'sold' AND (class_id IS NOT NULL OR NOT EXISTS (
-               SELECT 1 FROM trip_stock_vehicle k WHERE k.object_id = trip_vehicle.object_id
-                 AND k.deleted_at IS NULL AND k.status IN ('sold', 'returned_to_owner')))`
+            `SELECT t.object_id AS objectId, t.id AS vehicleId FROM trip_vehicle t
+             WHERE t.deleted_at IS NULL AND t.status <> 'sold' AND ${where}`
           )
           .all() as { objectId: string; vehicleId: string }[]
       ).map((row) => [row.objectId, row.vehicleId])
@@ -395,8 +398,9 @@ const vehiclesModule = (world: TripWorld): OperationTable => {
   // The papers of the company's own fleet; a gallery's vehicle has its stock file.
   const hasFleet = world.program.isModuleOn("rates");
   hooks.today.push(() => ({
-    items: (hasFleet ? documentsDue : () => [])(
-      setting("vehicles.docWarnDays")
+    items: (hasFleet
+      ? documentsDue(setting("vehicles.docWarnDays"), IN_FLEET)
+      : []
     ).map((due) => ({
       group: "documents",
       id: `${due.vehicle}:${due.kind}`,

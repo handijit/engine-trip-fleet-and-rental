@@ -121,12 +121,12 @@ test("the program is read-only while its license is not valid", async () => {
   await expect(
     page.getByRole("button", { name: "Sözleşmeyi yazdır" })
   ).toBeEnabled();
-  // One whose slip still waits for the renter's signature.
+  // One whose slip was given to its renter.
   await menu(page, "Kiralamalar");
   await tab(/^Kirada/);
   await openRow(page, /KS-000037/);
   await tab(/^Teslim ve iade/);
-  await greyed("İmzalat");
+  await greyed("Verilmedi say");
   await menu(page, "Ceza ve geçişler");
   await greyed("Dosya yükle");
   await tab(/^Kiracıya yansıtılacak/);

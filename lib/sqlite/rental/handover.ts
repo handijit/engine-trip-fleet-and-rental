@@ -18,7 +18,12 @@ import { z } from "zod";
 
 import { rentalCompany } from "../company";
 import { extrasOf, isUnderRegulation } from "../contracts";
-import type { ContractRow, Contracts, LineRow } from "../contracts";
+import type {
+  ContractRow,
+  Contracts,
+  HandoverRow,
+  LineRow,
+} from "../contracts";
 import { damageMark, id, instantOf, km, reason, wallTime } from "../input";
 import { draftInvoice } from "../invoicing";
 import { TRIP_TABLE } from "../schema";
@@ -399,6 +404,38 @@ const handoverOperations = (
     to: look,
   });
 
+  const slipOf = (slip: string): HandoverRow => {
+    const row = contracts.handovers.get(slip);
+    if (row === undefined) throw tripError("NOT_FOUND", "Tutanak bulunamadı.");
+    return row as unknown as HandoverRow;
+  };
+  const contractOf = ({ line_id: line }: HandoverRow): ContractRow =>
+    contracts.need(contracts.lines.require(line)["contract_id"] as string);
+  /** Whether the renter was charged for a damage of this vehicle's rental. */
+  const isDamageAsked = (line: string): boolean =>
+    world.data.db
+      .prepare(
+        `SELECT 1 FROM trip_chargeback WHERE line_id = ? AND kind IN ('damage','value_loss')
+           AND status IN ('charged','disputed') AND deleted_at IS NULL`
+      )
+      .get(line) !== undefined;
+
+  // A slip that is printed or saved as a PDF is the renter's copy: nothing more is asked.
+  world.hooks.handedOut.push(({ output, record, by }) => {
+    if (output !== "handover-slip") return;
+    const row = slipOf(record);
+    if (row.given_as !== "") return;
+    contracts.handovers.update(record, row.version, {
+      given_as: by === "pdf" ? "electronic" : "paper",
+    });
+    const contract = contractOf(row);
+    // The contract is final with it. A sample's may still lack the company's facts: it is kept
+    // when first printed.
+    if (isUnderRegulation(contract) && rentalCompany(world).missing.length > 0)
+      return;
+    outputs.render({ output: "rental-contract", record: contract.id });
+  });
+
   return operationTable(operations, "rental", {
     "rental.handover.out": operation({
       input: handover,
@@ -410,39 +447,63 @@ const handoverOperations = (
       undo: "Araç iade alındı",
       run: takeBack,
     }),
-    // The papers of a handover: signed and given to the renter, they no longer change.
+    // The papers of a handover: signed or given to the renter, they no longer change.
     "rental.handover.sign": operation({
       input: z.object({
         handover: id,
         signature: SIGNATURE.nullable().default(null),
-        givenAs: z.enum(["paper", "electronic"], {
-          error: "Nüshanın kiracıya nasıl verildiğini seçin.",
-        }),
+        givenAs: z.enum(["paper", "electronic"]).nullable().default(null),
       }),
       write: true,
       run: ({ handover: slip, signature, givenAs }) => {
-        const row = contracts.handovers.get(slip);
-        if (row === undefined)
-          throw tripError("NOT_FOUND", "Tutanak bulunamadı.");
-        if (row["given_as"] !== "")
+        const row = slipOf(slip);
+        if (row.given_as !== "" || (row.signature !== "" && signature !== null))
           throw tripError(
             "WRONG_STATUS",
-            "Bu tutanak imzalanıp verildi; değişmez."
+            "Bu tutanak imzalandı ya da verildi; değişmez."
           );
-        contracts.handovers.update(slip, row["version"] as number, {
-          signature: signature ?? "",
-          given_as: givenAs,
+        if (signature === null && givenAs === null)
+          throw tripError(
+            "INVALID",
+            "İmzayı alın ya da nüshanın nasıl verildiğini seçin.",
+            "givenAs"
+          );
+        contracts.handovers.update(slip, row.version, {
+          ...(signature === null ? {} : { signature }),
+          given_as: givenAs ?? "",
         });
-        const { contract_id: contract } = contracts.lines.require(
-          row["line_id"] as string
-        );
         // The sample has no company's facts to print yet; its papers are kept when first printed.
         if (!world.hooks.papers.isAsked) return;
         outputs.render({
           output: "rental-contract",
-          record: contract as string,
+          record: contractOf(row).id,
         });
         outputs.render({ output: "handover-slip", record: slip });
+      },
+    }),
+    // Marked by mistake: the renter has no copy yet, and the papers follow the record again.
+    "rental.handover.ungive": operation({
+      input: z.object({ handover: id }),
+      write: true,
+      run: ({ handover: slip }) => {
+        const row = slipOf(slip);
+        if (row.given_as === "")
+          throw tripError("WRONG_STATUS", "Bu belge zaten verilmemiş.");
+        if (row.signature !== "")
+          throw tripError(
+            "BLOCKED",
+            "Ekranda imzalanan belge verilmiş kalır.",
+            undefined,
+            { reason: "signed" }
+          );
+        if (row.kind === "out" && isDamageAsked(row.line_id))
+          throw tripError(
+            "BLOCKED",
+            "Hasar bedeli bu belgeye dayanarak yansıtıldı; önce yansıtmadan vazgeçin (Kiralama Yön. md. 16/5, 16/6).",
+            undefined,
+            { reason: "damageCharged" }
+          );
+        contracts.handovers.update(slip, row.version, { given_as: "" });
       },
     }),
     "rental.swap": operation({

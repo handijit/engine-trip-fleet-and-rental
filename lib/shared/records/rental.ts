@@ -281,6 +281,11 @@ const CONTRACT = defineRecord({
       label: "Bugün dönecek",
       readOnly: true,
     },
+    copy_missing: {
+      kind: "boolean",
+      label: "Belgesi verilmedi",
+      readOnly: true,
+    },
   },
   title: "code",
   list: {
@@ -302,6 +307,12 @@ const CONTRACT = defineRecord({
         id: "returns-today",
         label: "Bugün dönecek",
         field: "returns_today",
+        kind: "boolean",
+      },
+      {
+        id: "copy-missing",
+        label: "Belgesi verilmedi",
+        field: "copy_missing",
         kind: "boolean",
       },
       {
