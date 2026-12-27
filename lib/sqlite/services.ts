@@ -1,6 +1,5 @@
 import type { Pct2 } from "@handijitcom/decimal";
 import { readCompany } from "@handijitcom/data/sqlite";
-import type { DataContext } from "@handijitcom/data/sqlite";
 import { createAssetService } from "@handijitcom/domain-asset/sqlite";
 import type { AssetService } from "@handijitcom/domain-asset/sqlite";
 import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
@@ -49,6 +48,8 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import type { TripHooks } from "./hooks";
+import { contactUse } from "./customer-use";
+import { factsOf } from "./facts";
 import {
   createCardMove,
   foldCustomer,
@@ -62,6 +63,8 @@ import { TRIP_TABLES } from "./schema";
 /** The engine's own columns that name a contact, and those that name an account. */
 const CONTACT_REFERENCES = referencesTo(TRIP_TABLES, "party_contact");
 const ACCOUNT_REFERENCES = referencesTo(TRIP_TABLES, "party_account");
+
+const CUSTOMER_HAS_MOVEMENTS = "Hesabında hareket olan müşteri silinmez.";
 
 /** A wanted vehicle came in: its customer is told. */
 const WANTED_TASK = "trip.wanted_match";
@@ -100,9 +103,7 @@ const createServices = (
   }
 ): TripServices => {
   const onEvent = events.emit;
-  // Whose moments are business facts (a till's day): they read the company's moment, which a
-  // sample moves to its past; every other row keeps the file's own stamp.
-  const facts: DataContext = { ...data, now: clock.now };
+  const facts = factsOf({ clock, data });
 
   /** Every package in the chain that names a card: a new one is added here with its tables. */
   const moveCard = createCardMove(() => ({
@@ -129,6 +130,14 @@ const createServices = (
     cash: treasury.cashBridge,
     kinds: BILLING_SCHEDULE_MOVEMENT_KINDS,
     onEvent,
+    // The package's own sentences send to a passive card, which no screen here has.
+    texts: {
+      errors: {
+        contactHasMovements: CUSTOMER_HAS_MOVEMENTS,
+        accountHasMovements: CUSTOMER_HAS_MOVEMENTS,
+      },
+    },
+    isContactInUse: (contact) => contactUse(data, contact),
     onContactMerge: (from, to) => {
       moveCard("party.contact", from, to);
       foldDrivers(data, from, to);

@@ -35,6 +35,8 @@ type DialogProps = {
   readonly onDone: () => void;
 };
 
+const stockName = (row: Values): string =>
+  `${String(row["plate"])} · ${String(row["title"])}`;
 const vehicleBox = (
   known: Named | null,
   onPick: (row: Values | null) => void
@@ -43,7 +45,7 @@ const vehicleBox = (
     onPick,
     channel: "stock.vehicle",
     filters: { status: ["in_stock"] },
-    labelOf: (row) => `${String(row["plate"])} · ${String(row["title"])}`,
+    labelOf: stockName,
     known,
   });
 const tradeinBox = (
@@ -78,6 +80,8 @@ const NewDealDialog = ({
 }): ReactElement => {
   const { vehicle, buyer } = start;
   const price = useFollowing(vehicle?.price ?? null);
+  // The heading names the vehicle that is sold: the one chosen last.
+  const [name, setName] = useState(vehicle?.name ?? null);
   return (
     <ProgramRecordDialog
       record="deal"
@@ -88,13 +92,14 @@ const NewDealDialog = ({
           : { vehicle: vehicle.id, price: vehicle.price }),
         ...(buyer === undefined ? {} : { buyer: buyer.id }),
       }}
-      title={vehicle === undefined ? "Satış aç" : `Satış aç · ${vehicle.name}`}
+      title={name === null ? "Satış aç" : `Satış aç · ${name}`}
       submitLabel="Satışı aç"
       renderField={{
         vehicle: vehicleBox(vehicle ?? null, (row) => {
           // The list price came with the vehicle of the page; another one brings its own.
-          if (vehicle !== undefined)
-            price.follow((row?.["list_price"] ?? null) as number | null);
+          if (vehicle === undefined) return;
+          price.follow((row?.["list_price"] ?? null) as number | null);
+          setName(row === null ? null : stockName(row));
         }),
         price: price.box,
         buyer: customerBox(buyer ?? null),

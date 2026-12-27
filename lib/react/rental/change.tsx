@@ -169,6 +169,8 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
   const { call } = useEngine();
   const line = rental.lines.at(-1) as Line;
   const [vehicle, setVehicle] = useState<string | null>(null);
+  // What was refused of one vehicle is not said of the next.
+  const [sent, setSent] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [from, setFrom] = useState(NO_LOOK);
   const [to, setTo] = useState(NO_LOOK);
@@ -194,10 +196,8 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
   );
   const rows = (free.data ?? []).filter(({ id }) => id !== line.vehicle);
   const chosen = rows.find(({ id }) => id === vehicle);
-  const errorsOf = (side: "from" | "to") => ({
-    km: save.fieldError(`${side}.km`),
-    fuel: save.fieldError(`${side}.fuel`),
-  });
+  const errorOf = (field: string): string | undefined =>
+    sent === vehicle ? save.fieldError(field) : undefined;
   return (
     <WriteFormDialog
       isOpen
@@ -209,6 +209,7 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
       reads={[free]}
       error={save.error}
       onSubmit={async () => {
+        setSent(vehicle);
         const isDone = await save.run(() =>
           call("rental.swap", {
             contract: rental.id,
@@ -244,7 +245,10 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
         <LookFields
           look={from}
           onChange={setFrom}
-          errors={errorsOf("from")}
+          errors={{
+            km: save.fieldError("from.km"),
+            fuel: save.fieldError("from.fuel"),
+          }}
           kmHint={`Teslimde ${kmText(line.out?.km) ?? "–"}`}
         />
         <ChoiceField<AfterReturn>
@@ -269,7 +273,7 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
               .join(" · "),
           }))}
           value={vehicle}
-          error={save.fieldError("vehicle")}
+          error={errorOf("vehicle")}
           onChange={(id) => {
             setVehicle(id);
             const km = rows.find((row) => row.id === id)?.km ?? null;
@@ -277,7 +281,11 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
             setTo({ ...to, km, isKmSure: false });
           }}
         />
-        <LookFields look={to} onChange={setTo} errors={errorsOf("to")} />
+        <LookFields
+          look={to}
+          onChange={setTo}
+          errors={{ km: errorOf("to.km"), fuel: errorOf("to.fuel") }}
+        />
       </fieldset>
     </WriteFormDialog>
   );

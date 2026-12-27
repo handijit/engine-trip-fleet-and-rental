@@ -6,6 +6,27 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-27
+
+### Fixed
+
+- An import's "Geri al" asks what "Sil" asks: a staff member a sale names stays, with the reason said. Every kind an
+  import brings is held to it by a test.
+- A customer named by a rental, a reservation, a sale, an appraisal, an expense, a deposit, a stock vehicle or a
+  vehicle waited for is not removed, neither by "Sil" nor by an import's "Geri al". Who only asked about a vehicle
+  still goes, and stays there by name.
+- "Sil" on a customer with movements no longer sends to a passive card, which no screen has, and its question no longer
+  promises that the movements stay behind.
+- A vehicle whose maintenance plan was taken away can be removed: what was done by that plan no longer keeps it.
+- "Masraf ekle" said "Masraf eklendi." over an expense that was refused and not written, without a kind for one. The
+  field that lacks is marked now. "Kartını aç" in a new rental says why a card is refused.
+- A charges file that cannot be read, or has no rows, is told so instead of "İşlem yapılamadı".
+- "Satış aç" is headed by the vehicle chosen in it, not by the one it was opened from.
+- "Araç değiştir" shows a refusal of the vehicle, its km or its fuel only while that vehicle is the chosen one.
+- A new rental says no "0 gün · Toplam 0,00 TL" before its class is chosen.
+- The fields of a driver, and a charge's notice and its facts, no longer stand against each other.
+- The sample's delivered sales have the cost they were shared out by: the expenses before the sale were left out.
+
 ## [1.0.6] - 2026-12-27
 
 Takes `@handijitcom/app-kit` 8.27.0, `@handijitcom/domain-treasury` 3.18.3 and

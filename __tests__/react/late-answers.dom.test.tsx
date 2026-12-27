@@ -134,6 +134,14 @@ describe("a new rental", { timeout: 60_000 }, () => {
     expect(total).toBe(tl(15_000));
   });
 
+  it("says no days and no total before a class is chosen", async () => {
+    const rental = twoClasses();
+    await open(rental, { start: RANGE });
+    expect(screen.queryByText(/ gün · /)).toBeNull();
+    await pick(/^Araç sınıfı/, /Lüks/);
+    await screen.findByText(/^3 gün · .*15\.000,00/);
+  });
+
   it("says a price that could not be read, and reads it again", async () => {
     const rental = twoClasses();
     rental.driver("Ali Demir");
@@ -303,6 +311,26 @@ describe("money and prices", { timeout: 60_000 }, () => {
     expect(box(/^KDV/).value).toBe("200,00");
   });
 
+  it("does not say an expense was added when it was refused", async () => {
+    const rental = twoClasses();
+    show(
+      rental,
+      { view: "vehicle", id: rental.clio.id, tab: "expenses" },
+      rental.late.until
+    );
+    await screen.findByTestId("expenses");
+    await press("Masraf ekle");
+    await screen.findByRole("dialog");
+    await settle();
+    type(/^Tutar/, "1000");
+    // Its kind is not chosen.
+    await press("Kaydet");
+    await settle();
+    expect(screen.queryByText("Masraf eklendi.")).toBeNull();
+    within(screen.getByRole("dialog")).getByText("Bu alanı doldurun.");
+    expect(rental.list("vehicles.expense").total).toBe(0);
+  });
+
   it("waits for the intervals of Kurallar before a plan is written", async () => {
     const rental = twoClasses();
     rental.setting("upkeep.intervalKm", 20_000);
@@ -349,6 +377,7 @@ describe("the gallery", { timeout: 60_000 }, () => {
     expect(asked().value).toBe("900.000,00");
     await pick(/^Stok araç/, /Corsa/);
     expect(asked().value).toBe("700.000,00");
+    screen.getByRole("heading", { name: /^Satış aç .*Corsa/ });
     // Typed over, it is the seller's own.
     fireEvent.change(asked(), { target: { value: "650000" } });
     fireEvent.blur(asked());
@@ -521,6 +550,10 @@ describe("what a page asks again", { timeout: 60_000 }, () => {
     fireEvent.click(sure());
     expect(sure().checked).toBe(true);
     await pick(/^Araç(?! bundan| sınıfı)/, /Fluence/);
+    expect(to.value).toBe("50.000");
+    expect(screen.queryByText(/çok hızlı artmış/)).toBeNull();
+    fireEvent.change(to, { target: { value: "900000" } });
+    await press("Değiştir");
     expect(sure().checked).toBe(false);
   });
 
@@ -609,6 +642,26 @@ describe("tolls and fines", { timeout: 60_000 }, () => {
         world.call<{ total: number }>("charges.chargeback:list", {}).total
       ).toBe(2);
     });
+  });
+
+  it.each([
+    [
+      { fileName: null, sheets: [], error: "Bu dosya açılamadı." },
+      "Bu dosya açılamadı.",
+    ],
+    [
+      { fileName: "1.xlsx", sheets: [{ name: "1", rows: [] }], error: null },
+      "Dosyada satır yok.",
+    ],
+  ])("says why a file cannot be used", async (sheet, why) => {
+    const { late, world } = onRoad();
+    show(
+      { world, sheets: () => sheet },
+      { view: "charges-import" },
+      late.until
+    );
+    await press("Dosya seç");
+    await screen.findByText(why);
   });
 
   it("says a charge or its renter that could not be read", async () => {

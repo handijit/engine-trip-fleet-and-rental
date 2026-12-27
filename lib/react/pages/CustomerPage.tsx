@@ -475,7 +475,7 @@ const CustomerPage = ({
       ) : (
         <AskFirst
           title={`${customer.name} silinsin mi?`}
-          description="Listeden kalkar; hesap hareketleri kayıtlarda durur."
+          description="Listeden kalkar. Hesabında hareket olan müşteri silinmez."
           confirmLabel="Sil"
           onClose={close}
           onConfirm={async () => {

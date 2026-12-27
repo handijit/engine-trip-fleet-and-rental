@@ -30,6 +30,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { factsOf } from "../facts";
 import { accountName, setPayable } from "../account";
 import { damageMark, day, id, reason } from "../input";
 import { TRIP_TABLE } from "../schema";
@@ -175,7 +176,7 @@ const EXPENSE_LABEL = `CASE t.kind ${EXPENSE_KINDS.map(
 /** The vehicles' expenses: a ledger, each row taken back by a row of its own. */
 const expenseRecord = (world: TripWorld): RecordService => {
   const { cards, clock, data, services } = world;
-  const store = createStore(data, TRIP_TABLE.vehicle_expense);
+  const store = createStore(factsOf(world), TRIP_TABLE.vehicle_expense);
   const record = tableView(data, {
     table: TRIP_TABLE.vehicle_expense,
     joins: `${CARD_JOINS}
@@ -287,9 +288,9 @@ const reverseExpense = (
   expenseId: string,
   isUndo = false
 ): void => {
-  const { clock, data, services } = world;
+  const { clock, services } = world;
   const { plans } = services.assets;
-  const store = createStore(data, TRIP_TABLE.vehicle_expense);
+  const store = createStore(factsOf(world), TRIP_TABLE.vehicle_expense);
   const row = store.require(expenseId);
   if (
     row["reverses_id"] !== null ||

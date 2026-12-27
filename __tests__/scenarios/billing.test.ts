@@ -441,3 +441,15 @@ describe("an invoice", () => {
     );
   });
 });
+
+it("keeps a customer with movements, and sends to no card the screens do not have", () => {
+  const { rental, firm, collect } = given();
+  collect(500);
+  const said = rental.answer("party.account:remove", {
+    id: firm.id,
+    version: rental.get("party.account", firm.id).version,
+  });
+  expect(JSON.stringify(said)).toContain(
+    "Hesabında hareket olan müşteri silinmez."
+  );
+});

@@ -19,6 +19,7 @@ import {
   Alert,
   Button,
   FormGrid,
+  FormGridItem,
   formatMoney,
   Modal,
   StatusBadge,
@@ -453,13 +454,15 @@ const ChargePanel = ({
         </>
       }
     >
-      {contract === null && (
-        <Alert tone="info">
-          Araç o sırada kirada görünmüyor. Teslimi sonradan yazdıysanız listede
-          Yeniden eşleştir&apos;e basın.
-        </Alert>
-      )}
       <FormGrid>
+        {contract === null && (
+          <FormGridItem span={12}>
+            <Alert tone="info">
+              Araç o sırada kirada görünmüyor. Teslimi sonradan yazdıysanız
+              listede Yeniden eşleştir&apos;e basın.
+            </Alert>
+          </FormGridItem>
+        )}
         <Fact label="Ne zaman">{wallText(charge.occurred_at)}</Fact>
         <Fact label="Tutar">
           {charge.fee_amount === null

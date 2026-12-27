@@ -1,3 +1,4 @@
+import { ProgramRefusalError } from "@handijitcom/app-kit";
 import { useNavigation, Wizard, WriteButton } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import type { WireCell } from "@handijitcom/data";
@@ -73,6 +74,10 @@ const TITLE_ROWS = 20;
 /** A column that is not read. */
 const NONE = "";
 
+/** Why a file cannot be used, said as a refusal is: a plain fault's words are never shown. */
+const refusal = (message: string): ProgramRefusalError =>
+  new ProgramRefusalError({ ok: false, code: "INVALID", message });
+
 /** A sheet read from its headings on: the row that names the plate's column. */
 const sheetOf = (fileName: string, rows: readonly Cells[]): Sheet => {
   const at = Math.max(
@@ -122,10 +127,10 @@ const ChargesImportPage = (): ReactElement => {
       const { fileName, sheets, error } = await client.transfer.readSheet({
         withTime: true,
       });
-      if (error !== null) throw new Error(error);
+      if (error !== null) throw refusal(error);
       if (fileName === null) return;
       const filled = sheets.find(({ rows }) => rows.length > 1);
-      if (filled === undefined) throw new Error("Dosyada satır yok.");
+      if (filled === undefined) throw refusal("Dosyada satır yok.");
       const read = sheetOf(fileName, filled.rows);
       const { missing } = await call<Preview>("charges.import.preview", {
         file,

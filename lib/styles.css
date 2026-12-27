@@ -58,6 +58,11 @@
   border-radius: var(--hd-radius-md);
 }
 
+/* The fields of a group stand apart as those of one grid do. */
+.trip-driver > :not(legend) + * {
+  margin-block-start: var(--hd-space-4);
+}
+
 /* A known driver's facts in a line, the button to change them beside. */
 .trip-line {
   display: flex;

@@ -11,7 +11,6 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { createRecordClient, rowOf } from "@handijitcom/app-kit/records";
 import {
   COVER_KINDS,
   CUSTOMER,
@@ -125,7 +124,7 @@ const RentalForm = ({
   readonly initial: Draft;
   readonly contact: Contact | null;
 }): ReactElement => {
-  const { call, client, term } = useEngine();
+  const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
   const land = useLanding();
   const isHere = useOnScreen();
@@ -409,8 +408,9 @@ const RentalForm = ({
               : { view: "rentals" }
         )
       }
+      // Without a class there is no price yet: nothing is said rather than "0 gün".
       summary={
-        isRange
+        isRange && preview.data !== null
           ? [
               `${String(days)} gün`,
               deposit === 0 ? null : `Teminat ${moneyText(deposit) as string}`,
@@ -688,17 +688,16 @@ const RentalForm = ({
                 isLoading={opening.isSaving}
                 onClick={() =>
                   act(async () => {
-                    const row = rowOf(
-                      await createRecordClient(CUSTOMER, client.answer).save({
+                    withRenter(
+                      await call<CustomerCard>(`${CUSTOMER.channel}:save`, {
                         kind: "person",
                         name: contact.name,
                         phone: contact.phone,
                         ...(contact.idNo === null
                           ? {}
                           : { id_no: contact.idNo }),
-                      } as never)
+                      })
                     );
-                    withRenter(row as unknown as CustomerCard);
                   })
                 }
               >

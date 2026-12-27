@@ -30,6 +30,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { formatPhone, normalizePhone } from "@handijitcom/tr";
 import { z } from "zod";
 
+import { factsOf } from "../facts";
 import { accountName, setPayable } from "../account";
 import { appraisalOperations } from "../appraisals";
 import type { Appraisals } from "../appraisals";
@@ -128,7 +129,7 @@ const stockRecord = (
   appraisals: Appraisals
 ): RecordService => {
   const { cards, clock, data, hooks, setting } = world;
-  const store = createStore(data, TRIP_TABLE.stock_vehicle);
+  const store = createStore(factsOf(world), TRIP_TABLE.stock_vehicle);
   const vehicles = createStore(data, TRIP_TABLE.vehicle);
   const days = (): string => daysSql(clock.today());
   const isFileMissing = (): string =>

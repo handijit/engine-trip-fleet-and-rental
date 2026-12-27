@@ -10,7 +10,6 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { createRecordClient } from "@handijitcom/app-kit/records";
 import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
 import {
   EXPENSE,
@@ -57,7 +56,7 @@ const ExpenseDialog = ({
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }): ReactElement => {
-  const { client } = useEngine();
+  const { call } = useEngine();
   const [values, setValues] = useState<Values>({ spent_on: todayIso() });
   const [isDirty, setIsDirty] = useState(false);
   const save = useFormSave(FORM_FIELDS.vehicleExpense);
@@ -68,12 +67,12 @@ const ExpenseDialog = ({
       save.fieldError(field === "vat" ? "vat_amount" : "amount"),
     save: async (amount, vat) => {
       const isDone = await save.run(() =>
-        createRecordClient(EXPENSE, client.answer).save({
+        call(`${EXPENSE.channel}:save`, {
           ...values,
           vehicle,
           amount,
           vat_amount: vat,
-        } as never)
+        })
       );
       if (!isDone) return;
       toast.success("Masraf eklendi.");
