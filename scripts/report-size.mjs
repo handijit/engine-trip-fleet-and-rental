@@ -9,9 +9,9 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 const BUDGETS = {
   "build/index.mjs": 36_000,
   // 27.12.2026: 140.7 kB; the class of the vehicle given is checked, a swap names its own km.
-  "build/sqlite.mjs": 142_100,
+  "build/sqlite.mjs": 143_200,
   // 27.12.2026: 114.2 kB; every form waits for its reads and says what could not be read.
-  "build/react.mjs": 115_400,
+  "build/react.mjs": 115_700,
   "build/sample.mjs": 12_000,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
