@@ -15,6 +15,8 @@ All notable changes to this package are documented here. The format follows
 - A customer named by a rental, a reservation, a sale, an appraisal, an expense, a deposit, a stock vehicle or a
   vehicle waited for is not removed, neither by "Sil" nor by an import's "Geri al". Who only asked about a vehicle
   still goes, and stays there by name.
+- What uses a customer, a vehicle or a staff member is found by an index: an import of 1,000 customers is taken back in
+  a second in a file of 60,000 expenses, rentals, deposits and sales, not in four minutes.
 - "Sil" on a customer with movements no longer sends to a passive card, which no screen has, and its question no longer
   promises that the movements stay behind.
 - A vehicle whose maintenance plan was taken away can be removed: what was done by that plan no longer keeps it.

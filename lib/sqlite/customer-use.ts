@@ -25,7 +25,8 @@ const PLACES: Readonly<Record<string, string>> = Object.freeze({
 const USES = [
   ...referencesTo(TRIP_TABLES, "party_account").map((reference) => ({
     ...reference,
-    of: "IN (SELECT id FROM party_account WHERE contact_id = ?)",
+    // The condition is the index's own: without it every account is read.
+    of: "IN (SELECT id FROM party_account WHERE contact_id = ? AND deleted_at IS NULL)",
   })),
   ...referencesTo(TRIP_TABLES, "party_contact").map((reference) => ({
     ...reference,

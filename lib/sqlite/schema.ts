@@ -150,7 +150,7 @@ const TABLES = {
       reverses_id: optionalRef("trip_vehicle_expense"),
     },
     unique: [["reverses_id"]],
-    index: [["object_id", "spent_on"]],
+    index: [["object_id", "spent_on"], ["supplier_account_id"]],
   },
   // rental
   reservation: {
@@ -312,6 +312,7 @@ const TABLES = {
       override_reason: text,
     },
     unique: [["contract_id", "contact_id"]],
+    index: [["contact_id"]],
     checks: [
       "eligible = 1 OR override_reason <> ''",
       "id_kind <> 'passport' OR passport_country <> ''",
@@ -377,7 +378,7 @@ const TABLES = {
       closed_at: optionalInstant,
       note: text,
     },
-    index: [["status"], ["source_id"], ["taken_on"]],
+    index: [["status"], ["source_id"], ["taken_on"], ["account_id"]],
     checks: [
       "captured <= amount",
       "(kind = 'card_hold') = (treasury_deposit_id IS NULL)",
@@ -502,6 +503,7 @@ const TABLES = {
       ["object_id"],
       ["seller_account_id"],
       ["appraisal_id"],
+      ["consignor_account_id"],
     ],
     checks: [
       "ownership <> 'consignment' OR (consignor_account_id IS NOT NULL AND consignor_price IS NOT NULL)",
@@ -520,6 +522,7 @@ const TABLES = {
       currency,
     },
     unique: [["stock_vehicle_id", "account_id"]],
+    index: [["account_id"]],
   },
   appraisal: {
     columns: {
@@ -573,7 +576,7 @@ const TABLES = {
       expires_on: optionalDay,
     },
     search: ["make", "model"],
-    index: [["status"]],
+    index: [["status"], ["account_id"]],
   },
   // stock
   interest: {
@@ -629,7 +632,13 @@ const TABLES = {
     raw: [
       "CREATE UNIQUE INDEX $_open_idx ON $ (stock_vehicle_id) WHERE stage IN ('deposit','credit_pending','notary') AND deleted_at IS NULL",
     ],
-    index: [["stage"], ["buyer_account_id"], ["tradein_appraisal_id"]],
+    index: [
+      ["stage"],
+      ["buyer_account_id"],
+      ["tradein_appraisal_id"],
+      ["salesperson_id"],
+      ["stock_vehicle_id"],
+    ],
     checks: ["stage <> 'cancelled' OR cancel_reason <> ''"],
   },
   deal_distribution: {
@@ -647,7 +656,7 @@ const TABLES = {
       reverses_id: optionalRef("trip_deal_distribution"),
     },
     unique: [["reverses_id"]],
-    index: [["deal_id"]],
+    index: [["deal_id"], ["account_id"]],
   },
 } satisfies Readonly<Record<string, SchemaTable>>;
 

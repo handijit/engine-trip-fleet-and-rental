@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ALL_RECORDS, isImported } from "../../lib/shared/records";
 import { openGallery } from "../support/gallery";
 import type { Gallery } from "../support/gallery";
+import { wholeReads } from "../support/plans";
 import { contract, DAY, insert, tl } from "../support/trip";
 import type { Row } from "../support/trip";
 
@@ -386,4 +387,56 @@ it("still opens a sale whose staff member an earlier version removed", () => {
     .run(data.now(), first.id);
   expect(gallery.get("deals.deal", deal.id)["salesperson"]).toBe(first.id);
   expect(gallery.detail(deal).deal.id).toBe(deal.id);
+});
+
+/**
+ * What is read whole and does not grow with the file: a value given, a subquery's own rows, an
+ * object's ancestors, the journal's last line, a text index asked by its row, the vehicle classes;
+ * and what the packages read: the few ties between people and the maintenance plans in force.
+ */
+const SMALL =
+  /^SCAN (?:\(subquery-\d+\)|\d+ CONSTANT ROWS?|CONSTANT ROW|\w+ VIRTUAL TABLE INDEX .*|up|data_journal|sqlite_schema|trip_vehicle_class|party_contact_link|asset_plan_rule)$/u;
+
+// Guard: every account, deposit, expense and sale was read again for each row, so that 1,000
+// customers took four minutes to take back.
+describe("what uses a record is asked by the record, however large the file is", () => {
+  it.each(Object.keys(FILES))("by the Geri al of %s", (channel) => {
+    const { gallery, undo } = brought(channel);
+    const read = wholeReads(gallery.engine().data.db, () => {
+      expect(undo()).toMatchObject({ done: 2 });
+    });
+    expect(read.filter((step) => !SMALL.test(step))).toEqual([]);
+  });
+
+  it("by Sil", () => {
+    const gallery = openGallery();
+    const rows: readonly (readonly [string, Row])[] = [
+      ["party.account", gallery.customer("Ece Karaca")],
+      ["staff.employee", gallery.add("staff.employee", { name: "Can Demir" })],
+      ["vehicles.vehicle", gallery.vehicle(gallery.vehicleClass("Ekonomi"))],
+      ["stock.vehicle", gallery.stock()],
+      ["rates.vehicle-class", gallery.vehicleClass("Boş")],
+    ];
+    // What a page has read of them is not the check's.
+    const taken = rows.map(([channel, { id }]) => ({
+      channel,
+      row: { id, version: gallery.get(channel, id).version },
+    }));
+    const read = wholeReads(gallery.engine().data.db, () => {
+      for (const { channel, row } of taken)
+        gallery.call(`${channel}:remove`, row);
+    });
+    expect(read.filter((step) => !SMALL.test(step))).toEqual([]);
+  });
+
+  it("by the search of a card like the one written", () => {
+    const gallery = openGallery();
+    const { id } = gallery.customer("Ece Karaca");
+    const read = wholeReads(gallery.engine().data.db, () => {
+      expect(
+        gallery.call("party.duplicates.find", { name: "Ece Karaca" })
+      ).toEqual([expect.objectContaining({ id })]);
+    });
+    expect(read).not.toContain("SCAN a");
+  });
 });

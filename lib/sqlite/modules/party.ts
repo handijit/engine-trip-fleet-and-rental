@@ -152,7 +152,8 @@ const partyModule = (world: TripWorld): OperationTable => {
                 .prepare(
                   `SELECT s.account_id AS id FROM trip_customer s
                    JOIN party_account a ON a.id = s.account_id
-                   WHERE a.contact_id = ? AND s.deleted_at IS NULL`
+                   WHERE a.contact_id = ? AND a.deleted_at IS NULL
+                     AND s.deleted_at IS NULL`
                 )
                 .get(contact.id) as { id: string } | undefined;
               if (customer === undefined) return [];

@@ -96,14 +96,14 @@ const USES: readonly (readonly [string, string])[] = [
   ["trip_vehicle WHERE id = ?1 AND status = 'maintenance'", "Bakımı"],
   // A plan taken away leaves what was done by it, shown nowhere from then on.
   [
-    `asset_plan_completion WHERE object_id = ?2
-      AND rule_id IN (SELECT id FROM asset_plan_rule WHERE deleted_at IS NULL)`,
+    `asset_plan_completion WHERE kind = 'done' AND rule_id IN
+      (SELECT id FROM asset_plan_rule WHERE object_id = ?2 AND deleted_at IS NULL)`,
     "Bakımı",
   ],
   ["asset_plan_rule WHERE object_id = ?2", "Bakım planı"],
-  // An appraisal's own marks go with it.
+  // An appraisal's own marks go with it. The `+` keeps to the vehicle's index: the type is every mark's.
   [
-    `vehicle_damage_mark WHERE object_id = ?2 AND source_type = '${TRIP_RECORD_TYPES.vehicle}'`,
+    `vehicle_damage_mark WHERE object_id = ?2 AND +source_type = '${TRIP_RECORD_TYPES.vehicle}'`,
     "Hasar kaydı",
   ],
   [
