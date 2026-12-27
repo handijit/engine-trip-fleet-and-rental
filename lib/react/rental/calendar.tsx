@@ -212,8 +212,11 @@ const CalendarPage = ({
           // A class's row holds several reservations at once: they do not clash.
           showConflicts={false}
           isLoading={load.data === null && load.error === null}
-          error={load.error}
-          onRetry={load.reload}
+          error={load.error ?? classes.error}
+          onRetry={() => {
+            load.reload();
+            classes.reload();
+          }}
         />
       </Page>
       {isAsking && (

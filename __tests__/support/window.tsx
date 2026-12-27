@@ -11,11 +11,19 @@ import type { Route } from "../../lib/react/routes";
 import { Screen } from "../../lib/react/screen";
 import type { Trip } from "./trip";
 
-/** A screen over the world's own channels, in the program's frame; `until` keeps an answer back. */
+/** A screen over the world's own channels, in the program's frame; `until` keeps an answer back, or fails it. */
 const show = (
-  trip: Pick<Trip, "world">,
+  trip: Pick<Trip, "world"> & {
+    readonly program?: typeof PROGRAM;
+    /** The file the user picks, as its sheets are read. */
+    readonly sheets?: () => unknown;
+  },
   route: Route,
-  until: (channel: string) => Promise<void> | undefined = () => undefined
+  until: (channel: string, input: unknown) => Promise<void> | undefined = () =>
+    undefined,
+  /** Told of every answer the engine gave, or of the error it refused with. */
+  onAnswer: (channel: string, input: unknown, answer: unknown) => void = () =>
+    undefined
 ): void => {
   const bridge = {
     invoke: async (
@@ -24,8 +32,17 @@ const show = (
     ): Promise<unknown> => {
       switch (channel) {
         case "program:invoke":
-          await until(input.channel);
-          return Promise.resolve(trip.world.answer(input.channel, input.input));
+          await until(input.channel, input.input);
+          try {
+            const answer = trip.world.answer(input.channel, input.input);
+            onAnswer(input.channel, input.input, answer);
+            return answer;
+          } catch (cause) {
+            onAnswer(input.channel, input.input, cause);
+            throw cause;
+          }
+        case "transfer:read-sheet":
+          return Promise.resolve(trip.sheets?.());
         case "program:info":
           return Promise.resolve({
             name: "Program",
@@ -61,8 +78,8 @@ const show = (
     >
       {(now) => (
         <EngineProvider
-          profile={PROGRAM}
-          terms={PROGRAM.lookup}
+          profile={trip.program ?? PROGRAM}
+          terms={(trip.program ?? PROGRAM).lookup}
           records={ALL_RECORDS}
           refFilters={REF_FILTERS}
         >

@@ -105,7 +105,9 @@ const handoverOperations = (
       isClean = true,
       leftAt = null,
       note = "",
-    }: LookRow
+    }: LookRow,
+    // A change of vehicles has two looks in one form.
+    kmField = "km"
   ): string => {
     const objectId = cards.keysOf(line.vehicle_id).objectId as ObjectId;
     // A handover of this minute is later than what was written in the same minute.
@@ -140,7 +142,7 @@ const handoverOperations = (
         reading.flag === "fast"
           ? "Km son okumaya göre çok hızlı artmış; doğruysa “Km doğru” işaretini koyun."
           : "Km, aracın öteki okumalarına uymuyor; geriye gidemez.",
-        "km",
+        kmField,
         { reason: reading.flag }
       );
     if (marks.length > 0 || removed.length > 0)
@@ -543,7 +545,7 @@ const handoverOperations = (
           ),
           true
         );
-        const from = writeLook(line, "in", { ...input.from, at });
+        const from = writeLook(line, "in", { ...input.from, at }, "from.km");
         contracts.lines.update(line.id, line.version, {
           status: "swapped",
           returned_at: at,
@@ -559,7 +561,7 @@ const handoverOperations = (
         }) as unknown as LineRow;
         contracts.update(contract.id, { vehicle_id: input.vehicle });
         shareRent(world, contract.id);
-        const to = writeLook(next, "out", { ...input.to, at });
+        const to = writeLook(next, "out", { ...input.to, at }, "to.km");
         contracts.notice(contract.id, next.id, "change");
         setVehicle(line.vehicle_id, input.from.vehicleStatus, input.reason);
         return { from, to };

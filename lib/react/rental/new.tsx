@@ -111,6 +111,13 @@ const MORE_FIELDS: ReadonlySet<string> = new Set([
   "specialTerms",
 ]);
 
+/** Whether a driver still is as the program wrote them. */
+const isUntouched = (driver: Driver, seated: Driver | null): boolean =>
+  driver.key === seated?.key &&
+  driver.customer?.id === seated.customer?.id &&
+  driver.facts === seated.facts &&
+  driver.overrideReason === "";
+
 const RentalForm = ({
   initial,
   contact,
@@ -123,13 +130,19 @@ const RentalForm = ({
   const land = useLanding();
   const isHere = useOnScreen();
   const [draft, setDraft] = useState(initial);
+  // The renter just chosen, until their card is read.
+  const [asked, setAsked] = useState<string | null>(null);
+  // The renter put among the drivers by the program: untouched, they go with the renter.
+  const [seated, setSeated] = useState<Driver | null>(
+    initial.id === null ? (initial.drivers[0] ?? null) : null
+  );
   // What the limits said of each driver, by its key.
   const checked = useRef(new Map<string, Eligibility | null>());
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const opening = useFormSave();
-  const set = (patch: Partial<Draft>): void => {
+  const set = (patch: Partial<Draft>, ...more: (keyof Draft)[]): void => {
     setDraft((current) => ({ ...current, ...patch }));
-    const touched = Object.keys(patch);
+    const touched = [...Object.keys(patch), ...more];
     setErrors((current) =>
       Object.fromEntries(
         Object.entries(current).filter(
@@ -200,7 +213,8 @@ const RentalForm = ({
   );
   const quote = preview.data?.quote ?? null;
   const days = preview.data?.days ?? 0;
-  const free = vehicles.data ?? [];
+  // Those of the class or the dates before are nobody's choice.
+  const free = vehicles.isLoading ? [] : (vehicles.data ?? []);
   // The first free vehicle is taken for one of the class asked for by its class alone.
   const given = vehicle ?? free[0]?.id ?? null;
   const card = useLoad(
@@ -246,21 +260,42 @@ const RentalForm = ({
   };
   const withRenter = (row: CustomerCard): void => {
     const isPerson = row.kind !== "company";
+    const written = drivers.filter((driver) => !isUntouched(driver, seated));
+    // A renter who is a person drives, until the drivers are written otherwise.
+    const isDriving =
+      isPerson &&
+      !written.some(({ customer }) => customer?.id === row.id) &&
+      (written.length < drivers.length ||
+        written.every(({ customer }) => customer === null));
+    const seat = isDriving ? driverOf(row) : null;
+    setAsked(null);
+    setSeated(seat);
     set({
       customer: { id: row.id, name: row.name },
       isConsumer: isPerson,
-      // A renter who is a person drives, until the drivers are written otherwise.
-      ...(isPerson && drivers.every(({ customer }) => customer === null)
-        ? { drivers: [driverOf(row)] }
-        : {}),
+      drivers:
+        seat === null
+          ? written
+          : [seat, ...written.filter(({ customer }) => customer !== null)],
     });
   };
-  const setDriver = (at: number, next: Driver | null): void =>
-    set({
-      drivers: drivers.flatMap((driver, place) =>
-        place === at ? (next === null ? [] : [next]) : [driver]
+  const renter = useLoad(
+    () =>
+      asked === null
+        ? Promise.resolve(null)
+        : call<CustomerCard>("party.account:get", asked),
+    [asked]
+  );
+  if (asked !== null && renter.data?.id === asked) withRenter(renter.data);
+  const setDriver = (key: string, next: Driver | null): void => {
+    setDraft((current) => ({
+      ...current,
+      drivers: current.drivers.flatMap((driver) =>
+        driver.key === key ? (next === null ? [] : [next]) : [driver]
       ),
-    });
+    }));
+    set({}, "drivers");
+  };
 
   const save = async (): Promise<void> => {
     try {
@@ -277,6 +312,7 @@ const RentalForm = ({
           coverDeductible: hasDeductible ? (draft.coverDeductible ?? 0) : 0,
           personalAccident: draft.personalAccident,
           vehicle: given,
+          vehicleClass,
           priceClass,
           startsAt,
           endsAt,
@@ -361,6 +397,7 @@ const RentalForm = ({
       title={draft.id === null ? "Yeni kiralama" : "Kiralamayı düzenle"}
       saveLabel="Sözleşmeyi kaydet"
       isDirty={draft !== initial}
+      reads={[classes, vehicles, list, preview, card, renter]}
       validate={validate}
       onSave={save}
       onCancel={() =>
@@ -621,7 +658,7 @@ const RentalForm = ({
             hint={
               vehicleClass === null
                 ? "Önce araç sınıfını seçin."
-                : vehicles.data?.length === 0
+                : !vehicles.isLoading && vehicles.data?.length === 0
                   ? "Bu sınıfta o tarihlerde boş araç yok."
                   : undefined
             }
@@ -678,12 +715,7 @@ const RentalForm = ({
             error={errors["customer"]}
             onChange={(customer) => {
               set({ customer });
-              if (customer !== null)
-                void act(async () =>
-                  withRenter(
-                    await call<CustomerCard>("party.account:get", customer.id)
-                  )
-                );
+              setAsked(customer?.id ?? null);
             }}
           />
         </FormGridItem>
@@ -731,10 +763,10 @@ const RentalForm = ({
                 : [];
             })
           )}
-          onChange={(next) => setDriver(at, next)}
+          onChange={(next) => setDriver(driver.key, next)}
           onChecked={(answer) => checked.current.set(driver.key, answer)}
           {...(drivers.length > 1
-            ? { onRemove: () => setDriver(at, null) }
+            ? { onRemove: () => setDriver(driver.key, null) }
             : {})}
         />
       ))}

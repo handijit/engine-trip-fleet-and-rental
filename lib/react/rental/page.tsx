@@ -35,6 +35,7 @@ import {
   wallText,
 } from "../kit";
 import { FilesTab } from "../parts/files";
+import { useAsked } from "../parts/reads";
 import type { Route } from "../routes";
 import { ExtendDialog, SwapDialog } from "./change";
 import {
@@ -147,6 +148,7 @@ const RentalPage = ({
     [id, round, kept]
   );
   const rental = load.data;
+  const shown = useAsked(dialog, load.isLoading);
   const close = (): void => {
     setDialog(null);
     // Coming back to the page does not ask again.
@@ -374,28 +376,23 @@ const RentalPage = ({
               ]
         }
       />
-      {rental === null || dialog === null ? null : typeof dialog ===
-        "object" ? (
-        dialog.kind === "cut" ? (
-          <CutDialog
-            deposit={dialog.deposit}
-            onClose={close}
-            onDone={changed}
-          />
-        ) : dialog.kind === "undo" ? (
+      {rental === null || shown === null ? null : typeof shown === "object" ? (
+        shown.kind === "cut" ? (
+          <CutDialog deposit={shown.deposit} onClose={close} onDone={changed} />
+        ) : shown.kind === "undo" ? (
           <UndoDepositDialog
-            deposit={dialog.deposit}
+            deposit={shown.deposit}
             onClose={close}
             onDone={changed}
           />
         ) : (
           <GiveBackDialog
-            deposit={dialog.deposit}
+            deposit={shown.deposit}
             onClose={close}
             onDone={changed}
           />
         )
-      ) : dialog === "collect" ? (
+      ) : shown === "collect" ? (
         <CollectFor
           source={source}
           name={rental.customer.name}
@@ -409,7 +406,7 @@ const RentalPage = ({
           onClose={close}
           onCollected={changed}
         />
-      ) : dialog === "deposit" ? (
+      ) : shown === "deposit" ? (
         <DepositDialog
           source={source}
           name={rental.customer.name}
@@ -421,11 +418,11 @@ const RentalPage = ({
           onClose={close}
           onTaken={changed}
         />
-      ) : dialog === "extend" ? (
+      ) : shown === "extend" ? (
         <ExtendDialog rental={rental} onClose={close} onDone={changed} />
-      ) : dialog === "swap" ? (
+      ) : shown === "swap" ? (
         <SwapDialog rental={rental} onClose={close} onDone={changed} />
-      ) : dialog === "message" ? (
+      ) : shown === "message" ? (
         <Message
           to={{
             name: rental.customer.name,

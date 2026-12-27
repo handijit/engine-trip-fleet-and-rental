@@ -60,6 +60,7 @@ import {
 import { DamageTab } from "../parts/damage";
 import { ExpenseDialog, ExpensesTab } from "../parts/expenses";
 import { FilesTab } from "../parts/files";
+import { useAsked } from "../parts/reads";
 import { readOnlyAs } from "../parts/record-table";
 import { Related } from "../parts/related";
 import { contractColumns } from "../rental/list";
@@ -136,6 +137,7 @@ const VehiclePage = ({
   }, [id, round]);
   const vehicle = load.data?.vehicle ?? null;
   const plans = load.data?.plans ?? [];
+  const shown = useAsked(dialog, load.isLoading);
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
@@ -343,9 +345,9 @@ const VehiclePage = ({
             : []),
         ]}
       />
-      {vehicle === null || about === null || dialog === null ? null : (
+      {vehicle === null || about === null || shown === null ? null : (
         <Dialogs
-          dialog={dialog}
+          dialog={shown}
           vehicle={vehicle}
           about={about}
           plans={plans}

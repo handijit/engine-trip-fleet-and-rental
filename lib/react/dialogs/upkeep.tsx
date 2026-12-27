@@ -142,13 +142,20 @@ const PlanDialog = ({
   const { call, term, lower } = useEngine();
   const defaults = useLoad(
     () =>
-      call<Record<string, { value: number }>>("core.settings.get", {
-        keys: ["upkeep.intervalMonths", "upkeep.intervalKm"],
-      }),
+      // A plan already written has intervals of its own.
+      plan === null
+        ? call<Record<string, { value: number }>>("core.settings.get", {
+            keys: ["upkeep.intervalMonths", "upkeep.intervalKm"],
+          })
+        : Promise.resolve(null),
     []
   );
-  const kept = (key: "upkeep.intervalMonths" | "upkeep.intervalKm"): number =>
-    defaults.data?.[key]?.value ?? SETTING_DEFAULTS[key];
+  const kept = (
+    key: "upkeep.intervalMonths" | "upkeep.intervalKm"
+  ): number | null =>
+    defaults.data === null
+      ? null
+      : (defaults.data[key]?.value ?? SETTING_DEFAULTS[key]);
   const [form, setForm] = useState<{
     name: string;
     months: string | null;
@@ -182,6 +189,7 @@ const PlanDialog = ({
       }
       submitLabel="Kaydet"
       isSubmitting={save.isSaving}
+      reads={[defaults]}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
@@ -354,6 +362,7 @@ const UpkeepDialog = ({
         submitLabel="Bakımı kaydet"
         isSubmitting={save.isSaving}
         isDirty={end.amount !== null || form.note !== ""}
+        reads={end.reads}
         error={save.error}
         onSubmit={end.submit}
         size="standard"

@@ -89,6 +89,7 @@ const ExpenseDialog = ({
         submitLabel="Kaydet"
         isSubmitting={save.isSaving}
         isDirty={isDirty || end.amount !== null}
+        reads={end.reads}
         error={save.error}
         onSubmit={end.submit}
         size="standard"

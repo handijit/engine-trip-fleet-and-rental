@@ -198,6 +198,7 @@ const CutDialog = ({
       submitLabel="Kes"
       isSubmitting={save.isSaving}
       isDirty={typed !== undefined || reason !== ""}
+      reads={[detail]}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {

@@ -547,3 +547,27 @@ describe("the same of a commercial renter", () => {
     expect(paper).not.toContain("hakem heyetine");
   });
 });
+
+describe("the class of the vehicle given", () => {
+  it("is the one the contract was written for", () => {
+    const { rental, ready } = consumer();
+    const dear = rental.vehicleClass("Lüks");
+    const input = contractInput(rental, ready);
+    expect(
+      refused(rental, "rental.contract.save", {
+        ...input,
+        vehicleClass: dear.id,
+      })
+    ).toMatchObject({
+      code: "CONFLICT",
+      message: "Seçilen araç bu sınıfta değil; aracı yeniden seçin.",
+      fields: [{ field: "vehicle" }],
+    });
+    expect(rental.list("rental.contract").total).toBe(0);
+    rental.call("rental.contract.save", {
+      ...input,
+      vehicleClass: rental.economy.id,
+    });
+    expect(rental.list("rental.contract").total).toBe(1);
+  });
+});

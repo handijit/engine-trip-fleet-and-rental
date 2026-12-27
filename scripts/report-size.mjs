@@ -5,12 +5,13 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // unminified with their comments (the consumer's bundler minifies), so the budgets sit a little
 // above the measured size: enough to catch another entry bundled in by a relative import or a
 // peer copied into the build.
-// Measured 25.12.2026: sqlite 131.4, react 111.5 kB (merges taken back, new rental, handover and
-// return on one page, a sale's payments told apart); 2 % is left for the gzip of the release machine.
+// About 1 % is left above what was measured, for the gzip of the release machine.
 const BUDGETS = {
   "build/index.mjs": 36_000,
-  "build/sqlite.mjs": 141_000,
-  "build/react.mjs": 113_700,
+  // 27.12.2026: 140.7 kB; the class of the vehicle given is checked, a swap names its own km.
+  "build/sqlite.mjs": 142_100,
+  // 27.12.2026: 114.2 kB; every form waits for its reads and says what could not be read.
+  "build/react.mjs": 115_400,
   "build/sample.mjs": 12_000,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,

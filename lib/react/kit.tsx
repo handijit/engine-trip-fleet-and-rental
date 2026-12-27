@@ -234,7 +234,7 @@ const CustomerSelect = ({
       labels={{
         placeholder: "Seçin",
         searchPlaceholder: "Ad ya da telefon",
-        emptyMessage: "Bulunamadı.",
+        emptyMessage: page.error ?? "Bulunamadı.",
         clearLabel: "Seçimi kaldır",
       }}
     />

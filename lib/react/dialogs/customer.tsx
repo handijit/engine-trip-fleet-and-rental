@@ -228,6 +228,7 @@ const MergeDialog = ({
       isSubmitting={save.isSaving}
       isSubmitDisabled={other === null}
       submitDisabledReason="Birleştirilecek kaydı seçin."
+      reads={[found]}
       error={save.error}
       onSubmit={async () => {
         if (other === null) return;

@@ -25,8 +25,8 @@ import { useState } from "react";
 import { customerBox } from "../dialogs/customer";
 import { DayField, MoneyField, TextField, WholeField } from "../kit";
 import type { Named } from "../kit";
-import type { FieldRenderer } from "../parts/fields";
-import { pickBox } from "../parts/pick";
+import type { FieldRenderer, Values } from "../parts/fields";
+import { pickBox, useFollowing } from "../parts/pick";
 import type { Deal, DealFacts } from "./deal";
 import { isByCredit } from "./deal";
 
@@ -35,15 +35,23 @@ type DialogProps = {
   readonly onDone: () => void;
 };
 
-const vehicleBox = (known: Named | null): FieldRenderer =>
+const vehicleBox = (
+  known: Named | null,
+  onPick: (row: Values | null) => void
+): FieldRenderer =>
   pickBox({
+    onPick,
     channel: "stock.vehicle",
     filters: { status: ["in_stock"] },
     labelOf: (row) => `${String(row["plate"])} · ${String(row["title"])}`,
     known,
   });
-const tradeinBox = (known: Named | null): FieldRenderer =>
+const tradeinBox = (
+  known: Named | null,
+  onPick: (row: Values | null) => void = () => undefined
+): FieldRenderer =>
   pickBox({
+    onPick,
     channel: "stock.appraisal",
     filters: { state: ["open", "expired"], purpose: ["tradein"] },
     labelOf: (row) =>
@@ -69,6 +77,7 @@ const NewDealDialog = ({
   readonly onSaved: (id: string) => void;
 }): ReactElement => {
   const { vehicle, buyer } = start;
+  const price = useFollowing(vehicle?.price ?? null);
   return (
     <ProgramRecordDialog
       record="deal"
@@ -82,7 +91,12 @@ const NewDealDialog = ({
       title={vehicle === undefined ? "Satış aç" : `Satış aç · ${vehicle.name}`}
       submitLabel="Satışı aç"
       renderField={{
-        vehicle: vehicleBox(vehicle ?? null),
+        vehicle: vehicleBox(vehicle ?? null, (row) => {
+          // The list price came with the vehicle of the page; another one brings its own.
+          if (vehicle !== undefined)
+            price.follow((row?.["list_price"] ?? null) as number | null);
+        }),
+        price: price.box,
         buyer: customerBox(buyer ?? null),
         tradein: tradeinBox(null),
       }}
@@ -105,20 +119,33 @@ const EditDealDialog = ({
 }: DialogProps & {
   readonly deal: Deal;
   readonly tradein: Named | null;
-}): ReactElement => (
-  <ProgramRecordDialog
-    record="deal"
-    row={deal}
-    fields={FORM_FIELDS.deal}
-    title={`Satışı düzenle · ${deal.plate}`}
-    renderField={{ tradein: tradeinBox(tradein) }}
-    onClose={onClose}
-    onSaved={() => {
-      toast.success("Satış güncellendi.");
-      onDone();
-    }}
-  />
-);
+}): ReactElement => {
+  const worth = useFollowing(deal.tradein_value);
+  return (
+    <ProgramRecordDialog
+      record="deal"
+      row={deal}
+      fields={FORM_FIELDS.deal}
+      title={`Satışı düzenle · ${deal.plate}`}
+      renderField={{
+        // The value is of the vehicle it was agreed for: another one is asked its own.
+        tradein: tradeinBox(tradein, (row) =>
+          worth.follow(
+            row !== null && row["id"] === tradein?.id
+              ? deal.tradein_value
+              : null
+          )
+        ),
+        tradein_value: worth.box,
+      }}
+      onClose={onClose}
+      onSaved={() => {
+        toast.success("Satış güncellendi.");
+        onDone();
+      }}
+    />
+  );
+};
 
 /** Kredi sonucu: what the bank said; approved, the sale goes on to the notary's day. */
 const CreditDialog = ({

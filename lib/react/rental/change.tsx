@@ -81,6 +81,7 @@ const ExtendDialog = ({
       submitLabel="Uzat"
       isSubmitting={save.isSaving}
       isDirty={typed !== null || reason !== ""}
+      reads={[preview]}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(() =>
@@ -103,7 +104,7 @@ const ExtendDialog = ({
           <Field
             label="Yeni dönüş"
             isRequired
-            error={save.fieldError("endsAt") ?? preview.error ?? undefined}
+            error={save.fieldError("endsAt")}
           >
             {(props) => (
               <DateField
@@ -205,6 +206,7 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
       submitLabel="Değiştir"
       isSubmitting={save.isSaving}
       isDirty={vehicle !== null || reason !== "" || from.km !== null}
+      reads={[free]}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(() =>
@@ -271,7 +273,8 @@ const SwapDialog = ({ rental, onClose, onDone }: ChangeProps): ReactElement => {
           onChange={(id) => {
             setVehicle(id);
             const km = rows.find((row) => row.id === id)?.km ?? null;
-            setTo({ ...to, km });
+            // A km said to be right was the other vehicle's.
+            setTo({ ...to, km, isKmSure: false });
           }}
         />
         <LookFields look={to} onChange={setTo} errors={errorsOf("to")} />

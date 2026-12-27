@@ -43,6 +43,7 @@ import {
 import type { Named } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import type { Route, WantedTab } from "../routes";
+import { Unread } from "../parts/reads";
 import { readOnlyAs } from "../parts/record-table";
 
 /** A wanted vehicle as `wanted.wanted:list` answers it. */
@@ -152,7 +153,11 @@ const TellDialog = ({
     () => call<Named & { phone: string | null }>("party.account:get", customer),
     [customer]
   );
-  return card.data === null ? null : (
+  if (card.data === null)
+    return (
+      <Unread title="Mesaj yaz" read={card} onClose={() => onClose(false)} />
+    );
+  return (
     <Message
       to={{
         name: card.data.name,

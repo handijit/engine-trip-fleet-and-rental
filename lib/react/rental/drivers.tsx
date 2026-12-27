@@ -1,14 +1,20 @@
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import { CUSTOMER } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
   Button,
   FormGrid,
   FormGridItem,
+  toast,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
+import { useEffect, useRef } from "react";
 
 import type { CustomerCard } from "../dialogs/customer";
 import { CustomerField, dayText, TextField } from "../kit";
@@ -89,7 +95,7 @@ const DriverFields = ({
   readonly pickupOn: string;
   readonly errors: Errors;
   readonly onChange: (driver: Driver) => void;
-  /** What the class's limits say of them, each time it is asked. */
+  /** What the class's limits say of them; null until it is said. */
   readonly onChecked: (answer: Eligibility | null) => void;
   readonly onRemove?: () => void;
 }): ReactElement => {
@@ -99,29 +105,52 @@ const DriverFields = ({
     !isBlank(facts["birth_date"]) &&
     !isBlank(facts["licence_class"]) &&
     !isBlank(facts["licence_issued_on"]);
-  const check = useLoad(async () => {
-    const said = isWhole
-      ? await call<Eligibility>("rental.eligibility.check", {
-          vehicleClass,
-          birthOn: facts["birth_date"],
-          licenceClass: facts["licence_class"],
-          licenceIssuedOn: facts["licence_issued_on"],
-          licenceValidUntil: facts["licence_valid_until"] ?? null,
-          pickupOn,
-        })
-      : null;
-    onChecked(said);
-    return said;
-  }, [
-    vehicleClass,
-    pickupOn,
-    isWhole,
-    facts["birth_date"],
-    facts["licence_class"],
-    facts["licence_issued_on"],
-    facts["licence_valid_until"],
-  ]);
-  const answer = check.data;
+  const check = useLoad(
+    () =>
+      isWhole
+        ? call<Eligibility>("rental.eligibility.check", {
+            vehicleClass,
+            birthOn: facts["birth_date"],
+            licenceClass: facts["licence_class"],
+            licenceIssuedOn: facts["licence_issued_on"],
+            licenceValidUntil: facts["licence_valid_until"] ?? null,
+            pickupOn,
+          })
+        : Promise.resolve(null),
+    [
+      vehicleClass,
+      pickupOn,
+      isWhole,
+      facts["birth_date"],
+      facts["licence_class"],
+      facts["licence_issued_on"],
+      facts["licence_valid_until"],
+    ]
+  );
+  // What was said of another licence, class or day is not said of this one.
+  const answer = check.isLoading ? null : check.data;
+  useEffect(() => {
+    onChecked(answer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each answer
+  }, [answer]);
+  const turn = useRef(0);
+  /** Another driver: nothing of the one before stays, and only the last one chosen is written. */
+  const choose = async (chosen: Named | null): Promise<void> => {
+    turn.current += 1;
+    const mine = turn.current;
+    const empty = { ...driver, facts: {}, overrideReason: "", isKnown: false };
+    onChange({ ...empty, customer: chosen });
+    if (chosen === null) return;
+    try {
+      const card = await call<CustomerCard>("party.account:get", chosen.id);
+      if (mine === turn.current)
+        onChange({ ...driverOf(card), key: driver.key });
+    } catch (cause) {
+      if (mine !== turn.current) return;
+      onChange({ ...empty, customer: null });
+      toast.error(sayError(cause));
+    }
+  };
   // Something of the card is wrong: its fields are opened.
   const hasError = FACTS.some((name) => errors[name] !== undefined);
   return (
@@ -134,15 +163,7 @@ const DriverFields = ({
             isRequired
             value={customer}
             error={errors["customer"]}
-            onChange={(chosen) => {
-              if (chosen === null)
-                onChange({ ...driver, customer: null, isKnown: false });
-              else
-                void call<CustomerCard>("party.account:get", chosen.id).then(
-                  (card) => onChange({ ...driverOf(card), key: driver.key }),
-                  () => onChange({ ...driver, customer: chosen })
-                );
-            }}
+            onChange={(chosen) => void choose(chosen)}
           />
         </FormGridItem>
       </FormGrid>

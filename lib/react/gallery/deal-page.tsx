@@ -43,6 +43,7 @@ import {
   useOpen,
 } from "../kit";
 import { FilesTab, MissingPapers } from "../parts/files";
+import { useAsked } from "../parts/reads";
 import type { Route } from "../routes";
 import type { DealDetail } from "./deal";
 import { dealSource, isByCredit } from "./deal";
@@ -102,6 +103,7 @@ const DealPage = ({
   );
   const data = load.data;
   const deal = data?.deal ?? null;
+  const shown = useAsked(dialog, load.isLoading);
   const close = (): void => {
     setDialog(null);
     // Coming back to the page does not ask again.
@@ -272,13 +274,13 @@ const DealPage = ({
       />
       {data === null ||
       deal === null ||
-      dialog === null ? null : typeof dialog === "object" ? (
+      shown === null ? null : typeof shown === "object" ? (
         <PaymentDialog
-          movement={dialog.payment}
+          movement={shown.payment}
           onClose={close}
           onChanged={changed}
         />
-      ) : dialog === "collect" ? (
+      ) : shown === "collect" ? (
         <CollectFor
           source={dealSource(id)}
           name={deal.buyer_name}
@@ -293,9 +295,9 @@ const DealPage = ({
           onClose={close}
           onCollected={changed}
         />
-      ) : dialog === "credit" ? (
+      ) : shown === "credit" ? (
         <CreditDialog deal={deal} onClose={close} onDone={changed} />
-      ) : dialog === "deliver" ? (
+      ) : shown === "deliver" ? (
         <DeliverDialog
           deal={deal}
           km={data.vehicle.km}
@@ -306,7 +308,7 @@ const DealPage = ({
             land({ view: "deal", id, tab: "shares" }, "replace");
           }}
         />
-      ) : dialog === "edit" ? (
+      ) : shown === "edit" ? (
         <EditDealDialog
           deal={deal}
           tradein={
@@ -322,7 +324,7 @@ const DealPage = ({
           onClose={close}
           onDone={changed}
         />
-      ) : dialog === "cancel" ? (
+      ) : shown === "cancel" ? (
         <CancelDealDialog
           deal={deal}
           advance={data.money.advance}

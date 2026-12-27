@@ -2,6 +2,7 @@ import { formatDay, formatMoney, formatPct } from "@handijitcom/app-kit";
 import {
   ContentCard,
   LeaveQuestion,
+  PatternState,
   RecordPage,
   Reference,
   TableCard,
@@ -62,6 +63,7 @@ import { WaitingFor } from "../gallery/wanted";
 import { DamageTab } from "../parts/damage";
 import { ExpenseDialog, ExpensesTab } from "../parts/expenses";
 import { FilesTab, MissingPapers } from "../parts/files";
+import { useAsked } from "../parts/reads";
 import type { Route } from "../routes";
 import { stockBadge } from "./StockPage";
 import type { StockRow } from "./StockPage";
@@ -169,6 +171,7 @@ const StockVehiclePage = ({
   }, [id, round]);
   const row = load.data?.row ?? null;
   const summary = load.data?.summary ?? null;
+  const shown = useAsked(dialog, load.isLoading);
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
@@ -176,10 +179,12 @@ const StockVehiclePage = ({
   };
   const copyListing = (): Promise<void> =>
     act(async () => {
-      const { text } = await call<{ text: string }>("stock.listing.text", {
-        vehicle: id,
-      });
-      await copyText(row?.listing_text ?? text);
+      // What it says now, not what the page was drawn with.
+      const [{ listing_text: own }, { text }] = await Promise.all([
+        call<StockVehicle>("stock.vehicle:get", id),
+        call<{ text: string }>("stock.listing.text", { vehicle: id }),
+      ]);
+      await copyText(own ?? text);
     });
   const isHere = row?.status === "in_stock" || row?.status === "reserved";
   const isConsigned = row?.ownership === "consignment";
@@ -384,14 +389,14 @@ const StockVehiclePage = ({
           },
         ]}
       />
-      {row === null || dialog === null ? null : dialog === "expense" ? (
+      {row === null || shown === null ? null : shown === "expense" ? (
         <ExpenseDialog
           vehicle={row.vehicle}
           plate={row.plate}
           onClose={close}
           onSaved={changed}
         />
-      ) : dialog === "deal" ? (
+      ) : shown === "deal" ? (
         <NewDealDialog
           start={{
             vehicle: {
@@ -403,9 +408,9 @@ const StockVehiclePage = ({
           onClose={close}
           onSaved={(saved) => land({ view: "deal", id: saved, isNew: true })}
         />
-      ) : dialog === "return" ? (
+      ) : shown === "return" ? (
         <ReturnDialog vehicle={row} onClose={close} onSaved={changed} />
-      ) : dialog === "remove" ? (
+      ) : shown === "remove" ? (
         <AskFirst
           title={`${row.plate} stoktan silinsin mi?`}
           description="Yanlış girilen araç içindir. Alış borcu satanın hesabından düşer; masrafı olan araç silinmez."
@@ -421,8 +426,8 @@ const StockVehiclePage = ({
         <ProgramRecordDialog
           record="stock_vehicle"
           row={row}
-          fields={FORMS[dialog].fields}
-          title={`${FORMS[dialog].title} · ${row.plate}`}
+          fields={FORMS[shown].fields}
+          title={`${FORMS[shown].title} · ${row.plate}`}
           onClose={close}
           onSaved={changed}
         />
@@ -798,7 +803,7 @@ const InterestsTab = ({
               labels: {
                 placeholder: "Müşteri seçin ya da yazın",
                 searchPlaceholder: "Ad ya da telefon",
-                emptyMessage: "Kaydı yok; yazarak ekleyin.",
+                emptyMessage: customers.error ?? "Kaydı yok; yazarak ekleyin.",
               },
               freeLabel: "Yazdığınız gibi eklenir",
               onSave: (row, value, option) =>
@@ -904,6 +909,7 @@ const ListingTab = ({
               type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
+              reads={row.listing_text === null ? [listing] : []}
               disabled={text === ""}
               onClick={() => act(() => copyText(text))}
             >
@@ -913,7 +919,13 @@ const ListingTab = ({
         }
         testId="listing"
       >
-        <p className="trip-listing">{text}</p>
+        <PatternState
+          isLoading={text === "" && listing.isLoading}
+          error={row.listing_text === null ? listing.error : null}
+          onRetry={listing.reload}
+        >
+          <p className="trip-listing">{text}</p>
+        </PatternState>
       </ContentCard>
       <ContentCard
         title="İlan ve tanıtım kartı"

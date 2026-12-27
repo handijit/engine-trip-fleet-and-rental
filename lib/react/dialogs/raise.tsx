@@ -115,7 +115,8 @@ const RaiseDialog = ({
       isSubmitDisabled={isReady && raised.length === 0}
       submitDisabledReason="Bu seçimle değişen fiyat yok."
       isDirty={size !== null}
-      error={save.error ?? (isReady ? preview.error : null)}
+      reads={[preview]}
+      error={save.error}
       onSubmit={async () => {
         setAsked(true);
         if (!isReady) return;

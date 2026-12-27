@@ -1,6 +1,7 @@
 import {
   ContentCard,
   LeaveQuestion,
+  PatternState,
   useAppKit,
   WriteButton,
   WriteFormDialog,
@@ -248,7 +249,7 @@ const DamageTab = ({
           <WriteButton
             type="button"
             variant={UIVariant.SECONDARY}
-            disabled={load.data === null}
+            reads={[load]}
             onClick={() => setEditing(true)}
           >
             Krokiyi düzenle
@@ -256,7 +257,15 @@ const DamageTab = ({
         }
         testId="damage"
       >
-        {load.data !== null && (
+        {load.data === null ? (
+          <PatternState
+            isLoading={load.error === null}
+            error={load.error}
+            onRetry={load.reload}
+          >
+            {null}
+          </PatternState>
+        ) : (
           <>
             <DamageSketch body={body} marks={open} />
             <DamageList

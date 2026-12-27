@@ -176,6 +176,8 @@ const contractInput = z
     coverDeductible: z.number().int().min(0).default(0),
     personalAccident: z.boolean().default(false),
     vehicle: id,
+    /** The class the vehicle was chosen from: one of another class is refused. */
+    vehicleClass: id.nullable().default(null),
     /** The class it is priced by, when a higher one is given for the same price. */
     priceClass: id.nullable().default(null),
     startsAt: wallTime,
@@ -430,6 +432,12 @@ const contractOperations = (
     if (vehicle === null)
       throw tripError("NOT_FOUND", "Araç bulunamadı.", "vehicle");
     const vehicleClass = vehicle["vehicle_class"] as string;
+    if (input.vehicleClass !== null && input.vehicleClass !== vehicleClass)
+      throw tripError(
+        "CONFLICT",
+        "Seçilen araç bu sınıfta değil; aracı yeniden seçin.",
+        "vehicle"
+      );
     const booking =
       input.reservation === null
         ? null

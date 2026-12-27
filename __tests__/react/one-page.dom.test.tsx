@@ -210,6 +210,12 @@ describe("one page", { timeout: 60_000 }, () => {
     show({ world }, { view: "rental-new" });
     await screen.findByTestId("rental-new");
     expect(isClosed("Ek kalemler ve diğer koşullar")).toBe(true);
+    // It takes the press once what it is written from is read.
+    await waitFor(() => {
+      const save = screen.getByRole("button", { name: "Sözleşmeyi kaydet" });
+      expect(save.getAttribute("aria-disabled")).not.toBe("true");
+      expect((save as HTMLButtonElement).disabled).toBe(false);
+    });
     press("Sözleşmeyi kaydet");
     await screen.findByText("Araç sınıfını seçin.");
     screen.getByText("Kiracıyı seçin.");

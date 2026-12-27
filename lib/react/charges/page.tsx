@@ -45,6 +45,7 @@ import {
 import type { Page } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import type { ListTab } from "../parts/list";
+import { Unread } from "../parts/reads";
 import type { Rental } from "../rental/types";
 import type { ChargesTab, Route } from "../routes";
 
@@ -247,7 +248,8 @@ const ChargeMessage = ({
     () => call<Rental>("rental.contract.detail", { contract: charge.contract }),
     [charge.contract]
   );
-  if (load.data === null) return null;
+  if (load.data === null)
+    return <Unread title="Mesaj yaz" read={load} onClose={onClose} />;
   const { name, phone } = load.data.customer;
   return (
     <Message
@@ -661,6 +663,13 @@ const ChargesPage = ({
         ]}
         testId="charges"
       />
+      {opened === null && !hasClosed && (
+        <Unread
+          title="Ceza ya da geçiş"
+          read={asked}
+          onClose={() => setHasClosed(true)}
+        />
+      )}
       {shown !== null && (
         <ChargePanel
           key={shown.id}

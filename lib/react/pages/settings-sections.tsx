@@ -1,5 +1,9 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { WholeNumberInput, WriteButton } from "@handijitcom/app-kit/react";
+import {
+  PatternState,
+  WholeNumberInput,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
 import {
   RecordListSettings,
   useVatRateHint,
@@ -8,7 +12,10 @@ import {
   useLoad,
   useSettingsForm,
 } from "@handijitcom/app-kit/program-react";
-import type { SettingsSectionState } from "@handijitcom/app-kit/program-react";
+import type {
+  SettingsForm,
+  SettingsSectionState,
+} from "@handijitcom/app-kit/program-react";
 import {
   EXTRA_PER,
   LISTING_MARKS,
@@ -28,7 +35,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Fragment, useState } from "react";
 
 import { act, labelIn, MoneyField, moneyText } from "../kit";
@@ -121,6 +128,23 @@ const STOCK_NUMBERS: readonly NumberSetting[] = [
   },
 ];
 
+/** A section's fields once its settings are read; a failure says so, with a retry. */
+const Read = ({
+  from: { form, loadError, reload },
+  children,
+}: {
+  readonly from: Pick<SettingsForm<unknown>, "form" | "loadError" | "reload">;
+  readonly children: ReactNode;
+}): ReactElement => (
+  <PatternState
+    isLoading={form === null && loadError === null}
+    error={loadError}
+    onRetry={reload}
+  >
+    {children}
+  </PatternState>
+);
+
 type NumberForm = Readonly<Record<string, string>>;
 
 const NumberFields = ({
@@ -185,12 +209,14 @@ const useNumberSettings = (
     isSaving: settings.isSaving,
     onSave: settings.save,
     content: (
-      <NumberFields
-        fields={fields}
-        form={settings.form}
-        errors={settings.errors}
-        onChange={settings.setForm}
-      />
+      <Read from={settings}>
+        <NumberFields
+          fields={fields}
+          form={settings.form}
+          errors={settings.errors}
+          onChange={settings.setForm}
+        />
+      </Read>
     ),
   };
 };
@@ -214,30 +240,32 @@ const useRentalSettings = (): SettingsSectionState => {
     isSaving: settings.isSaving,
     onSave: settings.save,
     content: (
-      <FormGrid>
-        <FormGridItem span={12}>
-          <NumberFields
-            fields={RENTAL_NUMBERS}
-            form={settings.form}
-            errors={settings.errors}
-            onChange={settings.setForm}
-          />
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <MoneyField
-            label="Yakıtın litre fiyatı"
-            hint="Eksik yakıt bu fiyatla önerilir; iadede değiştirebilirsiniz."
-            value={Number(settings.form?.[price] ?? 0)}
-            onChange={(kurus) =>
-              settings.setForm({
-                ...settings.form,
-                [price]: String(kurus ?? 0),
-              })
-            }
-            error={settings.errors[price]}
-          />
-        </FormGridItem>
-      </FormGrid>
+      <Read from={settings}>
+        <FormGrid>
+          <FormGridItem span={12}>
+            <NumberFields
+              fields={RENTAL_NUMBERS}
+              form={settings.form}
+              errors={settings.errors}
+              onChange={settings.setForm}
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <MoneyField
+              label="Yakıtın litre fiyatı"
+              hint="Eksik yakıt bu fiyatla önerilir; iadede değiştirebilirsiniz."
+              value={Number(settings.form?.[price] ?? 0)}
+              onChange={(kurus) =>
+                settings.setForm({
+                  ...settings.form,
+                  [price]: String(kurus ?? 0),
+                })
+              }
+              error={settings.errors[price]}
+            />
+          </FormGridItem>
+        </FormGrid>
+      </Read>
     ),
   };
 };
@@ -262,25 +290,29 @@ const useChecklistSettings = (): SettingsSectionState => {
     isSaving: settings.isSaving,
     onSave: settings.save,
     content: (
-      <Field
-        label="Kontrol edilecekler"
-        hint="Her satıra bir madde. Teslimde ve iadede kiracıyla birlikte işaretlenir, tutanağa yazılır."
-        error={
-          settings.errors[key] ??
-          Object.entries(settings.errors).find(([field]) =>
-            field.startsWith(key)
-          )?.[1]
-        }
-      >
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={10}
-            value={settings.form?.text ?? ""}
-            onChange={(event) => settings.setForm({ text: event.target.value })}
-          />
-        )}
-      </Field>
+      <Read from={settings}>
+        <Field
+          label="Kontrol edilecekler"
+          hint="Her satıra bir madde. Teslimde ve iadede kiracıyla birlikte işaretlenir, tutanağa yazılır."
+          error={
+            settings.errors[key] ??
+            Object.entries(settings.errors).find(([field]) =>
+              field.startsWith(key)
+            )?.[1]
+          }
+        >
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={10}
+              value={settings.form?.text ?? ""}
+              onChange={(event) =>
+                settings.setForm({ text: event.target.value })
+              }
+            />
+          )}
+        </Field>
+      </Read>
     ),
   };
 };
@@ -332,21 +364,30 @@ const useFirmSettings = (): SettingsSectionState => {
     content: (
       <FormGrid>
         <FormGridItem span={12}>{company.content}</FormGridItem>
-        {fields.map(({ key, label, hint }) => (
-          <FormGridItem key={key} span={6}>
-            <Field label={label} hint={hint} error={own.errors[key]}>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={own.form?.[key] ?? ""}
-                  onChange={(event) =>
-                    own.setForm({ ...own.form, [key]: event.target.value })
-                  }
-                />
-              )}
-            </Field>
-          </FormGridItem>
-        ))}
+        <FormGridItem span={12}>
+          <Read from={own}>
+            <FormGrid>
+              {fields.map(({ key, label, hint }) => (
+                <FormGridItem key={key} span={6}>
+                  <Field label={label} hint={hint} error={own.errors[key]}>
+                    {(props) => (
+                      <Input
+                        {...props}
+                        value={own.form?.[key] ?? ""}
+                        onChange={(event) =>
+                          own.setForm({
+                            ...own.form,
+                            [key]: event.target.value,
+                          })
+                        }
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+              ))}
+            </FormGrid>
+          </Read>
+        </FormGridItem>
       </FormGrid>
     ),
   };
@@ -377,37 +418,39 @@ const useStockSettings = (): SettingsSectionState => {
     isSaving: settings.isSaving,
     onSave: settings.save,
     content: (
-      <FormGrid>
-        <FormGridItem span={12}>
-          <NumberFields
-            fields={STOCK_NUMBERS}
-            form={settings.form}
-            errors={settings.errors}
-            onChange={settings.setForm}
-          />
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <Field
-            label="İlan metni"
-            hint={`Araçtan doldurulan alanlar: ${LISTING_MARKS.map((mark) => `{${mark}}`).join(" ")}. Boş olan alan ilana yazılmaz.`}
-            error={settings.errors[key]}
-          >
-            {(props) => (
-              <Textarea
-                {...props}
-                rows={8}
-                value={settings.form?.[key] ?? ""}
-                onChange={(event) =>
-                  settings.setForm({
-                    ...settings.form,
-                    [key]: event.target.value,
-                  })
-                }
-              />
-            )}
-          </Field>
-        </FormGridItem>
-      </FormGrid>
+      <Read from={settings}>
+        <FormGrid>
+          <FormGridItem span={12}>
+            <NumberFields
+              fields={STOCK_NUMBERS}
+              form={settings.form}
+              errors={settings.errors}
+              onChange={settings.setForm}
+            />
+          </FormGridItem>
+          <FormGridItem span={12}>
+            <Field
+              label="İlan metni"
+              hint={`Araçtan doldurulan alanlar: ${LISTING_MARKS.map((mark) => `{${mark}}`).join(" ")}. Boş olan alan ilana yazılmaz.`}
+              error={settings.errors[key]}
+            >
+              {(props) => (
+                <Textarea
+                  {...props}
+                  rows={8}
+                  value={settings.form?.[key] ?? ""}
+                  onChange={(event) =>
+                    settings.setForm({
+                      ...settings.form,
+                      [key]: event.target.value,
+                    })
+                  }
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        </FormGrid>
+      </Read>
     ),
   };
 };
@@ -563,108 +606,110 @@ const useSeasonSettings = (): SettingsSectionState => {
     isSaving: settings.isSaving,
     onSave: settings.save,
     content: (
-      <FormGrid>
-        {seasons.length === 0 && (
+      <Read from={settings}>
+        <FormGrid>
+          {seasons.length === 0 && (
+            <FormGridItem span={12}>
+              <p>
+                Sezon yok; fiyatlar bütün yıl aynıdır. Sezon eklerseniz fiyat
+                listesinde o günler için ayrı satır açılır.
+              </p>
+            </FormGridItem>
+          )}
+          {seasons.map((season, index) => (
+            <Fragment key={season.code}>
+              <FormGridItem span={3}>
+                <Field label="Sezon" error={errorOf(index, "name")}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      value={season.name}
+                      onChange={(event) =>
+                        change(index, { name: event.target.value })
+                      }
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              <FormGridItem span={3}>
+                <Field label="İlk gün" error={errorOf(index, "from")}>
+                  {(props) => (
+                    <DateField
+                      {...props}
+                      value={season.from === "" ? "" : dateOf(season.from)}
+                      onChange={(event) =>
+                        change(index, {
+                          from: dayOf(event.target.value, isYearly(season)),
+                        })
+                      }
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              <FormGridItem span={3}>
+                <Field label="Son gün" error={errorOf(index, "to")}>
+                  {(props) => (
+                    <DateField
+                      {...props}
+                      value={season.to === "" ? "" : dateOf(season.to)}
+                      onChange={(event) =>
+                        change(index, {
+                          to: dayOf(event.target.value, isYearly(season)),
+                        })
+                      }
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              <FormGridItem span={3}>
+                <div className="trip-season-end">
+                  <Checkbox
+                    label="Her yıl"
+                    checked={isYearly(season)}
+                    onChange={(event) => {
+                      const yearly = event.target.checked;
+                      change(index, {
+                        from: dayOf(dateOf(season.from), yearly),
+                        to: dayOf(dateOf(season.to), yearly),
+                      });
+                    }}
+                  />
+                  <WriteButton
+                    type="button"
+                    variant={UIVariant.SECONDARY}
+                    size={UISize.XSMALL}
+                    aria-label={`${season.name} sezonunu kaldır`}
+                    onClick={() =>
+                      settings.setForm(seasons.filter((_, at) => at !== index))
+                    }
+                  >
+                    Kaldır
+                  </WriteButton>
+                </div>
+              </FormGridItem>
+            </Fragment>
+          ))}
           <FormGridItem span={12}>
-            <p>
-              Sezon yok; fiyatlar bütün yıl aynıdır. Sezon eklerseniz fiyat
-              listesinde o günler için ayrı satır açılır.
-            </p>
+            <WriteButton
+              type="button"
+              variant={UIVariant.SECONDARY}
+              onClick={() =>
+                settings.setForm([
+                  ...seasons,
+                  {
+                    code: crypto.randomUUID().slice(0, 8),
+                    name: "",
+                    from: "06-15",
+                    to: "09-15",
+                  },
+                ])
+              }
+            >
+              Sezon ekle
+            </WriteButton>
           </FormGridItem>
-        )}
-        {seasons.map((season, index) => (
-          <Fragment key={season.code}>
-            <FormGridItem span={3}>
-              <Field label="Sezon" error={errorOf(index, "name")}>
-                {(props) => (
-                  <Input
-                    {...props}
-                    value={season.name}
-                    onChange={(event) =>
-                      change(index, { name: event.target.value })
-                    }
-                  />
-                )}
-              </Field>
-            </FormGridItem>
-            <FormGridItem span={3}>
-              <Field label="İlk gün" error={errorOf(index, "from")}>
-                {(props) => (
-                  <DateField
-                    {...props}
-                    value={season.from === "" ? "" : dateOf(season.from)}
-                    onChange={(event) =>
-                      change(index, {
-                        from: dayOf(event.target.value, isYearly(season)),
-                      })
-                    }
-                  />
-                )}
-              </Field>
-            </FormGridItem>
-            <FormGridItem span={3}>
-              <Field label="Son gün" error={errorOf(index, "to")}>
-                {(props) => (
-                  <DateField
-                    {...props}
-                    value={season.to === "" ? "" : dateOf(season.to)}
-                    onChange={(event) =>
-                      change(index, {
-                        to: dayOf(event.target.value, isYearly(season)),
-                      })
-                    }
-                  />
-                )}
-              </Field>
-            </FormGridItem>
-            <FormGridItem span={3}>
-              <div className="trip-season-end">
-                <Checkbox
-                  label="Her yıl"
-                  checked={isYearly(season)}
-                  onChange={(event) => {
-                    const yearly = event.target.checked;
-                    change(index, {
-                      from: dayOf(dateOf(season.from), yearly),
-                      to: dayOf(dateOf(season.to), yearly),
-                    });
-                  }}
-                />
-                <WriteButton
-                  type="button"
-                  variant={UIVariant.SECONDARY}
-                  size={UISize.XSMALL}
-                  aria-label={`${season.name} sezonunu kaldır`}
-                  onClick={() =>
-                    settings.setForm(seasons.filter((_, at) => at !== index))
-                  }
-                >
-                  Kaldır
-                </WriteButton>
-              </div>
-            </FormGridItem>
-          </Fragment>
-        ))}
-        <FormGridItem span={12}>
-          <WriteButton
-            type="button"
-            variant={UIVariant.SECONDARY}
-            onClick={() =>
-              settings.setForm([
-                ...seasons,
-                {
-                  code: crypto.randomUUID().slice(0, 8),
-                  name: "",
-                  from: "06-15",
-                  to: "09-15",
-                },
-              ])
-            }
-          >
-            Sezon ekle
-          </WriteButton>
-        </FormGridItem>
-      </FormGrid>
+        </FormGrid>
+      </Read>
     ),
   };
 };

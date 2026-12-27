@@ -1,5 +1,5 @@
 import { CollectDialog, WriteFormDialog } from "@handijitcom/app-kit/react";
-import type { PaymentMethod } from "@handijitcom/app-kit/react";
+import type { FormRead, PaymentMethod } from "@handijitcom/app-kit/react";
 import {
   useEngine,
   useFormSave,
@@ -20,6 +20,7 @@ import { useState } from "react";
 
 import { CustomerField, METHOD_OF, MoneyField, NO_CASH } from "../kit";
 import type { Named } from "../kit";
+import { Unread } from "../parts/reads";
 
 const METHODS: readonly { value: PaymentMethod; label: string }[] = [
   { value: "cash", label: "Nakit" },
@@ -83,6 +84,21 @@ const MethodField = ({
 /** What an account says before money is taken from it (`party.account.state`). */
 type Owing = { readonly balance: number; readonly isCashTaken: boolean };
 
+/** What the customer just chosen owes or is owed; nothing while it is read. */
+const useAccount = (
+  customer: Named | null
+): { readonly read: FormRead; readonly said: Owing | null } => {
+  const { call } = useEngine();
+  const read = useLoad(
+    () =>
+      customer === null
+        ? Promise.resolve(null)
+        : call<Owing>("party.account.state", { customer: customer.id }),
+    [customer?.id]
+  );
+  return { read, said: read.isLoading ? null : read.data };
+};
+
 /** Tahsil et: for a record its own debt closes first, for a customer the oldest. */
 const CollectFor = ({
   customer = null,
@@ -116,6 +132,10 @@ const CollectFor = ({
     [customer]
   );
   if (account.isLoading) return <></>;
+  if (account.error !== null)
+    return (
+      <Unread title={`${verb} · ${name}`} read={account} onClose={onClose} />
+    );
   const ways =
     methods ?? (account.data?.isCashTaken === false ? NO_CASH : null);
   return (
@@ -154,9 +174,13 @@ const CollectAny = ({
   const { call, term } = useEngine();
   const say = usePaper();
   const [customer, setCustomer] = useState<Named | null>(null);
-  const [amount, setAmount] = useState<number | null>(null);
-  const [method, setMethod] = useState<PaymentMethod>("cash");
-  const [isCashTaken, setCashTaken] = useState(true);
+  // Undefined until it is typed: what the chosen customer owes.
+  const [typed, setTyped] = useState<number | null | undefined>();
+  const [way, setMethod] = useState<PaymentMethod>("cash");
+  const account = useAccount(customer);
+  const { balance = 0, isCashTaken = true } = account.said ?? {};
+  const amount = typed === undefined ? (balance > 0 ? balance : null) : typed;
+  const method = way === "cash" && !isCashTaken ? "card" : way;
   const save = useFormSave(["customer", "amount", "method"]);
   return (
     <WriteFormDialog
@@ -165,7 +189,8 @@ const CollectAny = ({
       title="Tahsil et"
       submitLabel="Tahsil et"
       isSubmitting={save.isSaving}
-      isDirty={customer !== null || amount !== null}
+      isDirty={customer !== null || typed !== undefined}
+      reads={[account.read]}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
@@ -188,21 +213,7 @@ const CollectAny = ({
             isRequired
             value={customer}
             error={save.fieldError("customer")}
-            onChange={(chosen) => {
-              setCustomer(chosen);
-              if (chosen !== null)
-                void call<Owing>("party.account.state", {
-                  customer: chosen.id,
-                }).then(
-                  ({ balance, isCashTaken: isTaken }) => {
-                    setAmount(balance > 0 ? balance : null);
-                    setCashTaken(isTaken);
-                    if (!isTaken)
-                      setMethod((way) => (way === "cash" ? "card" : way));
-                  },
-                  () => undefined
-                );
-            }}
+            onChange={setCustomer}
           />
         </FormGridItem>
         <FormGridItem span={12}>
@@ -210,7 +221,7 @@ const CollectAny = ({
             label="Tutar"
             isRequired
             value={amount}
-            onChange={setAmount}
+            onChange={setTyped}
             error={save.fieldError("amount")}
           />
         </FormGridItem>
@@ -242,7 +253,12 @@ const PayDialog = ({
   const { call } = useEngine();
   const say = usePaper();
   const [customer, setCustomer] = useState<Named | null>(given);
-  const [amount, setAmount] = useState<number | null>(suggested);
+  // Undefined until it is typed: what the chosen one is owed.
+  const [typed, setTyped] = useState<number | null | undefined>();
+  const account = useAccount(given === null ? customer : null);
+  const owed = -(account.said?.balance ?? 0);
+  const proposed = given === null ? (owed > 0 ? owed : null) : suggested;
+  const amount = typed === undefined ? proposed : typed;
   const [method, setMethod] = useState<PaymentMethod>("transfer");
   const [note, setNote] = useState("");
   const save = useFormSave(["customer", "amount", "method", "note"]);
@@ -253,7 +269,8 @@ const PayDialog = ({
       title={given === null ? "Ödeme yap" : `Ödeme yap · ${given.name}`}
       submitLabel="Ödemeyi yaz"
       isSubmitting={save.isSaving}
-      isDirty={customer !== given || amount !== suggested || note !== ""}
+      isDirty={customer !== given || typed !== undefined || note !== ""}
+      reads={[account.read]}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
@@ -279,16 +296,7 @@ const PayDialog = ({
               hint="Yalnız borcunuz olan kişiye ödeme yazılır."
               value={customer}
               error={save.fieldError("customer")}
-              onChange={(chosen) => {
-                setCustomer(chosen);
-                if (chosen !== null)
-                  void call<{ balance: number }>("party.account.state", {
-                    customer: chosen.id,
-                  }).then(
-                    ({ balance }) => setAmount(balance < 0 ? -balance : null),
-                    () => undefined
-                  );
-              }}
+              onChange={setCustomer}
             />
           </FormGridItem>
         )}
@@ -297,7 +305,7 @@ const PayDialog = ({
             label="Tutar"
             isRequired
             value={amount}
-            onChange={setAmount}
+            onChange={setTyped}
             error={save.fieldError("amount")}
           />
         </FormGridItem>

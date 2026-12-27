@@ -6,6 +6,34 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-27
+
+Takes `@handijitcom/app-kit` 8.27.0, `@handijitcom/domain-treasury` 3.18.3 and
+`@handijitcom/domain-employee` 1.8.1 (a past month's account of a staff member stays as it was).
+
+### Fixed
+
+- What is chosen again no longer leaves what the choice before it had brought. A form saves only once what it is
+  written from is read; what could not be read is said, with "Yeniden dene".
+  - New rental: another class was saved with the vehicle, the km limit and the price of the class before it. The
+    contract now also refuses a vehicle of another class than the one asked for.
+  - New rental: with the renter changed, the one before stayed among the drivers; a driver whose card could not be
+    read was written with the identity of the driver before.
+  - "Tahsil et" and "Ödeme yap": the debt of the customer chosen before stayed in the amount.
+  - A sale opened from a vehicle keeps up with the vehicle chosen in it: the list price is the new one's until it is
+    typed over. Another trade-in asks its own value.
+  - "Uzat", "Toplu değiştir", "Araç değiştir", a deposit's cut, a merge and the end of a reservation wait for their
+    own numbers.
+  - An expense was written without VAT when the VAT rate could not be read; a maintenance plan with the usual
+    intervals instead of those in Kurallar.
+  - A charges file chosen after another one showed the first one's count and columns.
+- A page read again after a save opens no form over what it said before: an edit right after another was refused as
+  changed elsewhere. An appraisal's page shows it as it was just saved; a listing is copied as it is written now.
+- "Araç değiştir": a km that rose fast asked for the mark "Km doğru", which was never there to tick.
+- What could not be read is said where nothing, or something wrong, was shown: Bugün, the settings, the calendar's
+  classes, the damage sketch, the listing, an account before a collection, a message's customer, a linked charge. A
+  consumer's reservation could offer cash.
+
 ## [1.0.5] - 2026-12-27
 
 Takes `@handijitcom/app-kit` 8.25.2, `@handijitcom/ui` 4.26.1, `@handijitcom/engine-kit` 2.28.1,

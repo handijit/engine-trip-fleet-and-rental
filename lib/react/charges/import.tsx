@@ -158,7 +158,10 @@ const ChargesImportPage = (): ReactElement => {
       "replace"
     );
   };
-  const taken = (data?.counts.matched ?? 0) + (data?.counts.office ?? 0);
+  // The rows of the file or the columns before are not this one's.
+  const counts = preview.isLoading ? null : (data?.counts ?? null);
+  const taken = (counts?.matched ?? 0) + (counts?.office ?? 0);
+  const columnsNow = mapping ?? data?.mapping;
   return (
     <Wizard
       title="Ceza ve geçiş dosyası yükle"
@@ -220,13 +223,11 @@ const ChargesImportPage = (): ReactElement => {
         {
           id: "columns",
           label: "Sütun eşleme",
+          reads: [preview],
           validate: () =>
-            preview.error ??
-            (data === null
-              ? "Dosya okunuyor; birazdan yeniden deneyin."
-              : data.missing.length > 0
-                ? `Sütunu seçilmeyen alan var: ${data.missing.join(", ")}.`
-                : null),
+            data !== null && data.missing.length > 0
+              ? `Sütunu seçilmeyen alan var: ${data.missing.join(", ")}.`
+              : null,
           render: () => (
             <>
               <p>Eşleme hatırlanır; sonraki dosyada hazır gelir.</p>
@@ -245,10 +246,12 @@ const ChargesImportPage = (): ReactElement => {
                               label: header || `${String(at + 1)}. sütun`,
                             })),
                           ]}
-                          value={String(data?.mapping[key] ?? NONE)}
+                          value={String(columnsNow?.[key] ?? NONE)}
+                          // Until a new file's own columns are found the ones shown are the last file's.
+                          isDisabled={mapping === null && preview.isLoading}
                           onChange={(next) =>
                             setMapping({
-                              ...data?.mapping,
+                              ...columnsNow,
                               [key]: next === NONE ? null : Number(next),
                             })
                           }
@@ -264,10 +267,11 @@ const ChargesImportPage = (): ReactElement => {
         {
           id: "preview",
           label: "Önizleme",
+          reads: [preview],
           validate: () => (taken === 0 ? "Alınacak kayıt yok." : null),
           render: () =>
-            data === null ? (
-              <p>Okunuyor…</p>
+            data === null || preview.isLoading ? (
+              <p>{preview.error === null ? "Okunuyor…" : ""}</p>
             ) : (
               <>
                 <p className="trip-row-actions" data-testid="import-counts">

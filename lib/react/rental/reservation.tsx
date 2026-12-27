@@ -47,6 +47,7 @@ import {
   useOpen,
   wallText,
 } from "../kit";
+import { useAsked } from "../parts/reads";
 import type { Route } from "../routes";
 import { ReservationDialog } from "./ask";
 
@@ -143,6 +144,7 @@ const EndDialog = ({
       submitLabel={isCancel ? "İptal et" : "Gelmedi yaz"}
       isSubmitting={save.isSaving}
       isDirty={reason !== "" || cut !== null}
+      reads={[ending]}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(() =>
@@ -215,30 +217,27 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
   const open = useOpen();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
-  const load = useLoad(
-    () => call<Reservation>("rental.reservation:get", id),
-    [id, round]
-  );
-  const row = load.data;
-  // What the renter paid for one that ended waits to go back.
-  const account = useLoad(
-    () =>
-      row === null || row.customer === null || row.is_open
-        ? Promise.resolve(null)
-        : call<{ balance: number }>("party.account.state", {
-            customer: row.customer,
-          }),
-    [row?.customer, row?.is_open, round]
-  );
-  // A consumer is waited for by the regulation, which also keeps their rent out of the cash till.
-  const ending = useLoad(
-    () =>
-      row?.is_open === true
-        ? call<Ending>("rental.reservation.ending", { reservation: id })
-        : Promise.resolve(null),
-    [row?.is_open, round]
-  );
-  const back = -Math.min(0, account.data?.balance ?? 0);
+  const load = useLoad(async () => {
+    const reservation = await call<Reservation>("rental.reservation:get", id);
+    const { customer, is_open: isOpen } = reservation;
+    return {
+      row: reservation,
+      // What the renter paid for one that ended waits to go back.
+      account:
+        customer === null || isOpen
+          ? null
+          : await call<{ balance: number }>("party.account.state", {
+              customer,
+            }),
+      // A consumer is waited for by the regulation, which also keeps their rent out of the cash till.
+      ending: isOpen
+        ? await call<Ending>("rental.reservation.ending", { reservation: id })
+        : null,
+    };
+  }, [id, round]);
+  const row = load.data?.row ?? null;
+  const back = -Math.min(0, load.data?.account?.balance ?? 0);
+  const shown = useAsked(dialog, load.isLoading);
   const close = (): void => setDialog(null);
   const changed = (): void => {
     close();
@@ -414,9 +413,9 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
           },
         ]}
       />
-      {row === null || dialog === null ? null : dialog === "edit" ? (
+      {row === null || shown === null ? null : shown === "edit" ? (
         <ReservationDialog row={row} onClose={close} onSaved={changed} />
-      ) : dialog === "plate" ? (
+      ) : shown === "plate" ? (
         <ProgramRecordDialog
           record="reservation"
           row={row}
@@ -429,25 +428,27 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
             changed();
           }}
         />
-      ) : dialog === "collect" ? (
+      ) : shown === "collect" ? (
         <CollectFor
           source={{ type: TRIP_RECORD_TYPES.reservation, id }}
           name={row.contact_name}
           suggested={row.quoted_total ?? 0}
-          {...(ending.data?.heldUntil == null ? {} : { methods: NO_CASH })}
+          {...(load.data?.ending?.heldUntil == null
+            ? {}
+            : { methods: NO_CASH })}
           onClose={close}
           onCollected={changed}
         />
-      ) : dialog === "pay" ? (
+      ) : shown === "pay" ? (
         <PayDialog
           customer={{ id: row.customer as string, name: row.contact_name }}
           suggested={back}
           onClose={close}
           onPaid={changed}
         />
-      ) : dialog === "message" ? (
+      ) : shown === "message" ? (
         <Message to={reservationMessage(row)} onClose={close} />
-      ) : dialog === "remove" ? (
+      ) : shown === "remove" ? (
         <AskFirst
           title="Rezervasyon silinsin mi?"
           description="Yanlış girilen rezervasyon içindir. Vazgeçen müşteride İptal et'i kullanın; kaydı durur."
@@ -465,7 +466,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
       ) : (
         <EndDialog
           reservation={row}
-          kind={dialog}
+          kind={shown}
           onClose={close}
           onDone={changed}
         />

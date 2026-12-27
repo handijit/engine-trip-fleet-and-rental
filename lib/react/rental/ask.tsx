@@ -168,13 +168,16 @@ const AskDialog = ({
                 : undefined
             }
           />
-          {isAnswered && isWhole && answer.data !== null && (
-            <FormGridItem span={12}>
-              <p role="status">
-                {`${String(answer.data.filter(({ free }) => free > 0).length)} sınıfta boş araç var.`}
-              </p>
-            </FormGridItem>
-          )}
+          {isAnswered &&
+            isWhole &&
+            !answer.isLoading &&
+            answer.data !== null && (
+              <FormGridItem span={12}>
+                <p role="status">
+                  {`${String(answer.data.filter(({ free }) => free > 0).length)} sınıfta boş araç var.`}
+                </p>
+              </FormGridItem>
+            )}
           <FormGridItem span={12}>
             <PatternState
               isLoading={answer.data === null}

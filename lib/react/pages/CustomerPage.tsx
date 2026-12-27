@@ -54,6 +54,7 @@ import type { Wanted } from "../gallery/wanted";
 import { useLanding, act, dayText, Fact, labelIn } from "../kit";
 import type { Named } from "../kit";
 import { FilesTab } from "../parts/files";
+import { useAsked } from "../parts/reads";
 import { Related } from "../parts/related";
 import { contractColumns } from "../rental/list";
 import type { ContractRow } from "../rental/list";
@@ -149,6 +150,7 @@ const CustomerPage = ({
   }, [id, round]);
   const customer = load.data?.customer ?? null;
   const merged = load.data?.merged ?? null;
+  const shown = useAsked(dialog, load.isLoading);
   const unmerge = useUnmerge();
   const balance = {
     balance: load.data?.account.balance ?? 0,
@@ -386,13 +388,13 @@ const CustomerPage = ({
           }}
         />
       )}
-      {customer === null || dialog === null ? null : dialog === "edit" ||
-        dialog === "driver" ? (
+      {customer === null || shown === null ? null : shown === "edit" ||
+        shown === "driver" ? (
         <ProgramRecordDialog
           record="customer"
           row={customer}
           fields={
-            dialog === "edit"
+            shown === "edit"
               ? // Only a rental's invoice is an e-document.
                 FORM_FIELDS.customerCard.filter(
                   (field) => field !== "e_invoice" || has("rental")
@@ -400,14 +402,14 @@ const CustomerPage = ({
               : FORM_FIELDS.customerDriver
           }
           title={
-            dialog === "edit"
+            shown === "edit"
               ? customer.name
               : `Kimlik ve ehliyet · ${customer.name}`
           }
           onClose={close}
           onSaved={changed}
         />
-      ) : dialog === "collect" ? (
+      ) : shown === "collect" ? (
         <CollectFor
           customer={id}
           name={customer.name}
@@ -415,27 +417,27 @@ const CustomerPage = ({
           onClose={close}
           onCollected={changed}
         />
-      ) : dialog === "pay" ? (
+      ) : shown === "pay" ? (
         <PayDialog
           customer={named}
           suggested={balance.balance < 0 ? -balance.balance : null}
           onClose={close}
           onPaid={changed}
         />
-      ) : dialog === "message" ? (
+      ) : shown === "message" ? (
         <Message
           to={{ name: customer.name, phone: customer.phone, asks: [] }}
           onClose={close}
         />
-      ) : dialog === "wanted" ? (
+      ) : shown === "wanted" ? (
         <WantedDialog customer={named} onClose={close} onSaved={changed} />
-      ) : dialog === "deal" ? (
+      ) : shown === "deal" ? (
         <NewDealDialog
           start={{ buyer: named }}
           onClose={close}
           onSaved={(deal) => land({ view: "deal", id: deal, isNew: true })}
         />
-      ) : dialog === "unmerge" && merged !== null ? (
+      ) : shown === "unmerge" && merged !== null ? (
         <AskFirst
           title="Birleştirme geri alınsın mı?"
           description={`${merged.name} yeniden açılır; kendi kiralamaları, satışları, belgeleri ve hesabı ona döner.`}
@@ -447,14 +449,14 @@ const CustomerPage = ({
             changed();
           }}
         />
-      ) : dialog === "merge" ? (
+      ) : shown === "merge" ? (
         <MergeDialog
           keep={named}
           phone={customer.phone}
           onClose={close}
           onMerged={changed}
         />
-      ) : dialog === "risky" ? (
+      ) : shown === "risky" ? (
         <ReasonDialog
           title={`Riskli işaretle · ${customer.name}`}
           description="Seçildiği yerde kırmızı uyarı görünür; işi durdurmaz."

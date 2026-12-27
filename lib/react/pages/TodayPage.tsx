@@ -88,10 +88,11 @@ const TodayPage = (): ReactElement => {
   const checklistSeen = useSeen("checklist");
   const hasStock = has("stock");
   const hasRental = has("rental");
-  const load = useLoad(
-    () =>
+  const load = useLoad(async () => {
+    // Without its own answer the page cannot say that nothing waits.
+    const [today, start] = await Promise.all([
+      call<Today>("dashboard.today"),
       loadTiles({
-        today: () => call<Today>("dashboard.today"),
         vehicles: () =>
           call<Page<unknown>>("vehicles.vehicle:list", { limit: 1 }),
         ...(hasStock
@@ -111,12 +112,14 @@ const TodayPage = (): ReactElement => {
             COMPANY_CHANNELS.get
           ),
       }),
-    []
-  );
-  const data = load.data;
-  const figures = data?.today?.figures ?? {};
-  const items = data?.today?.items ?? [];
-  const total = data?.today?.total ?? 0;
+    ]);
+    return { today, start };
+  }, []);
+  const today = load.data?.today;
+  const data = load.data?.start ?? null;
+  const figures = today?.figures ?? {};
+  const items = today?.items ?? [];
+  const total = today?.total ?? 0;
   const tile = (
     id: string,
     label: string,
@@ -172,14 +175,14 @@ const TodayPage = (): ReactElement => {
   ];
   const isStarting =
     data !== null &&
+    // What could not be read is not said to be missing.
+    Object.values(data).every((read) => read !== null) &&
     checklistSeen.isSeen === false &&
     checklist.some((item) => !item.isDone);
   return (
     <>
       <HomePage
-        {...(data?.today == null
-          ? {}
-          : { subtitle: formatDay(data.today.day) })}
+        {...(today === undefined ? {} : { subtitle: formatDay(today.day) })}
         primaryAction={
           hasRental
             ? {

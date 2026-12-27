@@ -1,5 +1,7 @@
 import { formatMoney } from "@handijitcom/app-kit";
-import { useCompanyVatRate } from "@handijitcom/app-kit/program-react";
+import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
+import type { FormRead } from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   expenseVat,
   isVatFar,
@@ -20,6 +22,8 @@ type ExpenseEnd = {
   readonly submit: () => Promise<void>;
   /** That question, beside the dialog. */
   readonly question: ReactElement | null;
+  /** What the VAT is calculated from, for the dialog's `reads`. */
+  readonly reads: readonly FormRead[];
 };
 
 /**
@@ -43,12 +47,24 @@ const useExpenseEnd = ({
   /** The VAT of the supplier's paper, null when emptied; without it the calculated one stands. */
   const [written, setWritten] = useState<number | null | undefined>();
   const [isAsking, setIsAsking] = useState(false);
-  const rate = useCompanyVatRate() ?? 0;
-  const calculated = expenseVat(kind, amount ?? 0, rate);
+  const { call } = useEngine();
+  const rate = useLoad(
+    () =>
+      call<Record<string, { value: number }>>("core.settings.get", {
+        keys: [VAT_RATE_SETTING],
+      }),
+    []
+  );
+  const calculated = expenseVat(
+    kind,
+    amount ?? 0,
+    rate.data?.[VAT_RATE_SETTING]?.value ?? 0
+  );
   const shown = written === undefined ? calculated : written;
   const vat = amount === null ? 0 : (shown ?? 0);
   return {
     amount,
+    reads: [rate],
     fields: (
       <FormGrid>
         <FormGridItem span={6}>
@@ -68,7 +84,7 @@ const useExpenseEnd = ({
           <MoneyField
             label="KDV"
             hint="Kendiliğinden hesaplanır; faturada farklıysa düzeltin."
-            value={amount === null ? null : shown}
+            value={amount === null || rate.data === null ? null : shown}
             onChange={setWritten}
             error={errorOf("vat")}
           />

@@ -4,6 +4,7 @@ import {
   EditableGrid,
   LeaveQuestion,
   ListPage,
+  PatternState,
   TableCard,
   useNavigation,
   WriteButton,
@@ -139,7 +140,15 @@ const PriceList = (): ReactElement => {
   }, [round]);
   return (
     <>
-      {load.error !== null && <Alert tone="danger">{load.error}</Alert>}
+      {load.error !== null && (
+        <PatternState
+          isLoading={false}
+          error={load.error}
+          onRetry={load.reload}
+        >
+          {null}
+        </PatternState>
+      )}
       {load.data !== null && (
         <PriceForm
           // A list saved or put in force is read again into a form of its own, once it is there.

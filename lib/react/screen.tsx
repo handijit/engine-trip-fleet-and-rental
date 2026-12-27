@@ -54,13 +54,23 @@ const Screen = ({
     case "rentals":
       return <RentalsPage {...omit(route, "view")} />;
     case "rental-new":
-      return <RentalNewPage {...omit(route, "view")} />;
+      return (
+        <RentalNewPage
+          key={JSON.stringify([route.contract, route.reservation, route.start])}
+          {...omit(route, "view")}
+        />
+      );
     case "rental":
       return <RentalPage key={route.id} {...omit(route, "view")} />;
     case "reservation":
       return <ReservationPage key={route.id} id={route.id} />;
     case "handover":
-      return <HandoverPage key={route.id} {...omit(route, "view")} />;
+      return (
+        <HandoverPage
+          key={`${route.kind}:${route.id}`}
+          {...omit(route, "view")}
+        />
+      );
     case "return":
       return <ReturnPage key={route.id} id={route.id} />;
     case "vehicles":
@@ -68,19 +78,27 @@ const Screen = ({
     case "vehicle":
       return <VehiclePage key={route.id} {...omit(route, "view")} />;
     case "charges":
-      return <ChargesPage {...omit(route, "view")} />;
+      return <ChargesPage key={route.charge ?? ""} {...omit(route, "view")} />;
     case "charges-import":
       return <ChargesImportPage />;
     case "stock":
       return <StockPage {...omit(route, "view")} />;
     case "stock-new":
-      return <StockNewPage {...omit(route, "view")} />;
+      return (
+        <StockNewPage key={route.appraisal ?? ""} {...omit(route, "view")} />
+      );
     case "stock-vehicle":
       return <StockVehiclePage key={route.id} {...omit(route, "view")} />;
     case "appraisals":
       return <AppraisalsPage {...omit(route, "view")} />;
     case "appraisal":
-      return <AppraisalPage key={route.id ?? "new"} {...omit(route, "view")} />;
+      // Its page is read anew after its form was saved.
+      return (
+        <AppraisalPage
+          key={`${route.id ?? "new"}:${String(route.isEditing ?? false)}`}
+          {...omit(route, "view")}
+        />
+      );
     case "deals":
       return (
         <DealsPage
