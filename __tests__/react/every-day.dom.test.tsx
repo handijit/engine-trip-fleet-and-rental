@@ -44,7 +44,7 @@ const longAgo = () => {
   rental.call("billing.collect", {
     source: rental.contractRef(id),
     amount: tl(1_000),
-    method: "cash",
+    method: "wire_transfer",
   });
   rental.go("2023-12-26T11:00");
   rental.sign(rental.back(id));
