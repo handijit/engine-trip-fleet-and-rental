@@ -75,6 +75,7 @@ type Dialog =
   | "back"
   | "cancel"
   | "collect"
+  | "collectAll"
   | "credit"
   | "deliver"
   | "edit"
@@ -163,9 +164,14 @@ const DealPage = ({
       : [
           ...(isOpen
             ? [
-                ...(step?.label === "Kapora al"
+                // Whoever pays the whole price at once, or later, gives no down payment.
+                write(
+                  step?.label === "Kapora al" ? "collectAll" : "collect",
+                  "Tahsil et"
+                ),
+                ...(step?.label === "Teslim et"
                   ? []
-                  : [write("collect", "Tahsil et")]),
+                  : [write("deliver", "Teslim et")]),
                 write("edit", "Düzenle"),
               ]
             : []),
@@ -297,12 +303,19 @@ const DealPage = ({
           onClose={close}
           onCollected={changed}
         />
+      ) : shown === "collectAll" ? (
+        <CollectFor
+          source={dealSource(id)}
+          name={deal.buyer_name}
+          suggested={deal.left}
+          onClose={close}
+          onCollected={changed}
+        />
       ) : shown === "credit" ? (
         <CreditDialog deal={deal} onClose={close} onDone={changed} />
       ) : shown === "deliver" ? (
         <DeliverDialog
           deal={deal}
-          km={data.vehicle.km}
           onClose={close}
           onDone={() => {
             changed();
@@ -366,7 +379,13 @@ const DealPage = ({
 
 /** Özet: the vehicle and its buyer, how it is paid, and what the sale still waits for. */
 const SummaryTab = ({
-  detail: { deal, exemption, missing, vehicle },
+  detail: {
+    deal,
+    exemption,
+    missing,
+    money: { taken },
+    vehicle,
+  },
   onChanged,
 }: {
   readonly detail: DealDetail;
@@ -382,6 +401,17 @@ const SummaryTab = ({
           missing={missing}
           onAdded={onChanged}
         />
+      )}
+      {vehicle.ownership !== "consignment" && deal.price < vehicle.cost && (
+        <Alert tone="warning">
+          {`Satış fiyatı aracın maliyetinin ${formatMoney((vehicle.cost - deal.price) as never)} altında.`}
+        </Alert>
+      )}
+      {deal.stage === "cancelled" && taken > 0 && (
+        <Alert tone="info">
+          Alınan para geri verilmedi; alıcının hesabında duruyor.{" "}
+          <Reference text="Hesabını aç" onOpen={open("customer", deal.buyer)} />
+        </Alert>
       )}
       {exemption !== "" && <Alert tone="info">{exemption}</Alert>}
       <ContentCard title="Satış">

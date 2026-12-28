@@ -21,6 +21,7 @@ import {
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
+  Button,
   Checkbox,
   ChipGroup,
   DataTable,
@@ -64,6 +65,7 @@ import type { Rental } from "./types";
 type ClassPlace = {
   readonly id: string;
   readonly name: string;
+  readonly vehicleCount: number;
   readonly free: number;
   readonly total: number | null;
 };
@@ -104,8 +106,6 @@ const MORE_FIELDS: ReadonlySet<string> = new Set([
   "pickupPlace",
   "returnPlace",
   "extras",
-  "kmLimit",
-  "extraKmPrice",
   "coverDeductible",
   "specialTerms",
 ]);
@@ -373,10 +373,6 @@ const RentalForm = ({
       total:
         (isLong ? (total ?? 0) === 0 : quote === null && total === null) &&
         (isLong ? "Aylık bedeli yazın." : "Bu sınıfın fiyatı yok; yazın."),
-      manualReason:
-        isChanged &&
-        draft.manualReason.trim() === "" &&
-        "Fiyatı neden değiştirdiğinizi yazın.",
       kmLimit:
         kmLimitMode !== "unlimited" && kmLimit === null && "Km sınırını yazın.",
       coverKind: coverKind === null && "Güvencenin türünü seçin.",
@@ -495,43 +491,6 @@ const RentalForm = ({
               </Field>
             </FormGridItem>
           )}
-          <FormGridItem span={4}>
-            <ChoiceField<Draft["kmLimitMode"]>
-              label="Km sınırı"
-              options={KM_LIMIT_MODES}
-              value={kmLimitMode}
-              onChange={(next) => set({ kmLimitMode: next, kmLimit: null })}
-            />
-          </FormGridItem>
-          {kmLimitMode !== "unlimited" && (
-            <>
-              <FormGridItem span={4}>
-                <WholeField
-                  label={kmLimitMode === "daily" ? "Günde" : "Toplam"}
-                  suffix="km"
-                  isRequired
-                  value={kmLimit}
-                  error={errors["kmLimit"]}
-                  onChange={(next) => set({ kmLimit: next })}
-                />
-              </FormGridItem>
-              <FormGridItem span={4}>
-                <Field label="Fazla km fiyatı" error={errors["extraKmPrice"]}>
-                  {(props) => (
-                    <ScaledInput
-                      {...props}
-                      scaleDigits={4}
-                      minFractionDigits={2}
-                      min={0}
-                      suffix="TL"
-                      value={extraKmPrice}
-                      onChange={(next) => set({ extraKmPrice: next })}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
-            </>
-          )}
           <FormGridItem span={6}>
             <ChoiceField<string>
               label="Verilecek aracın sınıfı"
@@ -607,6 +566,24 @@ const RentalForm = ({
       }
       testId="rental-new"
     >
+      {isRange &&
+        !classes.isLoading &&
+        classes.error === null &&
+        (classes.data ?? []).every(
+          ({ vehicleCount }) => vehicleCount === 0
+        ) && (
+          <Alert tone="info">
+            {"Kiralamak için önce araç ekleyin. "}
+            <Button
+              type="button"
+              variant={UIVariant.SECONDARY}
+              size={UISize.XSMALL}
+              onClick={() => navigation.navigate({ view: "vehicles" })}
+            >
+              Araçlara git
+            </Button>
+          </Alert>
+        )}
       <FormGrid>
         <RangeFields
           range={{ startsAt, endsAt }}
@@ -794,6 +771,54 @@ const RentalForm = ({
           {drivers.length === 0 ? "Sürücü ekle" : "Ek sürücü ekle"}
         </WriteButton>
       </div>
+      {/* Printed on the contract and asked for at the return: said beside the price. */}
+      <FormGrid>
+        <FormGridItem span={4}>
+          <ChoiceField<Draft["kmLimitMode"]>
+            label="Km sınırı"
+            options={KM_LIMIT_MODES}
+            value={kmLimitMode}
+            onChange={(next) => set({ kmLimitMode: next, kmLimit: null })}
+          />
+        </FormGridItem>
+        {kmLimitMode !== "unlimited" && (
+          <>
+            <FormGridItem span={4}>
+              <WholeField
+                label={kmLimitMode === "daily" ? "Günde" : "Toplam"}
+                suffix="km"
+                isRequired
+                value={kmLimit}
+                error={errors["kmLimit"]}
+                onChange={(next) => set({ kmLimit: next })}
+              />
+            </FormGridItem>
+            <FormGridItem span={4}>
+              <Field
+                label="Aşan her km için"
+                error={errors["extraKmPrice"]}
+                hint={
+                  extraKmPrice === null
+                    ? "Boşsa aşan km için para istenmez; sözleşmede böyle yazar."
+                    : undefined
+                }
+              >
+                {(props) => (
+                  <ScaledInput
+                    {...props}
+                    scaleDigits={4}
+                    minFractionDigits={2}
+                    min={0}
+                    suffix="TL"
+                    value={extraKmPrice}
+                    onChange={(next) => set({ extraKmPrice: next })}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          </>
+        )}
+      </FormGrid>
       <FormGrid>
         <FormGridItem span={6}>
           <MoneyField
@@ -822,7 +847,7 @@ const RentalForm = ({
           {isChanged ? (
             <TextField
               label="Fiyat neden değişti?"
-              isRequired
+              placeholder="İsterseniz yazın"
               value={draft.manualReason}
               error={errors["manualReason"]}
               onChange={(manualReason) => set({ manualReason })}

@@ -20,6 +20,7 @@ import { toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { customerBox } from "../dialogs/customer";
 import { isBlank, missingOf, RecordFields } from "../parts/fields";
 import type { Errors, Values } from "../parts/fields";
 import { useLanding } from "../kit";
@@ -51,6 +52,16 @@ const StockForm = ({
   const required = [...fields, ...more].filter((name) =>
     isNeeded(name, ownership)
   );
+  // Who sold it is often new: the card is opened from here.
+  const seller = initial["seller"];
+  const people = {
+    seller: customerBox(
+      typeof seller === "string"
+        ? { id: seller, name: displays["seller"] ?? "" }
+        : null
+    ),
+    consignor: customerBox(),
+  };
   const save = async (): Promise<void> => {
     const known = new Set([
       "is_foreign_plate",
@@ -91,6 +102,7 @@ const StockForm = ({
       errors={errors}
       displays={displays}
       required={required}
+      renderers={people}
       onChange={(changed, name) => {
         setValues(changed);
         setErrors({ ...errors, [name]: undefined });

@@ -59,6 +59,10 @@ const handover = look.extend({
     .default([]),
   note: z.string().trim().max(1_000).default(""),
 });
+const out = handover.extend({
+  /** The class asks for a deposit and the vehicle is given without one all the same. */
+  isDepositSkipped: z.boolean().default(false),
+});
 type Look = z.infer<typeof look>;
 type LookRow = Look & {
   readonly at: string;
@@ -184,7 +188,7 @@ const handoverOperations = (
       );
   };
 
-  const giveOut = (input: z.infer<typeof handover>): { handover: string } => {
+  const giveOut = (input: z.infer<typeof out>): { handover: string } => {
     const contract = contracts.need(input.contract);
     const line = contracts.lastLine(contract.id);
     if (contract.status !== "draft")
@@ -210,14 +214,15 @@ const handoverOperations = (
       "vehicle_class"
     ] as string;
     if (
+      !input.isDepositSkipped &&
       depositAskedOf(world, contracts, contract) > 0 &&
       deposits.heldOf({ type: TRIP_RECORD_TYPES.contract, id: contract.id }) ===
         0
     )
       throw tripError(
         "BLOCKED",
-        "Bu sınıfta teminat alınır; önce teminatı yazın.",
-        undefined,
+        "Bu sınıfta teminat alınır; önce teminatı yazın ya da teminatsız teslimi işaretleyin.",
+        "isDepositSkipped",
         { reason: "depositMissing" }
       );
     const { missing } = rentalCompany(world);
@@ -381,7 +386,7 @@ const handoverOperations = (
 
   return operationTable(operations, "rental", {
     "rental.handover.out": operation({
-      input: handover,
+      input: out,
       undo: "Araç teslim edildi",
       run: giveOut,
     }),

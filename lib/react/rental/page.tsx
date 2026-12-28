@@ -173,6 +173,15 @@ const RentalPage = ({
       ...(["draft", "open"].includes(status) && step?.label !== "Teminat al"
         ? [write("deposit", "Teminat al", () => setDialog("deposit"))]
         : []),
+      ...(step?.label === "Teminat al"
+        ? [
+            write(
+              "give",
+              "Teslim et",
+              go({ view: "handover", id, kind: "out" })
+            ),
+          ]
+        : []),
       ...(status === "draft"
         ? [write("edit", "Düzenle", go({ view: "rental-new", contract: id }))]
         : []),
@@ -261,7 +270,7 @@ const RentalPage = ({
     rental.status === "draft" &&
     rental.companyMissing.length > 0 ? (
       <Alert tone="warning">
-        {`Araç teslim edilmeden Ayarlar › Firma'da tamamlayın: ${rental.companyMissing.join(", ")}.`}
+        {`Sözleşme için firma bilgisi eksik: ${rental.companyMissing.join(", ")}. Teslim ederken de yazabilirsiniz.`}
       </Alert>
     ) : null;
   return (

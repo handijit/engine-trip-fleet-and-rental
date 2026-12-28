@@ -1,3 +1,4 @@
+import { parseKurus } from "@handijitcom/app-kit";
 import type {
   ColumnMapping,
   ImportField,
@@ -14,7 +15,7 @@ import { createImportProfiles } from "@handijitcom/data/sqlite";
 import { formatPlate, plateKey } from "@handijitcom/domain-vehicle";
 import { stayAt } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { Stay } from "@handijitcom/engine-trip-fleet-and-rental";
-import { parseDateTr, parseMoney } from "@handijitcom/tr";
+import { parseDateTr } from "@handijitcom/tr";
 
 import type { TripWorld } from "./world";
 
@@ -245,7 +246,7 @@ const createRoadImport = ({ cards, data }: TripWorld): RoadImport => {
       const amount =
         typeof money === "number"
           ? Math.round(money * 100)
-          : (parseMoney(text("amount")) ?? 0);
+          : (parseKurus(text("amount")) ?? 0);
       const documentNo = text("documentNo").slice(0, 60);
       const place = [text("from"), text("place")]
         .filter(Boolean)

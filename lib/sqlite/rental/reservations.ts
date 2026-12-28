@@ -288,7 +288,8 @@ const reservationOperations = (
           end("no_show", input);
         },
       }),
-      // Ended by mistake: it waits for the renter again; what was given back stays given.
+      // Ended by mistake: it waits for the renter again; what was given back stays given. One that
+      // holds no money is confirmed anew: whether it was before is not kept.
       "rental.reservation.reopen": operation({
         input: z.object({ reservation: id }),
         write: true,
@@ -321,7 +322,7 @@ const reservationOperations = (
               reversedOn: clock.today(),
             });
           reservations.update(reservation, row.version, {
-            status: "confirmed",
+            status: paidFor(world, reservation) > 0 ? "confirmed" : "pending",
             cancel_reason: "",
             cancelled_on: null,
           });

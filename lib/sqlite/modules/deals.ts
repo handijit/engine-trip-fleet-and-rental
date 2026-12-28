@@ -11,7 +11,11 @@ import type {
 import {
   DEAL,
   DEAL_STAGES,
+  FRESH_REPORT,
   omit,
+  PURCHASE_DOCUMENTS,
+  REPORT,
+  REPORT_DATE,
   STOCK_VEHICLE,
   tripError,
   TRIP_RECORD_TYPES,
@@ -47,6 +51,9 @@ import { EXPENSES, labelOf, ownAccount } from "./stock";
 /** The days before the notary's day when Bugün says so. */
 const NOTARY_DAYS = 2;
 const OPEN_STAGES = ["deposit", "credit_pending", "notary"] as const;
+/** What the law asks of the expert's report before a sale (Taşıt Ticareti Yön. md. 16). */
+const REPORTS: readonly string[] = [REPORT, REPORT_DATE, FRESH_REPORT];
+
 const isOpen = (deal: RecordServiceRow): boolean =>
   (OPEN_STAGES as readonly unknown[]).includes(deal["stage"]);
 
@@ -278,16 +285,26 @@ const dealsModule = (
       null
     );
   };
-  const readKm = (vehicle: RecordServiceRow, value: number | null): void => {
+  const kmOf = ({ km }: RecordServiceRow): string =>
+    (km as number).toLocaleString("tr");
+  const readKm = (
+    vehicle: RecordServiceRow,
+    value: number | null,
+    isSure: boolean
+  ): void => {
     const objectId = vehicle["object_id"] as ObjectId;
     if (value === null || value === vehicle["km"]) return;
+    if (isSure) {
+      world.cards.correctKm(objectId, value);
+      return;
+    }
     const { flag } = services.assets.meters.post({ objectId, value });
     if (flag !== null)
       throw tripError(
         "INVALID",
         flag === "fast"
-          ? "Km son okumaya göre çok hızlı artmış; doğruysa önce aracın sayfasında “Km yaz” ile onaylayın."
-          : "Km son okunandan küçük olamaz.",
+          ? `Km, karttaki ${kmOf(vehicle)} km'den çok fazla; doğruysa yanındaki kutuyu işaretleyin.`
+          : `Km, karttaki ${kmOf(vehicle)} km'den küçük; doğruysa yanındaki kutuyu işaretleyin.`,
         "km"
       );
   };
@@ -296,15 +313,32 @@ const dealsModule = (
     day: date,
     notaryOn,
     km,
+    isKmSure,
     handed,
+    purchaseDocument,
+    arePapersSkipped,
   }: {
     readonly deal: string;
     readonly day: string;
     readonly notaryOn: string;
     readonly km: number | null;
+    readonly isKmSure: boolean;
     readonly handed: string;
+    readonly purchaseDocument: string | null;
+    readonly arePapersSkipped: boolean;
   }) => {
     const deal = needOpen(dealId);
+    if (purchaseDocument !== null) {
+      const { id: stockId, version } = deals.vehicleOf(deal);
+      world.record(STOCK_VEHICLE.id).save(
+        {
+          id: stockId,
+          version,
+          values: { purchase_document: purchaseDocument },
+        },
+        world.record(STOCK_VEHICLE.id).get(stockId)
+      );
+    }
     const vehicle = deals.vehicleOf(deal);
     if (date > clock.today())
       throw tripError("INVALID", "Teslim günü bugünden sonra olamaz.", "day");
@@ -321,15 +355,19 @@ const dealsModule = (
       throw tripError(
         "BLOCKED",
         "Aracın alış belgesini seçin; faturanın KDV'si buna göre hesaplanır.",
-        undefined,
+        "purchaseDocument",
         { reason: "purchaseDocument", missing: ["Alış belgesi"] }
       );
-    const missing = deals.missing(deal, notaryOn);
+    const missing = deals
+      .missing(deal, notaryOn)
+      .filter((paper) => !arePapersSkipped || REPORTS.includes(paper));
     if (missing.length > 0)
       throw tripError(
         "BLOCKED",
         `Araç dosyasında eksik var: ${missing.join(", ")}.`,
-        undefined,
+        missing.every((paper) => !REPORTS.includes(paper))
+          ? "arePapersSkipped"
+          : undefined,
         { reason: "documents", missing }
       );
     // A vehicle of the fleet may be for sale while it works; its renters come first.
@@ -343,7 +381,7 @@ const dealsModule = (
         undefined,
         { reason: "rented" }
       );
-    readKm(vehicle, km);
+    readKm(vehicle, km, isKmSure);
     // Counted before the vehicle leaves: what it cost until now.
     writeShares(deal, date);
     const buyer = deal["buyer"] as AccountId;
@@ -678,6 +716,14 @@ const dealsModule = (
           day,
           notaryOn: day,
           km: kmInput.nullable().default(null),
+          isKmSure: z.boolean().default(false),
+          /** The paper the vehicle was bought by, when its card does not say it yet. */
+          purchaseDocument: z
+            .enum(PURCHASE_DOCUMENTS.map(({ value }) => value))
+            .nullable()
+            .default(null),
+          /** Given without the papers that may come later; the expert's report is the law's. */
+          arePapersSkipped: z.boolean().default(false),
           handed: z.string().trim().max(300).default(""),
         }),
         undo: "Araç teslim edildi",

@@ -17,21 +17,41 @@ All notable changes to this package are documented here. The format follows
 - Cancelling asks where the money taken went, "Geri verdim" or "Hesabında kalsın" (`giveBack`); given back, it comes
   from the till or the bank it was taken into.
 - "Uzat" takes a sooner end too, and the paper says "kısaltıldı".
+- "Teslim et" of a rental finishes in one place: missing company facts are written from it, and a vehicle is given without
+  its class's deposit when the box says so (`isDepositSkipped`). A sale's delivery asks for the purchase paper
+  (`purchaseDocument`), lists what the file lacks and goes on without the registration and the photograph
+  (`arePapersSkipped`); the expert's report the law asks for is still required.
+- A new vehicle's class is written on the spot, and an empty program offers its ready classes there.
+- "Kirala" is the first button of a vehicle's page; "Bakıma al" is under "Diğer işlemler".
+- "Tahsil et" and "Teslim et" of a sale are always at hand, with or without a deposit.
+- "Araç al" asks how the vehicle was paid for (`paid_from`): the money goes out today, to the seller, in the same step.
+  The seller's card, and the vehicle taken in part payment of a sale, are written on the spot.
+- A phone that another customer has is said before the new card is saved, and that card can be taken instead.
 
 ### Changed
 
 - A reason is asked, not required, for a cancelling, a taking back, a longer rental and a price written by hand; one
-  that is not written reads "Belirtilmedi". A sale under its lowest price still needs its own.
+  that is not written reads "Belirtilmedi". The same holds for sending a vehicle to maintenance, a km reading, a deposit's
+  last step, a toll or fine given up, a search closed and an appraisal refused. A sale under its lowest price still needs its own.
 - A rental's, a sale's and an invoice's paper says its own total, what was paid of it and what is left, and never the
   customer's other debts: a renter who owed 3.000 TL read "1.000 TL alacağınız". Papers printed before stay as they were.
 - What was taken for a rental or a sale pays it first, an older debt after it. Money given back to a customer comes from
   what no open rental or sale holds, as far as that goes.
 - No more is taken for a sale before its delivery than what is left of its price.
+- The price of km over the limit stands beside the rent, and says that nothing is asked for them when it is empty; the
+  return warns when it asks for them all the same.
+- A list opened without a tab stands on the first tab that has rows.
+- Where a consumer's rent may not be taken in cash, the form says why. An expense with neither a payment nor a supplier says
+  that it is only added to the vehicle's cost.
+- "Ödeme yap" proposes the way the last payment came. A price list with 0 TL in it is asked about once.
+- A sale under what the vehicle cost says by how much. A sale without a deposit is "Satış açıldı".
 
 ### Fixed
 
 - A sale whose delivery is taken back keeps what was collected for it: it stood on the buyer's account alone, the sale
   asked for it again, and its cancelling named the down payment only.
+- The km of a vehicle for sale is put right, up or down, on its card and at its delivery (`isKmSure`).
+- "1,500" is 1.500 TL in the price list and in a file of tolls and fines.
 - "Yeni müşteri" inside "Satış aç" and "Yeni arayış" saves: the browser stops the submit of a form in another form.
 
 ## [1.0.8] - 2026-12-28

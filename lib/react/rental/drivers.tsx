@@ -246,7 +246,9 @@ const missingOfDriver = (
   const blank = missingOf(NEEDED, facts) as Readonly<Record<string, string>>;
   if (Object.keys(blank).length > 0) return blank;
   if (answer?.isBlocked === true)
-    return { customer: "Bu sürücüye araç verilmez; başka sürücü seçin." };
+    return {
+      customer: `${sentence(answer.text)}. Bu sürücüye araç verilmez; başka sürücü seçin.`,
+    };
   return answer?.isEligible === false && overrideReason.trim() === ""
     ? { overrideReason: "Nedenini yazın." }
     : {};

@@ -2,7 +2,6 @@ import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
   readAll,
-  ReasonDialog,
   useEngine,
   useFormSave,
   useLoad,
@@ -33,6 +32,7 @@ import { useState } from "react";
 import { CollectFor } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
 import { Message } from "../dialogs/message";
+import { EndingDialog } from "../dialogs/ending";
 import {
   act,
   dayText,
@@ -334,16 +334,17 @@ const ChargePanel = ({
     );
   if (step === "waive")
     return (
-      <ReasonDialog
+      <EndingDialog
         title="Yansıtmaktan vazgeç"
-        description="Kiracının borcu varsa kalkar; kayıt durur."
+        note="Kiracının borcu varsa kalkar; kayıt durur."
         submitLabel="Vazgeç"
         onClose={back}
-        onSubmit={async (reason) => {
+        onEnd={async ({ reason }) => {
           await call("charges.waive", { charges: [id], reason });
           toast.success("Yansıtmaktan vazgeçildi.");
           onChanged();
         }}
+        testId="waive-dialog"
       />
     );
   if (step === "remove")
@@ -708,11 +709,11 @@ const ChargesPage = ({
         />
       )}
       {waiving !== null && (
-        <ReasonDialog
+        <EndingDialog
           title={`${String(waiving.length)} kayıttan vazgeç`}
           submitLabel="Vazgeç"
           onClose={() => setWaiving(null)}
-          onSubmit={async (reason) => {
+          onEnd={async ({ reason }) => {
             await call("charges.waive", {
               charges: waiving.map(({ id }) => id),
               reason,
@@ -720,6 +721,7 @@ const ChargesPage = ({
             toast.success("Yansıtmaktan vazgeçildi.");
             changed();
           }}
+          testId="waive-many-dialog"
         />
       )}
     </>

@@ -295,7 +295,7 @@ const upkeepModule = (world: TripWorld): OperationTable => {
       input: z.object({
         vehicle: id,
         until: wallTime.nullable().default(null),
-        note: z.string().trim().min(1, "Nedenini yazın.").max(200),
+        note: z.string().trim().max(200).default(""),
       }),
       undo: "Araç bakıma alındı",
       run: ({ vehicle, until, note }) => {

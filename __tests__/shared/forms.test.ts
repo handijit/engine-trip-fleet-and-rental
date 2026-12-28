@@ -3,6 +3,7 @@ import {
   APPRAISAL_FORM,
   FORM_FIELDS,
   FORM_RECORDS,
+  STOCK_OWNERSHIPS,
   STOCK_VEHICLE,
   stockFormOf,
 } from "@handijitcom/engine-trip-fleet-and-rental";
@@ -70,6 +71,9 @@ describe("a form", () => {
       ask(FORM_RECORDS[form as keyof typeof FORM_FIELDS], fields);
     for (const fields of Object.values(APPRAISAL_FORM))
       ask("appraisal", fields);
+    // "Araç al" asks by whose the vehicle is.
+    for (const { value } of STOCK_OWNERSHIPS)
+      ask("stock_vehicle", Object.values(stockFormOf(value)).flat());
     // Given elsewhere than in a form of names.
     const elsewhere: Readonly<Record<string, readonly string[]>> = {
       // Its sketch is drawn.

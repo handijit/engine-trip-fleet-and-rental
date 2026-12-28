@@ -62,7 +62,7 @@ describe("the lists the pages open", () => {
     const egea = g.bought({ seller: seller.id });
     const deal = g.open(egea, buyer, 900_000);
     expect(kinds(g, deal["code"] as string)).toEqual([
-      ["deal", `${String(egea["plate"])} · Kapora alındı`],
+      ["deal", `${String(egea["plate"])} · Satış açıldı`],
     ]);
     const ids = (channel: string, filters: Record<string, unknown>) =>
       idsOf(g.list(channel, { filters }).rows);

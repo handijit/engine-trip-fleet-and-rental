@@ -84,7 +84,7 @@ const TabbedList = ({
 }: {
   readonly title: string;
   readonly tabs: readonly ListTab[];
-  /** The tab on screen; none is the first. */
+  /** The tab on screen; none is the first that has rows. */
   readonly tab: string | undefined;
   readonly onTab: (id: string) => void;
   /** Changes when something was saved: the rows are read again. */
@@ -99,7 +99,6 @@ const TabbedList = ({
   const { call } = useEngine();
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const current = tabs.find(({ id }) => id === tab) ?? (tabs[0] as ListTab);
   const counts = useLoad(
     async () =>
       Object.fromEntries(
@@ -115,6 +114,18 @@ const TabbedList = ({
       ) as Readonly<Record<string, number>>,
     [round]
   );
+  // Opened without a tab, it stands on the first one that has something, and stays there.
+  const [landed, setLanded] = useState<string | null>(null);
+  const isLanding = tab === undefined && counts.error === null;
+  if (isLanding && !counts.isLoading && counts.data !== null) {
+    const { data } = counts;
+    if (landed === null || (data[landed] ?? 0) === 0) {
+      const next = tabs.find(({ id }) => (data[id] ?? 0) > 0) ?? tabs[0];
+      if (next !== undefined && next.id !== landed) setLanded(next.id);
+    }
+  }
+  const current =
+    tabs.find(({ id }) => id === (tab ?? landed)) ?? (tabs[0] as ListTab);
   // A row whose cell was written stays in its place until the tab or the search changes.
   const list = useMoreList<AnyRow>(
     channelOf(current),
@@ -196,7 +207,10 @@ const TabbedList = ({
         count: countText(shown, current.noun),
         ...(current.hint === undefined ? {} : { hint: current.hint }),
       }}
-      isLoading={shown === null && list.error === null}
+      isLoading={
+        (isLanding && landed === null) ||
+        (shown === null && list.error === null)
+      }
       error={list.error}
       onRetry={list.reload}
       isEmpty={shown !== null && rows.length === 0}

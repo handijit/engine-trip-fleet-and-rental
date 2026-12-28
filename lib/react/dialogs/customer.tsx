@@ -13,9 +13,11 @@ import {
   useTakenBack,
 } from "@handijitcom/app-kit/program-react";
 import {
+  Button,
   formatPhone,
   FormGrid,
   FormGridItem,
+  Input,
   toast,
   UISize,
   UIVariant,
@@ -51,8 +53,15 @@ const AddCustomer = ({
 }: {
   readonly onAdded: (card: CustomerCard) => void;
 }): ReactElement => {
-  const { lower } = useEngine();
+  const { call, lower } = useEngine();
   const [isOpen, setOpen] = useState(false);
+  const takeFound = ({ id }: Named): void => {
+    void act(async () => {
+      const card = await call<CustomerCard>("party.account:get", id);
+      setOpen(false);
+      onAdded(card);
+    });
+  };
   return (
     // Its submit is not the form's, in whose tree it stands for React.
     <span onSubmit={(event) => event.stopPropagation()}>
@@ -72,6 +81,7 @@ const AddCustomer = ({
             fields={FORM_FIELDS.customerNew}
             initial={{ kind: "person" }}
             title={`Yeni ${lower("customer")}`}
+            renderField={{ phone: phoneBox(takeFound) }}
             onClose={() => setOpen(false)}
             onSaved={(row) => {
               setOpen(false);
@@ -84,12 +94,78 @@ const AddCustomer = ({
   );
 };
 
+/** The phone of a new card: another card with the same number is said before this one is saved. */
+const PhoneBox = ({
+  control,
+  name,
+  onChange,
+  onUse,
+  value,
+}: Pick<
+  Parameters<FieldRenderer>[0],
+  "control" | "name" | "onChange" | "value"
+> & {
+  /** Takes the card found instead of writing a new one, or opens it. */
+  readonly onUse: (found: Named) => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const text = typeof value === "string" ? value : "";
+  const isWhole = text.replace(/\D/gu, "").length >= 10;
+  const found = useLoad(
+    () =>
+      isWhole
+        ? call<readonly Duplicate[]>("party.duplicates.find", { phone: text })
+        : Promise.resolve([]),
+    [isWhole ? text : ""]
+  );
+  const same = isWhole ? (found.data ?? []) : [];
+  return (
+    <>
+      <Input
+        {...control}
+        name={name}
+        data-testid={`field-${name}`}
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        value={text}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {same.map((row) => (
+        <span key={row.id} className="trip-hint" role="status">
+          {`Bu telefon ${row.name} adına kayıtlı. `}
+          <Button
+            type="button"
+            variant={UIVariant.SECONDARY}
+            size={UISize.XSMALL}
+            onClick={() => onUse({ id: row.id, name: row.name })}
+          >
+            {`${row.name} kaydını kullan`}
+          </Button>
+        </span>
+      ))}
+    </>
+  );
+};
+const phoneBox =
+  (onUse: (found: Named) => void): FieldRenderer =>
+  ({ control, name, onChange, value }) => (
+    <PhoneBox
+      control={control}
+      name={name}
+      value={value}
+      onChange={onChange}
+      onUse={onUse}
+    />
+  );
+
 /** The box of a form's customer, with a new card beside it. */
 const CustomerBox = ({
   control,
   known,
   label,
   onChange,
+  onPick,
   value,
 }: {
   readonly control: FieldChildProps;
@@ -97,10 +173,12 @@ const CustomerBox = ({
   readonly label: string;
   readonly value: unknown;
   readonly onChange: (id: string | null) => void;
+  readonly onPick?: ((customer: Named | null) => void) | undefined;
 }): ReactElement => {
   const [chosen, setChosen] = useState<Named | null>(known);
   const pick = (customer: Named | null): void => {
     setChosen(customer);
+    onPick?.(customer);
     onChange(customer?.id ?? null);
   };
   return (
@@ -117,9 +195,14 @@ const CustomerBox = ({
 };
 /** How a record form draws its customer: searched, or the card opened on the spot. */
 const customerBox =
-  (known: Named | null = null): FieldRenderer =>
+  (
+    known: Named | null = null,
+    /** Told of the one chosen, for a field that starts with them. */
+    onPick?: (customer: Named | null) => void
+  ): FieldRenderer =>
   ({ control, label, onChange, value }) => (
     <CustomerBox
+      onPick={onPick}
       control={control}
       known={known}
       label={label}
@@ -145,6 +228,12 @@ const NewCustomerDialog = ({
       fields={FORM_FIELDS.customerNew}
       initial={{ kind }}
       title={`Yeni ${lower("customer")}`}
+      renderField={{
+        phone: phoneBox(({ id }) => {
+          onClose();
+          land({ view: "customer", id });
+        }),
+      }}
       onClose={onClose}
       onSaved={(row) => {
         const id = String(row.id);

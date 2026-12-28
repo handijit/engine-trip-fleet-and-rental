@@ -223,12 +223,7 @@ const DealsPage = ({
       {asked === null ? null : asked.step === "credit" ? (
         <CreditDialog deal={asked.deal} onClose={close} onDone={changed} />
       ) : (
-        <DeliverDialog
-          deal={asked.deal}
-          km={null}
-          onClose={close}
-          onDone={changed}
-        />
+        <DeliverDialog deal={asked.deal} onClose={close} onDone={changed} />
       )}
     </>
   );

@@ -100,12 +100,12 @@ const SendDialog = ({
     >
       <FormGrid>
         <FormGridItem span={12}>
-          <Field label="Neden" isRequired error={save.fieldError("note")}>
+          <Field label="Neden" error={save.fieldError("note")}>
             {(props) => (
               <Input
                 {...props}
                 value={note}
-                placeholder="Periyodik bakım, ön tampon onarımı…"
+                placeholder="İsterseniz yazın: periyodik bakım, tampon…"
                 onChange={(event) => setNote(event.target.value)}
               />
             )}

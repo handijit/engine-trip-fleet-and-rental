@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDay, parseKurus, todayIso } from "@handijitcom/app-kit";
 import {
   ContentCard,
   EditableGrid,
@@ -58,13 +58,11 @@ type VehicleClass = { readonly id: string; readonly name: string };
 const keyOf = ({ classId, season }: PriceLine): string =>
   `${classId}~${season ?? ""}`;
 
-/** Lira as it is typed ("1.250,50") in kuruş; empty: no price. */
+/** Lira as it is typed ("1.250,50", "1,500") in kuruş; empty: no price; undefined: no amount. */
 const kurusOf = (text: string): number | null | undefined => {
-  const plain = text.replace(/[\s.]|TL/g, "").replace(",", ".");
-  if (plain === "") return null;
-  return /^\d+(\.\d{1,2})?$/.test(plain)
-    ? Math.round(Number(plain) * 100)
-    : undefined;
+  if (text.trim() === "") return null;
+  const kurus = parseKurus(text);
+  return kurus === null || kurus < 0 ? undefined : kurus;
 };
 const liraOf = (kurus: number | null): string =>
   kurus === null
@@ -184,7 +182,9 @@ const PriceForm = ({
         : today)
   );
   const [isDirty, setDirty] = useState(false);
-  const [dialog, setDialog] = useState<"raise" | "discard" | null>(null);
+  const [dialog, setDialog] = useState<"raise" | "discard" | "zero" | null>(
+    null
+  );
   const save = useFormSave(["effectiveFrom"]);
   const nameOf = (line: PriceLine): string =>
     classes.find(({ id }) => id === line.classId)?.name ?? "";
@@ -247,6 +247,16 @@ const PriceForm = ({
       onChanged();
     }
   };
+  /** The prices of 0 TL, by class and column: a vehicle given for nothing is asked about once. */
+  const zeros = rows.flatMap((line) =>
+    DAY_TIERS.flatMap(({ label }, index) =>
+      line.prices[index] === 0
+        ? [
+            `${[nameOf(line), ...(line.season === null ? [] : [seasonOf(line)])].join(", ")} (${label})`,
+          ]
+        : []
+    )
+  );
   return (
     <>
       <LeaveQuestion isDirty={isDirty} />
@@ -292,7 +302,11 @@ const PriceForm = ({
               type="button"
               variant={UIVariant.PRIMARY}
               isLoading={save.isSaving}
-              onClick={() => submit(true)}
+              onClick={() => {
+                if (zeros.length === 0) return submit(true);
+                setDialog("zero");
+                return undefined;
+              }}
             >
               Yürürlüğe koy
             </WriteButton>
@@ -390,6 +404,19 @@ const PriceForm = ({
           from={from}
           onClose={() => setDialog(null)}
           onRaised={onChanged}
+        />
+      )}
+      {dialog === "zero" && (
+        <AskFirst
+          title="0 TL fiyatla yürürlüğe konsun mu?"
+          description={`Bu fiyatlarla araç bedava kiralanır: ${zeros.join("; ")}. Fiyat yoksa hücreyi boş bırakın.`}
+          confirmLabel="Yine de yürürlüğe koy"
+          isDanger={false}
+          onClose={() => setDialog(null)}
+          onConfirm={async () => {
+            setDialog(null);
+            await submit(true);
+          }}
         />
       )}
       {dialog === "discard" && draft !== null && (

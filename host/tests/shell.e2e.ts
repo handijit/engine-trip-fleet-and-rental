@@ -65,9 +65,9 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Yeni araç");
   await tab(/^Tümü/);
   await openRow(page, /34 KRL 101/);
-  await greyed("Bakıma al");
+  await greyed("Kirala");
   await greyed("Tarihleri değiştir");
-  await greyedItems(["Düzenle", "Masraf ekle", "Km yaz", "Sil"]);
+  await greyedItems(["Bakıma al", "Düzenle", "Masraf ekle", "Km yaz", "Sil"]);
   await expect(
     page.getByRole("button", { name: "Araç kartını yazdır" })
   ).toBeEnabled();

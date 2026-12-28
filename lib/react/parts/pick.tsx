@@ -155,4 +155,5 @@ const pickBox =
     />
   );
 
-export { pickBox, useFollowing };
+export type { PickOf };
+export { PickBox, pickBox, useFollowing };

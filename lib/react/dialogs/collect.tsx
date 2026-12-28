@@ -66,7 +66,15 @@ const MethodField = ({
   readonly label?: string;
   readonly error?: string | undefined;
 }): ReactElement => (
-  <Field label={label} error={error}>
+  <Field
+    label={label}
+    error={error}
+    hint={
+      methods === NO_CASH
+        ? "Kiracı tüketici: kira nakit alınmaz, kart ya da havale olur."
+        : undefined
+    }
+  >
     {({ id }) => (
       <ChipGroup<PaymentMethod>
         id={id}
@@ -82,7 +90,12 @@ const MethodField = ({
 );
 
 /** What an account says before money is taken from it (`party.account.state`). */
-type Owing = { readonly balance: number; readonly isCashTaken: boolean };
+type Owing = {
+  readonly balance: number;
+  readonly isCashTaken: boolean;
+  /** How their last payment came; null when they made none. */
+  readonly lastMethod: string | null;
+};
 
 /** What the customer just chosen owes or is owed; nothing while it is read. */
 const useAccount = (
@@ -255,11 +268,14 @@ const PayDialog = ({
   const [customer, setCustomer] = useState<Named | null>(given);
   // Undefined until it is typed: what the chosen one is owed.
   const [typed, setTyped] = useState<number | null | undefined>();
-  const account = useAccount(given === null ? customer : null);
+  const account = useAccount(customer);
   const owed = -(account.said?.balance ?? 0);
   const proposed = given === null ? (owed > 0 ? owed : null) : suggested;
   const amount = typed === undefined ? proposed : typed;
-  const [method, setMethod] = useState<PaymentMethod>("transfer");
+  const [way, setMethod] = useState<PaymentMethod | null>(null);
+  // Money goes back as it came, until the user says otherwise.
+  const method =
+    way ?? (account.said?.lastMethod === "cash" ? "cash" : "transfer");
   const [note, setNote] = useState("");
   const save = useFormSave(["customer", "amount", "method", "note"]);
   return (

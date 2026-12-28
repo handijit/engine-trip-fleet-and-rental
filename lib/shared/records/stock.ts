@@ -3,7 +3,7 @@ import { plateKey } from "@handijitcom/domain-vehicle";
 import { defineRecord } from "@handijitcom/engine-kit";
 
 import type { Tone } from "../types";
-import { CARD_HEADERS, VEHICLE_CARD_FIELDS } from "./vehicles";
+import { CARD_HEADERS, PAID_FROM, VEHICLE_CARD_FIELDS } from "./vehicles";
 
 const STOCK_STATUSES = Object.freeze([
   { value: "in_stock", label: "Satışta" },
@@ -89,7 +89,11 @@ const stockIssues = (row: StockRow): FieldIssue[] => {
   if (row["ownership"] === "consignment") {
     need("consignor", "Aracın sahibini seçin.");
     need("consignor_price", "Sahibine ödenecek tutarı yazın.");
-  } else need("purchase_price", "Alış fiyatını yazın.");
+  } else {
+    need("purchase_price", "Alış fiyatını yazın.");
+    if ((row["paid_from"] ?? null) !== null)
+      need("seller", "Ödemeyi yazmak için satanı seçin.");
+  }
   if (row["ownership"] === "partnership") {
     if (shares.length === 0)
       issues.push({ field: "shares", message: "En az bir ortak yazın." });
@@ -135,6 +139,12 @@ const STOCK_VEHICLE = defineRecord({
     seller: {
       ...customer("Satan"),
       help: "Seçilirse alış fiyatı satanın hesabına borcumuz olarak yazılır.",
+    },
+    paid_from: {
+      kind: "choice",
+      label: "Ödeme",
+      options: PAID_FROM,
+      help: "Şimdi ödediyseniz seçin. Boşsa satana borcumuz olarak durur.",
     },
     purchase_document: {
       kind: "choice",

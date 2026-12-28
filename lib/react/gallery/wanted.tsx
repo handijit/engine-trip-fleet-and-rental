@@ -9,7 +9,6 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
-  ReasonDialog,
 } from "@handijitcom/app-kit/program-react";
 import {
   FORM_FIELDS,
@@ -31,6 +30,7 @@ import { useState } from "react";
 
 import { customerBox } from "../dialogs/customer";
 import { Message } from "../dialogs/message";
+import { EndingDialog } from "../dialogs/ending";
 import {
   act,
   dayText,
@@ -250,15 +250,16 @@ const WantedPanel = ({
     return <WantedDialog row={row} onClose={back} onSaved={onChanged} />;
   if (step === "close")
     return (
-      <ReasonDialog
+      <EndingDialog
         title="Arayışı kapat"
         submitLabel="Kapat"
         onClose={back}
-        onSubmit={async (reason) => {
+        onEnd={async ({ reason }) => {
           await call("wanted.close", { wanted: row.id, reason });
           toast.success("Arayış kapatıldı.");
           onChanged();
         }}
+        testId="close-wanted-dialog"
       />
     );
   if (step !== null)

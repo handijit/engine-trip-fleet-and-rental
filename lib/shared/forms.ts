@@ -260,7 +260,7 @@ const stockFormOf = (
       "km",
       "ownership",
       ...(OWNERSHIP_FIELDS[ownership] ?? []),
-      ...(isConsigned ? [] : ["purchase_price", "seller"]),
+      ...(isConsigned ? [] : ["purchase_price", "seller", "paid_from"]),
       "list_price",
     ],
     more: [

@@ -8,11 +8,7 @@ import {
   useNavigation,
   useOnScreen,
 } from "@handijitcom/app-kit/react";
-import {
-  useEngine,
-  useLoad,
-  ReasonDialog,
-} from "@handijitcom/app-kit/program-react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   createRecordClient,
   RecordRefusal,
@@ -49,6 +45,7 @@ import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
 import { customerBox } from "../dialogs/customer";
+import { EndingDialog } from "../dialogs/ending";
 import {
   useLanding,
   dayText,
@@ -56,6 +53,7 @@ import {
   kmText,
   labelIn,
   moneyText,
+  OFFER_DAYS,
   plusDays,
   useOpen,
 } from "../kit";
@@ -261,9 +259,6 @@ const EarlierTable = ({
     </TableCard>
   );
 };
-
-/** The days an offer stands unless the user says otherwise. */
-const OFFER_DAYS = 7;
 
 const AppraisalForm = ({
   row,
@@ -579,16 +574,17 @@ const AppraisalPage = ({
         ]}
       />
       {dialog === "reject" && (
-        <ReasonDialog
+        <EndingDialog
           title="Değerlendirmeyi reddet"
           submitLabel="Reddet"
           onClose={() => setDialog(null)}
-          onSubmit={async (note) => {
+          onEnd={async ({ reason: note }) => {
             await call("stock.appraisal.reject", { appraisal: id, note });
             toast.success("Değerlendirme reddedildi.");
             setDialog(null);
             setRound(round + 1);
           }}
+          testId="reject-dialog"
         />
       )}
       {dialog === "remove" && row !== null && (

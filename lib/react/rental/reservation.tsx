@@ -418,7 +418,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
       ) : shown === "reopen" ? (
         <AskFirst
           title="Rezervasyon yeniden açılsın mı?"
-          description="Rezervasyon yeniden kiracıyı bekler. Geri verdiğiniz para varsa verilmiş sayılır."
+          description="Rezervasyon yeniden kiracıyı bekler; parası durmuyorsa “Teyit bekliyor” olur. Geri verdiğiniz para varsa verilmiş sayılır."
           confirmLabel="Yeniden aç"
           isDanger={false}
           onClose={close}

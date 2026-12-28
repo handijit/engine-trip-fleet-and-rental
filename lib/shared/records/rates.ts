@@ -52,9 +52,10 @@ const VEHICLE_CLASS = defineRecord({
     },
     extra_km_price: {
       kind: "number",
-      label: "Fazla km fiyatı",
+      label: "Aşan her km için",
       scale: "price4",
       min: 0,
+      help: "Boş bırakılırsa aşan km için para istenmez; sözleşmede böyle yazar.",
     },
     active: { kind: "boolean", label: "Kullanımda", default: true },
     vehicle_count: { kind: "integer", label: "Araç", readOnly: true },

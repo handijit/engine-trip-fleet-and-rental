@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Row } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { DataContext } from "@handijitcom/data/sqlite";
-import type { ObjectId } from "@handijitcom/domain-asset";
+import type { ObjectId, ReadingId } from "@handijitcom/domain-asset";
 import { formatPlate, plateKey } from "@handijitcom/domain-vehicle";
 import type { Vehicle, VehicleBody } from "@handijitcom/domain-vehicle";
 import {
@@ -29,8 +29,12 @@ type VehicleCards = {
   readonly save: (
     value: Value,
     stored: (VehicleKeys & { readonly version?: number }) | null,
-    row?: Row
+    row?: Row,
+    /** The km written is right as it is: one before it was a slip of the hand. */
+    isKmRight?: boolean
   ) => VehicleKeys;
+  /** Writes the km a vehicle really has: readings above it are cancelled, a sudden one is confirmed. */
+  readonly correctKm: (objectId: string, km: number) => void;
   /** Removes the card with its object; the caller has asked whether it is in use. */
   readonly remove: (keys: VehicleKeys) => void;
   readonly keysOf: (vehicleId: string) => VehicleKeys;
@@ -179,14 +183,31 @@ const createVehicleCards = (
       throw tripError(
         "INVALID",
         flag === "fast"
-          ? "Km son okumaya göre çok hızlı artmış; doğruysa Özet'teki “Km yaz” ile girip onaylayın."
-          : `Son okunan km ${(last as { value: number }).value.toLocaleString("tr")}; yeni km bundan küçük olamaz.`,
+          ? "Km son okumaya göre çok hızlı artmış; doğruysa Diğer işlemler'deki “Km yaz” ile girip onaylayın."
+          : `Son okunan km ${(last as { value: number }).value.toLocaleString("tr")}; yeni km bundan küçük olamaz. Eskisi yanlışsa Bakım sekmesinden iptal edin.`,
         "km"
       );
   };
 
+  const correctKm = (objectId: ObjectId, km: number): void => {
+    const last = assets.meters.last(objectId);
+    if (last?.value === km) return;
+    if (last !== null && last.value > km)
+      for (const { id } of data.db
+        .prepare(
+          `SELECT id FROM asset_meter_reading WHERE object_id = ? AND kind = 'reading' AND value > ?
+             AND voided_by IS NULL AND deleted_at IS NULL ORDER BY read_at DESC, created_at DESC, id DESC`
+        )
+        .all(objectId, km) as { id: string }[])
+        assets.meters.void(id as ReadingId, "Km düzeltildi");
+    if (assets.meters.last(objectId)?.value === km) return;
+    const { id, flag } = assets.meters.post({ objectId, value: km });
+    if (flag !== null) assets.meters.confirm(id as ReadingId);
+  };
+
   return {
-    save: (value, stored, row = {}) => {
+    correctKm: (objectId, km) => correctKm(objectId as ObjectId, km),
+    save: (value, stored, row = {}, isKmRight = false) => {
       const card = stored === null ? null : profile(stored.objectId);
       cars.vehicles.save({
         ...(card === null
@@ -209,7 +230,9 @@ const createVehicleCards = (
         stored?.objectId ??
         (cars.vehicles.findByPlate(value("plate") as string) as Vehicle)
           .objectId;
-      readKm(objectId as ObjectId, value("km") as number | null);
+      const km = value("km") as number | null;
+      if (isKmRight && km !== null) correctKm(objectId as ObjectId, km);
+      else readKm(objectId as ObjectId, km);
       const kept = rowOf(objectId);
       const columns = {
         fuel: text(value("fuel")),

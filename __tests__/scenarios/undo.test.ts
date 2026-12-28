@@ -250,6 +250,82 @@ const CASES: Readonly<Record<string, Undo>> = {
       };
     },
   },
+  "a rental's delivery": {
+    channel: "rental.handover.reverse",
+    open: () => {
+      const rental = rented();
+      return {
+        read: () => [
+          rental.balance(rental.renter),
+          rental.detail(rental.id).status,
+          rental.detail(rental.id).lines,
+        ],
+        run: () => rental.sign(rental.out(rental.id)),
+        back: () => {
+          rental.call("rental.handover.reverse", {
+            contract: rental.id,
+            kind: "out",
+          });
+        },
+      };
+    },
+  },
+  "a rental cancelled": {
+    channel: "rental.contract.reopen",
+    open: () => {
+      const rental = rented();
+      return {
+        read: () => rental.detail(rental.id).status,
+        run: () => {
+          rental.call("rental.contract.cancel", { contract: rental.id });
+        },
+        back: () => {
+          rental.call("rental.contract.reopen", { contract: rental.id });
+        },
+      };
+    },
+  },
+  "a reservation cancelled": {
+    channel: "rental.reservation.reopen",
+    open: () => {
+      const rental = rented();
+      const { id } = rental.add("rental.reservation", {
+        contact_name: "Veli Kaya",
+        phone: "0532 111 22 33",
+        vehicle_class: rental.economy.id,
+        pickup_at: "2027-01-10T12:00",
+        return_at: "2027-01-12T12:00",
+        channel: "phone",
+      });
+      return {
+        read: () => rental.get("rental.reservation", id)["status"],
+        run: () => {
+          rental.call("rental.reservation.cancel", { reservation: id });
+        },
+        back: () => {
+          rental.call("rental.reservation.reopen", { reservation: id });
+        },
+      };
+    },
+  },
+  "a sale cancelled": {
+    channel: "deals.reopen",
+    open: () => {
+      const sale = forSale();
+      return {
+        read: () => [
+          sale.get("deals.deal", sale.deal.id)["stage"],
+          sale.get("stock.vehicle", sale.car.id)["status"],
+        ],
+        run: () => {
+          sale.call("deals.cancel", { deal: sale.deal.id });
+        },
+        back: () => {
+          sale.call("deals.reopen", { deal: sale.deal.id });
+        },
+      };
+    },
+  },
   "a customer removed": {
     channel: "party.account:restore",
     open: () => {

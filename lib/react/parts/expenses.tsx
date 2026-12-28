@@ -16,14 +16,14 @@ import {
   EXPENSE_KINDS,
   FORM_FIELDS,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { DataTable, toast, UISize, UIVariant } from "@handijitcom/ui";
+import { Alert, DataTable, toast, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
 import { labelIn, useOpen } from "../kit";
 import { useExpenseEnd } from "./expense-end";
-import { RecordFields } from "./fields";
+import { isBlank, RecordFields } from "./fields";
 import type { Values } from "./fields";
 import { readOnlyAs } from "./record-table";
 
@@ -107,6 +107,14 @@ const ExpenseDialog = ({
           )}
         />
         {end.fields}
+        {end.amount !== null &&
+          isBlank(values["paid_from"]) &&
+          isBlank(values["supplier"]) && (
+            <Alert tone="info">
+              Yalnız aracın maliyetine eklenir. Para kasadan ya da bankadan
+              çıktıysa Ödeme&apos;yi, sonra ödenecekse Tedarikçi&apos;yi seçin.
+            </Alert>
+          )}
       </WriteFormDialog>
       {end.question}
     </>

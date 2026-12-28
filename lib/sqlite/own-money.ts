@@ -56,26 +56,26 @@ const downPayments = (
       from: row.accountId as string,
     }));
 
-const KEPT = `WITH debt AS (SELECT id, reversed_by FROM party_movement
-      WHERE source_type = ? AND source_id = ? AND side = 'debit' AND reversal_of IS NULL),
-    part AS (SELECT al.credit_id, SUM(al.amount) AS amount
-      FROM debt d
-      JOIN party_allocation al ON al.debit_id = d.id AND al.reversal_of IS NULL
-      JOIN party_allocation e ON e.id = al.reversed_by
-      WHERE e.id > (SELECT MAX(n.id) FROM party_allocation n
-        WHERE n.debit_id = d.id AND n.reversal_of IS NULL)
-      GROUP BY d.id, al.credit_id)
-  SELECT c.id AS credit, m.id AS id, m.number AS number, m.date AS date, m.method AS method,
+const KEPT = `SELECT c.id AS credit, m.id AS id, m.number AS number, m.date AS date, m.method AS method,
     m.account_id AS "from",
-    MIN(MAX(p.amount), c.amount - COALESCE((SELECT SUM(g.amount) FROM party_allocation g
+    MIN(MAX(matched), c.amount - COALESCE((SELECT SUM(g.amount) FROM party_allocation g
       JOIN party_movement gd ON gd.id = g.debit_id
       WHERE g.credit_id = c.id AND gd.kind = 'payment'
         AND g.reversal_of IS NULL AND g.reversed_by IS NULL), 0)) AS amount
-  FROM part p
-  JOIN party_movement c ON c.id = p.credit_id AND c.reversed_by IS NULL
-  JOIN treasury_movement m ON c.source_type = 'treasury.movement' AND m.id = c.source_id
+  FROM (SELECT al.credit_id AS credit_id, SUM(al.amount) AS matched
+      FROM party_movement d
+      JOIN party_allocation al ON al.debit_id = d.id AND al.reversal_of IS NULL
+      JOIN party_allocation e ON e.id = al.reversed_by
+      WHERE d.source_type = ?1 AND d.source_id = ?2 AND d.side = 'debit' AND d.reversal_of IS NULL
+        AND e.id > (SELECT MAX(n.id) FROM party_allocation n
+          WHERE n.debit_id = d.id AND n.reversal_of IS NULL)
+      GROUP BY d.id, al.credit_id)
+  CROSS JOIN party_movement c ON c.id = credit_id AND c.reversed_by IS NULL
+  JOIN treasury_movement m ON +c.source_type = 'treasury.movement' AND m.id = c.source_id
     AND m.kind <> 'down_payment'
-  WHERE NOT EXISTS (SELECT 1 FROM debt WHERE reversed_by IS NULL)
+  WHERE NOT EXISTS (SELECT 1 FROM party_movement o
+    WHERE o.source_type = ?1 AND o.source_id = ?2 AND o.side = 'debit'
+      AND o.reversal_of IS NULL AND o.reversed_by IS NULL)
   GROUP BY c.id ORDER BY m.date, m.id`;
 /**
  * What was collected for these records' debts that were taken back with a delivery: the money each

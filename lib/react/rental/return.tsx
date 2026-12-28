@@ -105,10 +105,13 @@ const isDamage = ({ kind }: Item): boolean =>
 const ItemFields = ({
   item,
   errors,
+  isFree,
   onChange,
   onRemove,
 }: {
   readonly item: Item;
+  /** The contract says that nothing is asked for it. */
+  readonly isFree: boolean;
   readonly errors: Readonly<Record<string, string | undefined>>;
   readonly onChange: (item: Item) => void;
   readonly onRemove?: () => void;
@@ -135,7 +138,11 @@ const ItemFields = ({
           label="Kiracıdan istenecek"
           value={item.amount}
           error={errors["amount"]}
-          hint="Boş bırakılırsa istenmez."
+          hint={
+            isFree
+              ? "Sözleşmede aşan km için bedel istenmeyeceği yazıyor."
+              : "Boş bırakılırsa istenmez."
+          }
           onChange={(amount) => onChange({ ...item, amount })}
         />
       </FormGridItem>
@@ -170,6 +177,12 @@ const ItemFields = ({
         />
       </FormGridItem>
     </FormGrid>
+    {isFree && (item.amount ?? 0) > 0 && (
+      <Alert tone="warning">
+        Sözleşmede aşım ücreti yok: kiracıya verilen sözleşmede “bedel istenmez”
+        yazıyor, bu tutara itiraz edebilir.
+      </Alert>
+    )}
     {onRemove !== undefined && (
       <div>
         <Button type="button" variant={UIVariant.SECONDARY} onClick={onRemove}>
@@ -180,9 +193,14 @@ const ItemFields = ({
   </fieldset>
 );
 
-const lateText = (minutes: number): string =>
+const lateText = ({
+  earlyDays,
+  lateMinutes: minutes,
+}: Pick<Compared, "earlyDays" | "lateMinutes">): string =>
   minutes === 0
-    ? "Zamanında"
+    ? earlyDays > 0
+      ? `${String(earlyDays)} gün erken`
+      : "Zamanında"
     : `${String(Math.floor(minutes / 60))} saat ${String(minutes % 60)} dk geç`;
 
 /** Teslimde / iadede: each vehicle as it left beside as it came, with its marks. */
@@ -465,7 +483,7 @@ const ReturnForm = ({
         <FormGridItem span={6}>
           <TextField
             label="İndirimin nedeni"
-            isRequired
+            placeholder="İsterseniz yazın"
             value={reason}
             error={errors["rentCut.reason"]}
             onChange={setReason}
@@ -504,9 +522,6 @@ const ReturnForm = ({
     >
       <LeaveQuestion isDirty={isDirty} />
       {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
-      {!isSettled && compared.differences.length > 0 && (
-        <Sides sides={compared.sides} />
-      )}
       {!isSettled && (
         <ContentCard
           title="Kiracıya yansıtılacaklar"
@@ -537,7 +552,7 @@ const ReturnForm = ({
             {[
               `${compared.driven.toLocaleString("tr")} km yapıldı`,
               `${String(compared.days)} gün`,
-              lateText(compared.lateMinutes),
+              lateText(compared),
               compared.differences.length === 0 ? "Fark yok" : null,
             ]
               .filter(Boolean)
@@ -554,6 +569,9 @@ const ReturnForm = ({
             <ItemFields
               key={item.key}
               item={item}
+              isFree={
+                item.kind === "extra_km" && (rental.extraKmPrice ?? 0) === 0
+              }
               errors={Object.fromEntries(
                 Object.entries(errors).flatMap(([field, message]) =>
                   field.startsWith(`${item.key}.`)
@@ -720,6 +738,9 @@ const ReturnForm = ({
           ]}
         />
       </ContentCard>
+      {!isSettled && compared.differences.length > 0 && (
+        <Sides sides={compared.sides} />
+      )}
     </Page>
   );
 };

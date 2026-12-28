@@ -4,7 +4,7 @@ import { defineRecord } from "@handijitcom/engine-kit";
 import type { Tone } from "../types";
 
 const DEAL_STAGES = Object.freeze([
-  { value: "deposit", label: "Kapora alındı" },
+  { value: "deposit", label: "Satış açıldı" },
   { value: "credit_pending", label: "Kredi bekleniyor" },
   { value: "notary", label: "Noter" },
   { value: "delivered", label: "Teslim edildi" },

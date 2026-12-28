@@ -1,6 +1,5 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
-  ReasonDialog,
   useEngine,
   useLoad,
   useFormSave,
@@ -25,6 +24,7 @@ import { useState } from "react";
 import { AskFirst } from "./confirm";
 import { MethodField, usePaper } from "./collect";
 import type { Paper } from "./collect";
+import { EndingDialog } from "./ending";
 import { METHOD_OF, MoneyField, moneyText } from "../kit";
 
 type DepositKind = (typeof DEPOSIT_KIND_OPTIONS)[number]["value"];
@@ -337,16 +337,16 @@ const UndoDepositDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   return (
-    <ReasonDialog
+    <EndingDialog
       title="Teminat geri alınsın mı?"
-      description={`${LAST_ACT[deposit.status] ?? "Alınan teminatın kendisi"} geri alınır.${
+      note={`${LAST_ACT[deposit.status] ?? "Alınan teminatın kendisi"} geri alınır.${
         deposit.deposit_kind === "card_hold"
           ? ""
           : " Kasa günü kapandıysa düzeltme bugüne yazılır."
       }`}
       submitLabel="Geri al"
       onClose={onClose}
-      onSubmit={async (reason) => {
+      onEnd={async ({ reason }) => {
         await call("billing.deposit.reverse", { deposit: deposit.id, reason });
         toast.success("Geri alındı.");
         onDone();

@@ -277,6 +277,17 @@ const partyModule = (world: TripWorld): OperationTable => {
             overdueDays,
             oldestOpenDate,
             debts,
+            /** How their last payment came: money goes back the same way. */
+            lastMethod:
+              (
+                data.db
+                  .prepare(
+                    `SELECT method FROM treasury_movement WHERE party_account_id = ?
+                       AND kind IN ('collection', 'down_payment') AND reversed_by IS NULL AND deleted_at IS NULL
+                     ORDER BY id DESC LIMIT 1`
+                  )
+                  .get(accountId) as { method: string | null } | undefined
+              )?.method ?? null,
             /** No debt of the account forbids it: a consumer's rent is not paid in cash. */
             isCashTaken: hooks.cashGuards.every(
               (guard) => guard(customer) === null

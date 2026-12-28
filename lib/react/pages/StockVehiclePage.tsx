@@ -413,7 +413,7 @@ const StockVehiclePage = ({
       ) : shown === "remove" ? (
         <AskFirst
           title={`${row.plate} stoktan silinsin mi?`}
-          description="Yanlış girilen araç içindir. Alış borcu satanın hesabından düşer; masrafı olan araç silinmez."
+          description="Yanlış girilen araç içindir. Alış borcu satanın hesabından düşer; satana ödeme yazıldıysa onu Kasa'dan ayrıca geri alın. Masrafı olan araç silinmez."
           confirmLabel="Sil"
           onClose={close}
           onConfirm={async () => {

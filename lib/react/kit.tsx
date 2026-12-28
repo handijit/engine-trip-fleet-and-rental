@@ -100,6 +100,8 @@ const METHOD_OF: Readonly<
 const NO_CASH: readonly PaymentMethod[] = ["card", "transfer"];
 
 /** Days from a day: `2026-12-30` moved by 3. */
+/** The days an offer stands unless the user says otherwise. */
+const OFFER_DAYS = 7;
 const plusDays = (day: string, count: number): string =>
   new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000)
     .toISOString()
@@ -510,6 +512,7 @@ export {
   moneyText,
   NO_CASH,
   paperDay,
+  OFFER_DAYS,
   plusDays,
   refusedFields,
   saveCell,

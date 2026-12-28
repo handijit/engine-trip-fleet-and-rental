@@ -10,7 +10,6 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
-  ReasonDialog,
   ListCount,
   useMoreList,
 } from "@handijitcom/app-kit/program-react";
@@ -44,6 +43,7 @@ import {
   UpkeepDialog,
 } from "../dialogs/upkeep";
 import type { Plan } from "../dialogs/upkeep";
+import { EndingDialog } from "../dialogs/ending";
 import {
   useLanding,
   nextStepOn,
@@ -63,6 +63,7 @@ import { FilesTab } from "../parts/files";
 import { useAsked } from "../parts/reads";
 import { readOnlyAs } from "../parts/record-table";
 import { Related } from "../parts/related";
+import { firstRange } from "../rental/ask";
 import { contractColumns } from "../rental/list";
 import type { ContractRow } from "../rental/list";
 import type { Route } from "../routes";
@@ -158,20 +159,38 @@ const VehiclePage = ({
         };
   const step = nextStepOn(
     tab,
-    !has("upkeep")
-      ? { label: "Masraf ekle", isWrite: true, onClick: ask("expense") }
-      : isOff
-        ? {
-            label: "Müsait yap",
-            isWrite: true,
-            onClick: () =>
-              act(async () => {
-                await call("upkeep.back", { vehicle: id });
-                toast.success(`${vehicle.plate} müsait.`);
-                changed();
-              }),
-          }
-        : { label: "Bakıma al", isWrite: true, onClick: ask("send") }
+    has("rental") &&
+      vehicle !== null &&
+      ["available", "reserved", "rented"].includes(vehicle.state)
+      ? {
+          label: "Kirala",
+          isWrite: true,
+          onClick: () =>
+            navigation.navigate({
+              view: "rental-new",
+              start: {
+                ...firstRange(),
+                vehicle: id,
+                ...(vehicle.vehicle_class === null
+                  ? {}
+                  : { vehicleClass: vehicle.vehicle_class }),
+              },
+            }),
+        }
+      : !has("upkeep")
+        ? { label: "Masraf ekle", isWrite: true, onClick: ask("expense") }
+        : isOff
+          ? {
+              label: "Müsait yap",
+              isWrite: true,
+              onClick: () =>
+                act(async () => {
+                  await call("upkeep.back", { vehicle: id });
+                  toast.success(`${vehicle.plate} müsait.`);
+                  changed();
+                }),
+            }
+          : { label: "Bakıma al", isWrite: true, onClick: ask("send") }
   );
   return (
     <>
@@ -212,6 +231,18 @@ const VehiclePage = ({
                   label: "Masraf ekle",
                   isWrite: true,
                   onSelect: ask("expense"),
+                },
+              ]
+            : []),
+          ...(has("upkeep") &&
+          !isOff &&
+          step.button?.nextStep.label !== "Bakıma al"
+            ? [
+                {
+                  id: "send",
+                  label: "Bakıma al",
+                  isWrite: true,
+                  onSelect: ask("send"),
                 },
               ]
             : []),
@@ -435,12 +466,12 @@ const Dialogs = ({
       );
     case "void":
       return (
-        <ReasonDialog
+        <EndingDialog
           title="Km kaydını iptal et"
-          description={`${formatDateTime(dialog.reading.at)} · ${kmText(dialog.reading.km) ?? ""}`}
+          note={`${formatDateTime(dialog.reading.at)} · ${kmText(dialog.reading.km) ?? ""}`}
           submitLabel="İptal et"
           onClose={onClose}
-          onSubmit={async (reason) => {
+          onEnd={async ({ reason }) => {
             await call("vehicles.meter.void", {
               reading: dialog.reading.id,
               reason,
@@ -448,6 +479,7 @@ const Dialogs = ({
             toast.success("Km kaydı iptal edildi.");
             onChanged();
           }}
+          testId="void-dialog"
         />
       );
     case "remove":

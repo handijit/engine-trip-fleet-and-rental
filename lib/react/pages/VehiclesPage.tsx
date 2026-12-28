@@ -15,6 +15,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { SendDialog } from "../dialogs/upkeep";
+import { classBox } from "../dialogs/vehicle-class";
 import { useLanding, act, kmText, labelIn, wallText } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import { Rules } from "../parts/panel";
@@ -260,6 +261,15 @@ const VehiclesPage = ({
         <ProgramRecordDialog
           record="vehicle"
           fields={FORM_FIELDS.vehicleNew}
+          {...(has("rates")
+            ? {
+                renderField: { vehicle_class: classBox },
+                hints: {
+                  vehicle_class:
+                    "Seçilmesi gerekir; kira fiyatı sınıftan gelir.",
+                },
+              }
+            : {})}
           title={`Yeni ${lower("vehicle")}`}
           onClose={() => setAdding(false)}
           onSaved={(row) => {

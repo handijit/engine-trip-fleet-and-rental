@@ -147,7 +147,7 @@ const stockRecord = (
     select:
       () => `${cardSelect("v")}, t.object_id AS object_id, v.id AS vehicle,
       t.ownership AS ownership, t.acquired_on AS acquired_on, t.left_on AS left_on,
-      t.purchase_price AS purchase_price, t.seller_account_id AS seller,
+      t.purchase_price AS purchase_price, t.seller_account_id AS seller, NULL AS paid_from,
       ${accountName("t.seller_account_id")} AS seller_name,
       ${accountName("t.consignor_account_id")} AS consignor_name,
       t.consignor_account_id AS consignor, t.consignor_price AS consignor_price,
@@ -240,7 +240,9 @@ const stockRecord = (
           : {
               ownership: isConsigned ? "partner" : "owned",
               status: "available",
-            }
+            },
+        // A vehicle for sale is not driven: another km is the first one written right.
+        !isRented
       );
       const plate = cards.profile(objectId).plate;
       const row = {
@@ -303,6 +305,24 @@ const stockRecord = (
         ...(stockId === null ? {} : { reversedOn: clock.today() }),
         reference: `Araç alışı ${plate}`,
       });
+      const paidFrom = (values["paid_from"] ?? null) as string | null;
+      const bought = world.services.party.ledger.findBySource(
+        TRIP_RECORD_TYPES.stockVehicle,
+        saved
+      );
+      if (stockId === null && paidFrom !== null && bought !== null)
+        world.services.party.ledger.pay({
+          accountId: bought.accountId,
+          // The till's money goes out today, whenever the vehicle was bought.
+          date: clock.today(),
+          amount: bought.amount,
+          cashAccountId: world.services.treasury.accountFor({
+            method: paidFrom as "cash" | "wire_transfer",
+          }).id,
+          method: paidFrom,
+          description: `Araç alışı ${plate}`,
+          allocate: [{ movementId: bought.id, amount: bought.amount }],
+        });
       if (stockId === null && given("appraisal") !== null)
         appraisals.accept(given("appraisal") as string, objectId);
       // News to who waits for one: a vehicle that came in, or came down to a price they can pay.

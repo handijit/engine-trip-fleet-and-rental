@@ -25,6 +25,7 @@ import {
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 import { act, DayField, TextField, useAttachments } from "../kit";
 
@@ -235,16 +236,21 @@ const MissingPapers = ({
               </WriteButton>
             ))}
           </span>
-          {report !== null && (
-            <ReportDialog
-              files={files}
-              report={report}
-              onClose={() => {
-                setReport(null);
-                onAdded();
-              }}
-            />
-          )}
+          {/* On the page itself: the browser stops the submit of a form that stands in another form. */}
+          {report !== null &&
+            createPortal(
+              <span onSubmit={(event) => event.stopPropagation()}>
+                <ReportDialog
+                  files={files}
+                  report={report}
+                  onClose={() => {
+                    setReport(null);
+                    onAdded();
+                  }}
+                />
+              </span>,
+              document.body
+            )}
         </>
       )}
     </Alert>
