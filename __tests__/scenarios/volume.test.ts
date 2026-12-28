@@ -492,6 +492,15 @@ it.runIf(process.env["VOLUME"] === "1")(
     slow.push(
       ...slowOf([
         ...everyList(trip),
+        // Read again after every save.
+        ["the bottom bar", LIST_MS, read("dashboard.bar")],
+        [
+          "a customer's whole account",
+          LIST_MS,
+          read("party.account.statement", {
+            customer: (customers[7] as Row).id,
+          }),
+        ],
         ...[
           "billing.payment",
           "billing.invoice",
