@@ -96,7 +96,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, has, print, saveFile, term } = useEngine();
   const navigation = useNavigation<Route>();
   const land = useLanding();
-  // An act of the program's own (issued) draws the page anew.
+  // An act of the program's own (cancelled, another buyer) draws the page anew.
   const [round, setRound] = useState(0);
   const [asking, setAsking] = useState<{
     readonly kind: "cancel" | "recipient";
@@ -123,6 +123,20 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
       };
     },
     print: (record: string) => print({ output: "invoice", record }),
+    // The page asks GİB's code of the lines without VAT first, when one has none.
+    issue: ({ version }: Invoice, exemption: string | null) =>
+      call("billing.invoice.issue", { invoice: id, version, exemption }),
+    exempt: (
+      { version }: Invoice,
+      exemption: string,
+      lines: readonly string[]
+    ) =>
+      call("billing.invoice.exemption", {
+        invoice: id,
+        version,
+        exemption,
+        lines,
+      }),
   };
   // A gallery's invoice is printed only; it is no e-document.
   const port = has("deals")
@@ -215,23 +229,6 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
             }}
           />
         )}
-        nextStep={(invoice) =>
-          invoice.status === "draft"
-            ? {
-                label: "Faturayı kes",
-                isWrite: true,
-                onClick: () =>
-                  act(async () => {
-                    await call("billing.invoice.issue", {
-                      invoice: id,
-                      version: invoice.version,
-                    });
-                    toast.success("Fatura kesildi.");
-                    setRound(round + 1);
-                  }),
-              }
-            : null
-        }
         actions={(invoice) =>
           invoice.status === "draft"
             ? [

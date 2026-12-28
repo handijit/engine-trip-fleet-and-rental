@@ -1,5 +1,5 @@
 import { createStore } from "@handijitcom/data/sqlite";
-import type { AccountId, ContactId } from "@handijitcom/domain-party";
+import type { AccountId, Contact, ContactId } from "@handijitcom/domain-party";
 import {
   contactRecordService,
   customerStatement,
@@ -11,6 +11,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { day, id } from "../input";
+import { cardOf, createCardFollower } from "../card-name";
 import { TRIP_TABLE } from "../schema";
 import { STATEMENT_SOURCES } from "../statement";
 import type { TripWorld } from "../world";
@@ -41,9 +42,11 @@ const whether =
 const customerRecord = ({
   clock,
   data,
-  services: { party },
+  services,
 }: TripWorld): RecordService => {
+  const { party } = services;
   const customers = createStore(data, TRIP_TABLE.customer);
+  const follower = createCardFollower(data, services);
   const rowOf = (accountId: string, deleted = false) =>
     data.db
       .prepare(
@@ -51,7 +54,7 @@ const customerRecord = ({
          WHERE account_id = ? AND deleted_at IS ${deleted ? "NOT NULL ORDER BY deleted_at DESC LIMIT 1" : "NULL"}`
       )
       .get(accountId) as { id: string; version: number };
-  return contactRecordService(party, {
+  const record = contactRecordService(party, {
     context: data,
     today: clock.today,
     keyedBy: "account",
@@ -107,6 +110,20 @@ const customerRecord = ({
       },
     },
   });
+  return {
+    ...record,
+    save: (save, previous) => {
+      const before = save.id === null ? null : cardOf(services, save.id);
+      const saved = record.save(save, previous);
+      if (before !== null)
+        follower.follow(
+          follower.livingOf(saved),
+          before,
+          cardOf(services, saved)
+        );
+      return saved;
+    },
+  };
 };
 
 /** `party`: the customers, their account, the risky ones, one customer made of two. */
@@ -114,6 +131,7 @@ const partyModule = (world: TripWorld): OperationTable => {
   const { bridge, clock, data, hooks, operations, services } = world;
   const { party } = services;
   const customers = createStore(data, TRIP_TABLE.customer);
+  const follower = createCardFollower(data, services);
   const customerOps = bridge(CUSTOMER, customerRecord(world));
   const need = (customer: string): RecordServiceRow => {
     const row = world.record(CUSTOMER.id).get(customer);
@@ -184,12 +202,14 @@ const partyModule = (world: TripWorld): OperationTable => {
               "CONFLICT",
               "Birleştirilecek müşteri bu arada değişti; sayfayı yenileyip yeniden deneyin."
             );
+          const gone = party.contacts.get(mergeId) as Contact;
+          const living = follower.livingOf(merge);
           party.contacts.merge({
             keepId,
             mergeId,
-            mergeVersion: (party.contacts.get(mergeId) as { version: number })
-              .version,
+            mergeVersion: gone.version,
           });
+          follower.follow(living, gone, cardOf(services, keep), mergeId);
           return need(keep);
         },
       }),
@@ -203,9 +223,10 @@ const partyModule = (world: TripWorld): OperationTable => {
         input: z.object({ merge: id }),
         write: true,
         run: ({ merge }) => {
-          const { contact } = party.contacts.unmerge({
+          const { accounts, contact } = party.contacts.unmerge({
             mergeId: merge as ContactId,
           });
+          for (const { fromId } of accounts) follower.takeBack(fromId, merge);
           return { name: contact.name };
         },
       }),

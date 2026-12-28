@@ -15,9 +15,9 @@ import type {
   CommercialDocumentService,
   SalesInvoices,
 } from "@handijitcom/domain-commercial-document/sqlite";
+import { COMMERCIAL_DOCUMENT_TABLES } from "@handijitcom/domain-commercial-document/sqlite";
 import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
 import type { EmployeeService } from "@handijitcom/domain-employee/sqlite";
-import type { AccountId, Contact } from "@handijitcom/domain-party";
 import { createPartyStore } from "@handijitcom/domain-party/sqlite";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createPricingService } from "@handijitcom/domain-pricing/sqlite";
@@ -48,6 +48,7 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import type { TripHooks } from "./hooks";
+import { buyerOf, cardOf } from "./card-name";
 import { contactUse } from "./customer-use";
 import { factsOf } from "./facts";
 import {
@@ -58,7 +59,7 @@ import {
   moveReferences,
   referencesTo,
 } from "./merge";
-import { TRIP_TABLES } from "./schema";
+import { TRIP_TABLE, TRIP_TABLES } from "./schema";
 
 /** The engine's own columns that name a contact, and those that name an account. */
 const CONTACT_REFERENCES = referencesTo(TRIP_TABLES, "party_contact");
@@ -111,15 +112,6 @@ const createServices = (
     accounts: [treasury, documents, billingSchedule],
   }));
 
-  const contactOf = (accountId: string): Contact =>
-    party.contacts.get(
-      (
-        party.accounts.get(accountId as AccountId) as {
-          contactId: Contact["id"];
-        }
-      ).contactId
-    ) as Contact;
-
   const treasury = createTreasuryService(facts, {
     ledger: () => party.ledger,
     onEvent,
@@ -138,6 +130,8 @@ const createServices = (
       },
     },
     isContactInUse: (contact) => contactUse(data, contact),
+    // What says a customer's name and moves with the card: found by its own words once it is back.
+    tables: [TRIP_TABLE.reservation, COMMERCIAL_DOCUMENT_TABLES.document],
     onContactMerge: (from, to) => {
       moveCard("party.contact", from, to);
       foldDrivers(data, from, to);
@@ -157,18 +151,12 @@ const createServices = (
   });
   const documents = createCommercialDocumentService(data, {
     ledger: () => party.ledger,
-    partyOf: (accountId) => {
-      const contact = contactOf(accountId);
-      return { ...contact, phone: contact.phoneE164 };
-    },
+    partyOf: (accountId) => buyerOf(cardOf({ party }, accountId)),
     unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
     onEvent,
   });
   const invoices = createSalesInvoices(documents, {
-    contactOf: (accountId) => {
-      const contact = contactOf(accountId);
-      return { ...contact, phone: contact.phoneE164 };
-    },
+    contactOf: (accountId) => buyerOf(cardOf({ party }, accountId)),
     company: () => readCompany(data),
     eInvoice: hasEInvoice,
   });

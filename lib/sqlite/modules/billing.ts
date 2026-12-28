@@ -28,6 +28,7 @@ import { addDays } from "@handijitcom/date";
 import { z } from "zod";
 
 import { accountName } from "../account";
+import { buyerOf, cardOf } from "../card-name";
 import { HELD } from "../deposits";
 import { day, id, kurus, nothing, reason } from "../input";
 import { draftInvoice, SALES_INVOICE } from "../invoicing";
@@ -44,6 +45,8 @@ import { TRIP_TABLE } from "../schema";
 const HOLD_WARN_DAYS = 3;
 const method = z.enum(PAY_METHODS);
 const source = z.object({ type: z.string().min(1), id });
+/** GİB's code of why a line has no VAT, as the company chose it. */
+const exemption = z.string().trim().min(1);
 
 /** A record's rows are its operations': no form writes them. */
 const final = (message: string) => (): never => {
@@ -520,15 +523,38 @@ const billingModule = (
             date: clock.today(),
             ...(lines === undefined ? {} : { lines: lines as never }),
           });
-          return { id: document.id, version: document.version };
+          // It copies the buyer of the issued one; a draft is made out to the card as it is now.
+          const draft = documents.updateDraft(document.id, document.version, {
+            party: buyerOf(cardOf(services, document.accountId as string)),
+          });
+          return { id: draft.id, version: draft.version };
+        },
+      }),
+      // Why lines of a draft have no VAT: of all that lack a reason, or of the ones named.
+      "billing.invoice.exemption": operation({
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          exemption,
+          lines: z.array(id).min(1).optional(),
+        }),
+        undo: "KDV istisna kodu seçildi",
+        run: ({ invoice, version, exemption: code, lines }) => {
+          needInvoice(invoice);
+          const draft = invoices.exempt(invoice, version, code, lines);
+          return { id: draft.id, version: draft.version };
         },
       }),
       "billing.invoice.issue": operation({
-        input: z.object({ invoice: id, version: z.number().int().min(1) }),
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          exemption: exemption.nullable().default(null),
+        }),
         write: true,
-        run: ({ invoice, version }) => {
+        run: ({ invoice, version, exemption: code }) => {
           needInvoice(invoice);
-          const issued = invoices.issue(invoice, version);
+          const issued = invoices.issue(invoice, version, { exemption: code });
           outputs.render({ output: "invoice", record: issued.id });
           return { id: issued.id, number: issued.number };
         },

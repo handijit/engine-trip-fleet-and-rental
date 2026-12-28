@@ -1,8 +1,12 @@
 import type { DataContext } from "@handijitcom/data/sqlite";
 
-/** What a merge writes about itself, and the ledger's matches: compared by their balances instead. */
+/**
+ * What a merge writes about itself, and the ledger's matches: compared by their balances instead.
+ * A full-text index's own pages (`_fts`) differ by how often a row was written; the text it is made
+ * of is compared as a column, and what it finds by searching.
+ */
 const APART =
-  /^(data_|sqlite_|party_allocation$|party_movement$|party_balance$|party_open_item$)/;
+  /_fts(_|$)|^(data_|sqlite_|party_allocation$|party_movement$|party_balance$|party_open_item$)/;
 
 /**
  * Every live row of every table but its version and its stamps, a movement by what it says of whom:

@@ -141,9 +141,10 @@ it("an extra is invoiced at its card's rate, the days at the general one", () =>
   const { vat_total: vat, version } = rental.get("billing.invoice", invoice);
   // 4 × 1.200 TL with 20 % inside, 110 TL with 10 %, 110 TL without.
   expect(vat).toBe(tl(800) + tl(10));
-  expect(() =>
-    rental.call("billing.invoice.issue", { invoice, version })
-  ).not.toThrow();
+  // Why the last has none is the company's to say; the invoice waits for it.
+  expect(rental.refusal("billing.invoice.issue", { invoice, version })).toBe(
+    "INVALID"
+  );
 });
 
 it("what has no rate of its own takes the company's when it is written", () => {

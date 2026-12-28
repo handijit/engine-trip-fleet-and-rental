@@ -39,6 +39,7 @@ const TRIP_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze({
   "billing.deposit.reverse": "write",
   "billing.invoice.draft": "write",
   "billing.invoice.return": "write",
+  "billing.invoice.exemption": "write",
   "billing.invoice.issue": "write",
   "billing.invoice.cancel": "write",
   "billing.invoice.recipient": "write",

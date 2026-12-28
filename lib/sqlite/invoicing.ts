@@ -11,8 +11,6 @@ import type { SourceRef } from "./money-source";
 import type { TripWorld } from "./world";
 
 const [SALES_INVOICE, SALES_RETURN] = SALES_INVOICE_TYPES;
-/** GİB's code of a line sold without VAT that is no exemption. */
-const NO_VAT_REASON = "351";
 /** One, as a document's quantity. */
 const ONE = 10_000;
 /** A kuruş in a unit price's ten-thousandths. */
@@ -25,7 +23,10 @@ type LineTerms = {
   readonly vatRate: number;
 };
 
-/** A line of one amount with its VAT inside, naming the record it is of. */
+/**
+ * A line of one amount with its VAT inside, naming the record it is of. Why a line has no VAT is the
+ * company's to say: its rate was made 0 by hand, on the extra's card or in the settings.
+ */
 const invoiceLine = (
   description: string,
   amount: number,
@@ -41,7 +42,6 @@ const invoiceLine = (
     unitPrice: ((amount * PRICE_OF_KURUS) /
       (isDaily ? days : 1)) as NonNullable<LineInput["unitPrice"]>,
     vatRate: vatRate as NonNullable<LineInput["vatRate"]>,
-    ...(vatRate === 0 ? { exemptionCode: NO_VAT_REASON } : {}),
     origin: origin as RecordRef,
   };
 };

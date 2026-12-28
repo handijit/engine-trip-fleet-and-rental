@@ -8,8 +8,8 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // About 1 % is left above what was measured, for the gzip of the release machine.
 const BUDGETS = {
   "build/index.mjs": 36_000,
-  // 27.12.2026: 140.7 kB; the class of the vehicle given is checked, a swap names its own km.
-  "build/sqlite.mjs": 143_200,
+  // 28.12.2026: 143.7 kB; what waits follows its customer's card, through a merge and back.
+  "build/sqlite.mjs": 145_100,
   // 27.12.2026: 114.2 kB; every form waits for its reads and says what could not be read.
   "build/react.mjs": 115_700,
   "build/sample.mjs": 12_000,

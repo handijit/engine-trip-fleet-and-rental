@@ -6,6 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-28
+
+### Fixed
+
+- A customer's new name and phone are written in the same step in the reservations that still wait, so Bugün, the
+  search, the calendar, the lists and "Mesaj yaz" have them. What is written otherwise by hand stays, and an ended
+  reservation says what it said.
+- An invoice's draft follows its buyer's card (name, address, tax number) until it is issued; a return's draft is made
+  out to the card as it is that day.
+- Two customers made one: the waiting reservations and the drafts of the card that went take the name, the phone and the
+  buyer of the one that stays. Taken back, each customer's have their own again, also when the card that stayed was
+  renamed meanwhile; what was written by hand stays.
+- A line whose VAT rate was made 0 by hand, on an extra's card or in the settings, no longer gets the exemption code 351
+  by itself: "Faturayı kes" asks once why it has no VAT, and lines with different reasons take theirs beforehand
+  (`billing.invoice.exemption`).
+- Money taken after a customer is renamed is written, and its receipt printed, with the new name.
+
 ## [1.0.7] - 2026-12-27
 
 ### Fixed

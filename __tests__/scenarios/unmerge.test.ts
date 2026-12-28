@@ -220,3 +220,218 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
     expect(rows()).toEqual(after);
   });
 });
+
+/** Two customers, each with a waiting reservation, one of a hand-written contact, an ended one and an invoice's draft. */
+const waitingCustomers = () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+  const { call, get } = rental;
+  const [keep, going] = [
+    { name: "Veli Can", phone: "0532 111 22 33", address: "Lale Sokak 5" },
+    { name: "Hakan Uslu", phone: "0533 444 55 66", address: "Gül Sokak 7" },
+  ].map(({ name, ...more }) => rental.driver(name, more)) as [Row, Row];
+  for (let index = 0; index < 8; index += 1) rental.vehicle(rental.economy);
+  let month = 0;
+  const book = (customer: Row, name: unknown, phone: unknown): string => {
+    month += 1;
+    return rental.add("rental.reservation", {
+      customer: customer.id,
+      vehicle_class: rental.economy.id,
+      contact_name: name,
+      phone,
+      pickup_at: `2027-0${String(month)}-10T12:00`,
+      return_at: `2027-0${String(month)}-12T12:00`,
+    }).id;
+  };
+  const of = (card: Row) => {
+    const own = book(card, card["name"], card["phone"]);
+    // By hand: another person, and the other customer's very name.
+    const byHand = book(card, "Şoför Ali", "0544 000 11 22");
+    const ended = book(card, card["name"], card["phone"]);
+    call("rental.reservation.cancel", { reservation: ended, reason: "Oldu" });
+    const { id } = rental.save({
+      vehicle: rental.vehicle(rental.economy).id,
+      customer: card.id,
+      isConsumer: false,
+      drivers: [{ customer: card.id }],
+    });
+    rental.sign(rental.out(id));
+    const { id: draft } = call<{ id: string }>("billing.invoice.draft", {
+      source: rental.contractRef(id),
+    });
+    return { own, byHand, ended, draft };
+  };
+  const [kept, gone] = [of(keep), of(going)];
+  const namesake = book(going, keep["name"], "0544 000 11 22");
+  const said = (id: string): unknown[] => {
+    const row = get("rental.reservation", id);
+    return [row["contact_name"], row["phone"]];
+  };
+  const buyer = (invoice: string): unknown[] => {
+    const { party } = call<{
+      document: { party: { name: string; phone: string; address: string } };
+    }>("billing.invoice.detail", { invoice }).document;
+    return [party.name, party.phone, party.address];
+  };
+  const find = (channel: string, search: string): string[] =>
+    rental
+      .list(channel, { search, limit: 100 })
+      .rows.map(({ id }) => id)
+      .toSorted();
+  const card = (row: Row): unknown[] => {
+    const now = get(CUSTOMER, row.id);
+    return [now["name"], now["phone"], now["address"]];
+  };
+  return {
+    ...rental,
+    keep,
+    going,
+    kept,
+    gone,
+    namesake,
+    said,
+    buyer,
+    find,
+    card,
+    rename: (values: object) =>
+      rental.change(CUSTOMER, get(CUSTOMER, keep.id), values as never),
+    merge: () => {
+      call("party.duplicates.merge", {
+        keep: keep.id,
+        merge: going.id,
+        version: get(CUSTOMER, going.id).version,
+      });
+    },
+    unmerge: () => {
+      const { id } = call<{ id: string }>("party.duplicates.merged", {
+        customer: keep.id,
+      });
+      call("party.duplicates.unmerge", { merge: id });
+    },
+    rows: () => everyRow(rental.engine().data.db),
+  };
+};
+
+const HAND = ["Şoför Ali", "+905440001122"];
+const RENAMED = {
+  name: "Veli Yeni",
+  phone: "0535 777 88 99",
+  address: "Çınar Sokak 9",
+};
+
+describe("what waits with a customer merged into another", () => {
+  it("takes the name, the phone and the buyer of the card that stays, and nothing written by hand", () => {
+    const world = waitingCustomers();
+    const { buyer, card, find, going, gone, keep, kept, namesake, said } =
+      world;
+    const old = card(going).slice(0, 2);
+    world.merge();
+    const now = card(keep);
+    expect(said(gone.own)).toEqual(now.slice(0, 2));
+    expect(buyer(gone.draft)).toEqual(now);
+    expect([said(gone.byHand), said(kept.byHand)]).toEqual([HAND, HAND]);
+    expect(said(gone.ended)).toEqual(old);
+    for (const word of ["Hakan", "0533 444 55 66"])
+      expect(find("rental.reservation", word), word).toEqual([gone.ended]);
+    expect(find("billing.invoice", "Hakan")).toEqual([]);
+
+    world.rename(RENAMED);
+    const later = card(keep);
+    expect(said(gone.own)).toEqual(later.slice(0, 2));
+    expect(buyer(gone.draft)).toEqual(later);
+    expect(said(namesake)).toEqual(["Veli Yeni", HAND[1]]);
+  });
+
+  it("is as it was once the merge is taken back, in every row", () => {
+    const { merge, rows, unmerge } = waitingCustomers();
+    const before = rows();
+    merge();
+    expect(rows()).not.toEqual(before);
+    unmerge();
+    expect(rows()).toEqual(before);
+    merge();
+    unmerge();
+    expect(rows()).toEqual(before);
+  });
+
+  it.each([
+    ["renamed", false],
+    ["renamed, and renamed back by undoing it", true],
+  ])(
+    "is each customer's own again though the card that stayed was %s",
+    (_, isUndone) => {
+      const world = waitingCustomers();
+      const { buyer, card, find, going, gone, keep, kept, namesake, said } =
+        world;
+      const before = [said(gone.own), buyer(gone.draft), said(namesake)];
+      // Whole rows, the words they are found by among them.
+      const whole = ({ own, byHand, ended, draft }: typeof gone): string[] => {
+        const { commercialdocument_document: papers, trip_reservation: books } =
+          world.rows();
+        return [...(papers ?? []), ...(books ?? [])].filter((row) =>
+          [own, byHand, ended, draft].includes(
+            (JSON.parse(row) as { id: string }).id
+          )
+        );
+      };
+      const goneRows = whole(gone);
+      expect(goneRows).toHaveLength(4);
+      world.merge();
+      world.rename(RENAMED);
+      if (isUndone) world.engine().undo.undo();
+      const keptRows = whole(kept);
+      world.unmerge();
+      expect(whole(gone)).toEqual(goneRows);
+      expect(whole(kept)).toEqual(keptRows);
+      expect([said(gone.own), buyer(gone.draft), said(namesake)]).toEqual(
+        before
+      );
+      const stays = card(keep);
+      expect(stays[0]).toBe(isUndone ? "Veli Can" : "Veli Yeni");
+      expect([...said(kept.own), stays[2]]).toEqual(stays);
+      expect(buyer(kept.draft)).toEqual(stays);
+      // Found by their own words alone.
+      expect(find(CUSTOMER, "Hakan")).toEqual([going.id]);
+      expect(find(CUSTOMER, stays[0] as string)).toEqual([keep.id]);
+      for (const word of ["Hakan", "0533 444 55 66"])
+        expect(find("rental.reservation", word), word).toEqual(
+          [gone.own, gone.ended].toSorted()
+        );
+      expect(find("rental.reservation", stays[1] as string)).toContain(
+        kept.own
+      );
+      expect(find("billing.invoice", "Hakan")).toEqual([gone.draft]);
+      expect(find("billing.invoice", stays[0] as string)).toEqual([kept.draft]);
+    }
+  );
+
+  it("keeps what was written by hand between the two", () => {
+    const world = waitingCustomers();
+    const { change, get, gone, merge, said, unmerge } = world;
+    const [, phone] = said(gone.own);
+    merge();
+    change("rental.reservation", get("rental.reservation", gone.own), {
+      contact_name: "Ayşe Uslu",
+    });
+    // Written by hand as the card that stayed is called: no less by hand.
+    change("rental.reservation", get("rental.reservation", gone.byHand), {
+      contact_name: "Veli Can",
+    });
+    unmerge();
+    expect(said(gone.own)).toEqual(["Ayşe Uslu", phone]);
+    expect(said(gone.byHand)).toEqual(["Veli Can", HAND[1]]);
+  });
+
+  it("issues the draft to the customer that came back", () => {
+    const world = waitingCustomers();
+    const { buyer, call, card, get, going, gone, merge, rename, unmerge } =
+      world;
+    merge();
+    rename(RENAMED);
+    unmerge();
+    const { version } = get("billing.invoice", gone.draft);
+    call("billing.invoice.issue", { invoice: gone.draft, version });
+    expect(buyer(gone.draft)).toEqual(card(going));
+    expect(get("billing.invoice", gone.draft)["status"]).not.toBe("draft");
+  });
+});
