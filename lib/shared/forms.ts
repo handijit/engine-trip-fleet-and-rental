@@ -58,7 +58,6 @@ const FORM_FIELDS = Object.freeze({
     "body",
     "fuel",
     "transmission",
-    "ownership",
     "status",
     "hgs_tag_no",
   ],
@@ -108,7 +107,7 @@ const FORM_FIELDS = Object.freeze({
   ],
   stockPrice: ["list_price", "min_price"],
   stockShown: ["damage_record", "restriction", "warranty_left"],
-  stockListing: ["listing_no", "photo_folder", "listing_text"],
+  stockListing: ["listing_no", "listing_text"],
   vehicleFirst: ["plate", "make", "model", "model_year", "km"],
   reservationNew: [
     "contact_name",

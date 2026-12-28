@@ -146,7 +146,8 @@ const vehicleRecord = (world: TripWorld): RecordService => {
           : { ...cards.keysOf(vehicleId), version: version as number },
         {
           class_id: value("vehicle_class"),
-          ownership: value("ownership"),
+          // Asked no more: what an earlier version wrote stays.
+          ownership: value("ownership") ?? "owned",
           status,
           hgs_tag_no: value("hgs_tag_no") ?? "",
           // Why it was away is over once the state is another.

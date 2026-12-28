@@ -25,7 +25,7 @@ const SALE_PROTOCOL: TemplateDefinition = {
 ${field("Satış bedeli", "{{price | money}}", " hd-field--key")}
 ${field("Ödeme yolu", "{{paymentWay}}")}
 ${field("Takas", '{{tradein | default:"Yok"}}')}
-${field("Alınan kapora", "{{paid | money}}")}
+${field("Alınan kapora", "{{#if paid}}{{paid | money}}{{else}}Yok{{/if}}")}
 ${field("Kalan", "{{left | money}}")}
 ${field("Öngörülen noter günü", '{{notaryOn | day | default:"........................"}}')}
 </div>

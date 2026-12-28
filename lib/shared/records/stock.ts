@@ -224,7 +224,7 @@ const STOCK_VEHICLE = defineRecord({
       multiline: true,
       maxLength: 4000,
     },
-    photo_folder: { kind: "text", label: "Fotoğraf klasörü", maxLength: 300 },
+    photo_folder: { kind: "text", label: "Fotoğraf klasörü", readOnly: true },
     appraisal: {
       kind: "ref",
       label: "Değerlendirme",

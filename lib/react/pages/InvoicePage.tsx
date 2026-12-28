@@ -124,8 +124,20 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
     },
     print: (record: string) => print({ output: "invoice", record }),
     // The page asks GİB's code of the lines without VAT first, when one has none.
-    issue: ({ version }: Invoice, exemption: string | null) =>
-      call("billing.invoice.issue", { invoice: id, version, exemption }),
+    issue: async (
+      { party_name: name, version }: Invoice,
+      exemption: string | null
+    ) => {
+      const issued = await call<{ readonly isEInvoicePayer: boolean }>(
+        "billing.invoice.issue",
+        { invoice: id, version, exemption }
+      );
+      if (issued.isEInvoicePayer)
+        toast.info(
+          `${name ?? "Bu müşteri"} e-Fatura mükellefi: faturayı e-Fatura olarak gönderin.`
+        );
+      return issued;
+    },
     exempt: (
       { version }: Invoice,
       exemption: string,

@@ -945,9 +945,11 @@ const ListingTab = ({
       >
         <FormGrid>
           <Fact label="İlan no">{row.listing_no}</Fact>
-          <Fact label="Fotoğraf klasörü" span={6}>
-            {row.photo_folder}
-          </Fact>
+          {row.photo_folder !== null && (
+            <Fact label="Fotoğraf klasörü" span={6}>
+              {row.photo_folder}
+            </Fact>
+          )}
         </FormGrid>
       </ContentCard>
     </>

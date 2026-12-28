@@ -4,6 +4,7 @@ const BAR_FILTERS = {
   available: { state: ["available"] },
   returning: { "returns-today": true },
   inStock: { status: ["in_stock"] },
+  creditors: { creditor: true },
 };
 
 /** A figure of the bottom bar: what it says, and the screen and the tab whose list it counts. */
@@ -13,7 +14,9 @@ type BarFigure = {
   /** Kuruş for money, a number of rows otherwise. */
   readonly value: number;
   readonly kind: "count" | "money";
-  readonly route: { readonly view: string; readonly tab: string };
+  readonly route:
+    | { readonly view: string; readonly tab: string }
+    | { readonly view: "report"; readonly id: string };
 };
 
 export { BAR_FILTERS };

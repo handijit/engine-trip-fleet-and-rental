@@ -48,7 +48,14 @@ const dashboardModule = (world: TripWorld): OperationTable => {
     /** The bottom bar: read again after every save and when the day turns. */
     "dashboard.bar": operation({
       input: nothing,
-      run: () => barFigures(world),
+      run: () =>
+        barFigures(world, () => {
+          const { totals } = reports.operations["dashboard.report.page"].run({
+            id: "stock",
+            request: { filters: { status: "Satışta" } },
+          });
+          return totals?.["capital"]?.value ?? 0;
+        }),
     }),
     /** Bugün: the modules' figures, and what waits, the most pressing first. */
     "dashboard.today": operation({

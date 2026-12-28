@@ -8,6 +8,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- Müşteriler has "Borçlu olduklarımız" (the record's `creditor` filter), and a gallery's bar "Borç" with its sum and
+  "Stok değeri", the stock report's "Bağlı sermaye".
+- Issuing the invoice of a customer marked "e-Fatura mükellefi" says so (`isEInvoicePayer`); it stops nothing.
 - `dashboard.bar`: the figures of the shell's bottom bar, each counted by the list its tab opens (`BarFigure`,
   `BAR_FILTERS`); "Bugün dönecek" is a tab of Kiralamalar while it is open.
 - "Teslimi geri al" and "İadeyi geri al" on a rental (`rental.handover.reverse`): it stands as before the step, its
@@ -32,6 +35,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- A rental vehicle's "Sahiplik" and a stock vehicle's "Fotoğraf klasörü" are asked no more; what was written stays, and a
+  folder written before is still read on the vehicle's page.
 - The moment of a handover and of a return stands in the form with the program's clock in it (`now` in the rental's
   detail), no more in "Diğer bilgiler"; so does "Alış günü" in "Araç al".
 - One name for one field: "Alış günü" on a stock vehicle's page, "Kasa tipi" and "Ne için" on an appraisal,

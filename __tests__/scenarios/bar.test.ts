@@ -70,3 +70,48 @@ it("counts a gallery's stock, and leaves out what its program has no list for", 
   });
   expect(bar["receivable"]?.value).toBe(owedIn(g));
 });
+
+it("values the stock by our own money, as the stock report does", () => {
+  const g = openGallery();
+  g.spend(g.bought(), 10_000);
+  const owner = g.customer("Araç Sahibi", { kind: "owner" });
+  const left = g.stock({
+    ownership: "consignment",
+    purchase_price: null,
+    consignor: owner.id,
+    consignor_price: tl(700_000),
+  });
+  g.spend(left, 5_000);
+  const { totals } = g.call<{ totals: { capital: { value: number } } }>(
+    "dashboard.report.page",
+    { id: "stock", request: { filters: { status: "Satışta" } } }
+  );
+  expect(barOf(g)["stockValue"]).toMatchObject({
+    label: "Stok değeri",
+    value: tl(815_000),
+    route: { view: "report", id: "stock" },
+  });
+  expect(totals.capital.value).toBe(tl(815_000));
+});
+
+it("lists whom we owe, the most first, and the bar has their sum", () => {
+  const g = openGallery();
+  const [ali, veli] = [g.customer("Ali Demir"), g.customer("Veli Kaya")];
+  g.bought({ seller: ali.id, purchase_price: tl(50_000) });
+  g.bought({ seller: veli.id, purchase_price: tl(300_000) });
+  g.customer("Borçlu Kişi", { opening_balance: tl(900) });
+  const { rows } = g.list("party.account", {
+    filters: { creditor: true },
+    sort: { field: "balance", direction: "asc" },
+  });
+  expect(rows.map((row) => [row["name"], row["balance"]])).toEqual([
+    ["Veli Kaya", -tl(300_000)],
+    ["Ali Demir", -tl(50_000)],
+  ]);
+  expect(barOf(g)["payable"]).toMatchObject({
+    label: "Borç",
+    value: tl(350_000),
+    route: { view: "customers", tab: "creditors" },
+  });
+  expect(barOf(openRental())["payable"]).toBeUndefined();
+});

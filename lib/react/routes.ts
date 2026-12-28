@@ -42,6 +42,7 @@ type CustomersTab =
   | "sellers"
   | "partners"
   | "debtors"
+  | "creditors"
   | "risky"
   | "all";
 

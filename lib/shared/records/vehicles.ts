@@ -177,8 +177,7 @@ const VEHICLE = defineRecord({
     ownership: {
       kind: "choice",
       label: "Sahiplik",
-      required: true,
-      default: "owned",
+      readOnly: true,
       options: VEHICLE_OWNERSHIPS,
     },
     status: {

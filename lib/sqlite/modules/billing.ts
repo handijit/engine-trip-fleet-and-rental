@@ -10,6 +10,7 @@ import type {
 } from "@handijitcom/domain-treasury";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
+  CUSTOMER,
   DEPOSIT,
   INVOICE,
   MOVEMENT_KINDS,
@@ -556,7 +557,16 @@ const billingModule = (
           needInvoice(invoice);
           const issued = invoices.issue(invoice, version, { exemption: code });
           outputs.render({ output: "invoice", record: issued.id });
-          return { id: issued.id, number: issued.number };
+          return {
+            id: issued.id,
+            number: issued.number,
+            /** Said once it is issued: the invoice itself is sent from elsewhere. */
+            isEInvoicePayer:
+              world.program.isModuleOn("rental") &&
+              issued.accountId !== null &&
+              world.record(CUSTOMER.id).get(issued.accountId)?.["e_invoice"] ===
+                true,
+          };
         },
       }),
       // The invoice alone is taken back (its number is never given again): the record, its debt and

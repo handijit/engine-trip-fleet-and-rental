@@ -5,7 +5,10 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
-import { CUSTOMER_KINDS } from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  BAR_FILTERS,
+  CUSTOMER_KINDS,
+} from "@handijitcom/engine-trip-fleet-and-rental";
 import { formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -77,6 +80,8 @@ type Kind = {
   readonly filters: Readonly<Record<string, unknown>>;
   readonly text: string;
 };
+/** What a tab opens and offers when it is not a list of people to add to. */
+const NOT_ADDED_TO: readonly CustomersTab[] = ["risky", "creditors"];
 const RENTAL: readonly Kind[] = [
   {
     id: "person",
@@ -136,16 +141,26 @@ const CustomersPage = ({
       noun: lower("customer"),
       placeholder: "Ad, telefon ya da vergi no",
       columns: COLUMNS,
-      onOpen: (row) => navigation.navigate({ view: "customer", id: row.id }),
+      ...(id === "creditors"
+        ? { sort: { field: "balance", direction: "asc" } as const }
+        : {}),
+      onOpen: (row) =>
+        navigation.navigate({
+          view: "customer",
+          id: row.id,
+          ...(id === "creditors" ? { tab: "account" } : {}),
+        }),
       empty: {
         title:
-          id === "risky"
-            ? `Riskli ${lower("customer")} yok.`
-            : id === "all"
-              ? `Henüz ${lower("customer")} yok.`
-              : `Bu sekmede ${lower("customer")} yok.`,
+          id === "creditors"
+            ? "Kimseye borcunuz yok."
+            : id === "risky"
+              ? `Riskli ${lower("customer")} yok.`
+              : id === "all"
+                ? `Henüz ${lower("customer")} yok.`
+                : `Bu sekmede ${lower("customer")} yok.`,
         description: text,
-        ...(id === "risky" ? {} : { action: add }),
+        ...(NOT_ADDED_TO.includes(id) ? {} : { action: add }),
       },
     });
   return (
@@ -181,6 +196,12 @@ const CustomersPage = ({
               description:
                 "Borcu olanlar burada, en eski borç önde listelenir.",
             },
+          }),
+          people({
+            id: "creditors",
+            label: "Borçlu olduklarımız",
+            filters: BAR_FILTERS.creditors,
+            text: "Ödeyeceğiniz ya da geri vereceğiniz para olanlar burada, en yüksek tutar önde listelenir.",
           }),
           ...(has("rental")
             ? [

@@ -31,6 +31,8 @@ const DATE_FIELDS = ["licence_issued_on", "licence_valid_until"] as const;
 const IS_BUYER = `EXISTS (SELECT 1 FROM trip_deal d WHERE d.buyer_account_id = a.id AND d.deleted_at IS NULL)`;
 const IS_SELLER = `(EXISTS (SELECT 1 FROM trip_stock_vehicle k WHERE k.seller_account_id = a.id AND k.deleted_at IS NULL)
   OR EXISTS (SELECT 1 FROM trip_appraisal p WHERE p.account_id = a.id AND p.deleted_at IS NULL))`;
+/** Whom we owe: a vehicle bought and not paid yet, a share, money ahead of the work. */
+const IS_CREDITOR = `EXISTS (SELECT 1 FROM party_balance b WHERE b.account_id = a.id AND b.credit > b.debit)`;
 const whether =
   (clause: string) =>
   (value: unknown): { sql: string; params: [] } => ({
@@ -74,6 +76,7 @@ const customerRecord = ({
         "s.risky AS risky",
         `${IS_BUYER} AS is_buyer`,
         `${IS_SELLER} AS is_seller`,
+        `${IS_CREDITOR} AS is_creditor`,
         ...TEXT_FIELDS.map((field) => `NULLIF(s.${field}, '') AS ${field}`),
         ...DATE_FIELDS.map((field) => `s.${field} AS ${field}`),
       ].join(", "),
@@ -81,6 +84,7 @@ const customerRecord = ({
         risky: row["risky"] === 1,
         is_buyer: row["is_buyer"] === 1,
         is_seller: row["is_seller"] === 1,
+        is_creditor: row["is_creditor"] === 1,
       }),
       save: ({ accountId }, { values }, previous) => {
         const patch: Record<string, unknown> = {};
@@ -107,6 +111,7 @@ const customerRecord = ({
         risky: whether("(s.risky = 1)"),
         buyer: whether(IS_BUYER),
         seller: whether(IS_SELLER),
+        creditor: whether(IS_CREDITOR),
       },
     },
   });
