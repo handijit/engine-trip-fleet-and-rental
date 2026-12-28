@@ -4,6 +4,7 @@ import { openGallery } from "../support/gallery";
 import { attach, DAY, tl } from "../support/trip";
 import type { Row, Trip } from "../support/trip";
 
+type Refusal = { code: string; message: string };
 type Invoice = {
   document: {
     accountId: string;
@@ -378,26 +379,128 @@ describe("what was paid for a sale", () => {
     });
   });
 
-  it("adds up when an older debt took a part", () => {
-    const g = sold(40_000);
-    g.deliver(g.deal);
-    const { advance, collected, credit, elsewhere, open, tradein } = g.detail(
-      g.deal
-    ).money;
-    expect(elsewhere).toBe(tl(40_000));
-    expect(advance + tradein + collected + credit + open).toBe(tl(1_000_000));
-  });
-
-  it("shows a down payment that went to an older debt as nothing of this sale", () => {
+  it("is paid with its own money before an older debt is", () => {
     const g = sold(100_000);
     g.deliver(g.deal);
     expect(g.detail(g.deal).money).toMatchObject({
-      advance: 0,
+      advance: tl(100_000),
       tradein: tl(300_000),
-      elsewhere: tl(100_000),
-      open: tl(700_000),
-      payments: [{ amount: 0, isAdvance: true }],
+      elsewhere: 0,
+      open: tl(600_000),
+      payments: [{ amount: tl(100_000), isAdvance: true }],
     });
+    // The older debt is still owed beside it.
+    expect(g.balance(g.buyer)).toBe(tl(700_000));
+  });
+
+  it("takes no more than what is left of the price before the delivery", () => {
+    const g = sold();
+    const over = (lira: number): Refusal =>
+      g.answer<Refusal>("billing.collect", {
+        source: g.dealRef(g.deal),
+        amount: tl(lira),
+        method: "wire_transfer",
+      });
+    expect(over(600_001)).toMatchObject({
+      code: "INVALID",
+      message: "Tutar, satışın kalanını (600.000,00 TL) aşıyor.",
+    });
+    g.pay(g.deal, 600_000);
+    expect(over(1).message).toBe("Satış bedelinin tamamı alınmış.");
+    expect(rowOf(g, g.deal)).toMatchObject({ left: 0, paid: tl(700_000) });
+  });
+
+  it("keeps what was collected when its delivery is taken back", () => {
+    const g = sold();
+    const { deal, buyer } = g;
+    const takeBack = () =>
+      g.call("deals.deliver.reverse", { deal: deal.id, reason: "Yanlış" });
+    g.deliver(deal);
+    g.pay(deal, 150_000);
+    takeBack();
+    const back = {
+      taken: tl(250_000),
+      advance: tl(100_000),
+      collected: tl(150_000),
+      payments: [
+        { amount: tl(100_000), isAdvance: true },
+        { amount: tl(150_000), isAdvance: false },
+      ],
+    };
+    expect(g.detail(deal).money).toMatchObject(back);
+    expect(rowOf(g, deal)).toMatchObject({
+      paid: tl(250_000),
+      left: tl(450_000),
+    });
+    expect(g.text(g.print("sale-protocol", deal.id).html)).toMatch(
+      /Kalan\s*450\.000,00 TL/
+    );
+    // Delivered again, and once more: the same money, counted once.
+    for (const more of [0, 50_000]) {
+      g.deliver(deal);
+      if (more > 0) g.pay(deal, more);
+      expect(g.detail(deal).money).toMatchObject({
+        advance: tl(100_000),
+        collected: tl(150_000 + more),
+        open: tl(450_000 - more),
+      });
+      takeBack();
+    }
+    // A part given back to the buyer is no longer the sale's.
+    g.call("billing.pay", {
+      customer: buyer.id,
+      amount: tl(120_000),
+      method: "wire_transfer",
+    });
+    expect(g.detail(deal).money.taken).toBe(tl(180_000));
+    expect(
+      g.call("deals.cancel", { deal: deal.id, reason: "Vazgeçti" })
+    ).toEqual({ back: tl(180_000) });
+    expect(g.balance(buyer)).toBe(-tl(180_000));
+  });
+
+  it("is not what is given back of another sale that was cancelled", () => {
+    const g = openGallery();
+    const buyer = g.customer("Alan Kişi");
+    const [open, over] = [900_000, 700_000].map((lira) => {
+      const deal = g.open(g.bought(), buyer, lira);
+      g.call("billing.collect", {
+        source: g.dealRef(deal),
+        amount: tl(20_000),
+        method: "cash",
+      });
+      return deal;
+    }) as [Row, Row];
+    g.call("deals.cancel", { deal: over.id, reason: "Vazgeçti" });
+    g.call("billing.pay", {
+      customer: buyer.id,
+      amount: tl(20_000),
+      method: "cash",
+    });
+    expect(g.detail(open).money.taken).toBe(tl(20_000));
+  });
+
+  it("says all that was taken as the sale is cancelled after its delivery was taken back", () => {
+    const g = openGallery();
+    const buyer = g.customer("Alan Kişi");
+    const egea = g.bought();
+    g.file(egea);
+    const deal = g.open(egea, buyer, 550_000);
+    const pay = (lira: number) =>
+      g.call("billing.collect", {
+        source: g.dealRef(deal),
+        amount: tl(lira),
+        method: "cash",
+      });
+    pay(50_000);
+    g.deliver(deal);
+    pay(100_000);
+    g.call("deals.deliver.reverse", { deal: deal.id, reason: "Yanlış" });
+    expect(g.detail(deal).money.taken).toBe(tl(150_000));
+    expect(
+      g.call("deals.cancel", { deal: deal.id, reason: "Vazgeçti" })
+    ).toEqual({ back: tl(150_000) });
+    expect(g.balance(buyer)).toBe(-tl(150_000));
   });
 
   it("prints the protocol again as it was handed out", () => {

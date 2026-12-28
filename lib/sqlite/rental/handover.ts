@@ -288,6 +288,7 @@ const handoverOperations = (
         reason: contract.price_manual === 1 ? contract.manual_reason : "",
       });
     else accrueRent(world, schedule);
+    contracts.payAhead(contracts.need(contract.id));
     contracts.notice(contract.id, line.id, "start");
     return { handover: slip };
   };

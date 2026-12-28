@@ -103,6 +103,17 @@ type Rental = {
   readonly money: {
     readonly open: number;
     readonly advance: number;
+    /** The rental's own: its rent with what was charged beside it, what was paid and what is left. */
+    readonly own: {
+      readonly total: number;
+      readonly paid: number;
+      readonly left: number;
+      readonly back: number;
+    };
+    /** What was charged beside the rent. */
+    readonly charges: number;
+    /** What the renter owes for something else. */
+    readonly older: number;
     readonly held: number;
     readonly depositAsked: number;
     readonly depositMost: number | null;

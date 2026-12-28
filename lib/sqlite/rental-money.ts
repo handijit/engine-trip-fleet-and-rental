@@ -350,8 +350,8 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
       return `${contracts.need(row.contract).code} · ${chargeLabel(row["kind"] as string)}`;
     },
     isAdvance: () => false,
-    checkPayment: (id, method) =>
-      contract.checkPayment(chargeOf(id).contract, method),
+    checkPayment: (id, method, amount) =>
+      contract.checkPayment(chargeOf(id).contract, method, amount),
     debts: (id) => [{ type: TRIP_RECORD_TYPES.chargeback, id }],
     invoice: (id) => {
       const row = chargeOf(id);

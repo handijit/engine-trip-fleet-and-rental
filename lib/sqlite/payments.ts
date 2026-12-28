@@ -6,6 +6,7 @@ import { CUSTOMER, tripError } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { TripHooks } from "./hooks";
 import type { PayMethod, SourceRef } from "./money-source";
+import { heldFor } from "./own-money";
 import type { TripWorld } from "./world";
 
 /** The paper money left behind it, to print. */
@@ -90,7 +91,7 @@ const createPayments = (world: TripWorld): Payments => {
       }).cash.sourceId;
     }
     const from = deposits.sourceOf(ref);
-    from.checkPayment(ref.id, how);
+    from.checkPayment(ref.id, how, amount);
     const account = from.account(ref.id);
     const subject = from.subject(ref.id);
     if (from.isAdvance(ref.id))
@@ -154,6 +155,21 @@ const createPayments = (world: TripWorld): Payments => {
             : "Bu kişiye borcunuz yok.",
           "amount"
         );
+      // What an open rental or sale holds stays its own as long as other money covers the payment.
+      const held = heldFor(world, customer);
+      const credits = ledger.openItems({
+        accountId: customer as AccountId,
+        side: "credit",
+      });
+      let left = amount;
+      const targets = [
+        ...credits.filter(({ id }) => !held.has(id)),
+        ...credits.filter(({ id }) => held.has(id)),
+      ].flatMap(({ id, openAmount }) => {
+        const part = Math.min(left, openAmount);
+        left -= part;
+        return part === 0 ? [] : [{ movementId: id, amount: part as Kurus }];
+      });
       return ledger.pay({
         accountId: customer as AccountId,
         date: clock.today(),
@@ -161,7 +177,7 @@ const createPayments = (world: TripWorld): Payments => {
         cashAccountId: treasury.accountFor({ method: how }).id,
         method: how,
         ...(note === "" ? {} : { description: note }),
-        allocate: "oldest",
+        allocate: targets,
       }).cash.sourceId;
     },
     paperOf,

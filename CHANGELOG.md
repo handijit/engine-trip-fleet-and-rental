@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A rental's, a sale's and an invoice's paper says its own total, what was paid of it and what is left, and never the
+  customer's other debts: a renter who owed 3.000 TL read "1.000 TL alacağınız". Papers printed before stay as they were.
+- What was taken for a rental or a sale pays it first, an older debt after it. Money given back to a customer comes from
+  what no open rental or sale holds, as far as that goes.
+- No more is taken for a sale before its delivery than what is left of its price.
+
+### Fixed
+
+- A sale whose delivery is taken back keeps what was collected for it: it stood on the buyer's account alone, the sale
+  asked for it again, and its cancelling named the down payment only.
+- "Yeni müşteri" inside "Satış aç" and "Yeni arayış" saves: the browser stops the submit of a form in another form.
+
 ## [1.0.8] - 2026-12-28
 
 ### Fixed

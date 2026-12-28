@@ -32,6 +32,7 @@ import type { Deals } from "../deals";
 import { day, id, km as kmInput, reason } from "../input";
 import { draftInvoice } from "../invoicing";
 import { money } from "../money";
+import { payOwnFirst } from "../own-money";
 import { TRIP_TABLE } from "../schema";
 import { hasDeal, plateSql, withStatus } from "../vehicle-card";
 import type { TodayItem } from "../hooks";
@@ -56,7 +57,7 @@ const dealsModule = (
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations, program, services } = world;
   if (!program.isModuleOn("deals")) return {};
-  const { documents, invoices, party, treasury } = services;
+  const { documents, invoices, party } = services;
   const { ledger } = party;
   const store = createStore(data, TRIP_TABLE.deal);
   const stock = createStore(data, TRIP_TABLE.stock_vehicle);
@@ -66,16 +67,6 @@ const dealsModule = (
   registerDealMoney(world, deals);
 
   const refOf = (deal: string) => ({ type: TRIP_RECORD_TYPES.deal, id: deal });
-  /** What was taken for a sale before its debt was written. */
-  const advanceOf = (deal: string): number =>
-    treasury
-      .movements({
-        sourceType: TRIP_RECORD_TYPES.deal,
-        sourceId: deal,
-        kinds: ["down_payment"],
-        onlyStanding: true,
-      })
-      .rows.reduce((sum, { amount }) => sum + amount, 0);
   const openOf = (deal: string): number =>
     ledger
       .sourceDebts({ sourceType: TRIP_RECORD_TYPES.deal, sourceId: deal })
@@ -115,7 +106,6 @@ const dealsModule = (
           WHERE a.id = t.buyer_account_id))`,
       name: "t.code",
       read: (row) => {
-        const price = row["price"] as number;
         const { advance, collected, taken } = deals.moneyOf(row as never);
         const paid = advance + collected;
         return {
@@ -126,10 +116,7 @@ const dealsModule = (
               ? 0
               : row["stage"] === "delivered"
                 ? openOf(row.id)
-                : Math.max(
-                    0,
-                    price - ((row["tradein_value"] ?? 0) as number) - paid
-                  ),
+                : deals.leftOf(row),
         };
       },
       sorts: {
@@ -358,6 +345,7 @@ const dealsModule = (
     // Counted before the vehicle leaves: what it cost until now.
     writeShares(deal, date);
     const buyer = deal["buyer"] as AccountId;
+    const paid = deals.creditsOf(dealId);
     ledger.setSourceDebt({
       accountId: buyer,
       sourceType: TRIP_RECORD_TYPES.deal,
@@ -368,7 +356,16 @@ const dealsModule = (
       reference: deal["code"] as string,
     });
     const tradein = takeTradein(deal, date);
-    ledger.settle(buyer);
+    const traded =
+      tradein === null
+        ? null
+        : ledger.findBySource(TRIP_RECORD_TYPES.stockVehicle, tradein);
+    payOwnFirst(
+      world,
+      buyer,
+      [refOf(dealId)],
+      [...paid, ...(traded === null ? [] : [traded.id as string])]
+    );
     store.update(dealId, deal.version, {
       stage: "delivered",
       notary_on: notaryOn,
@@ -699,11 +696,11 @@ const dealsModule = (
         write: true,
         run: ({ deal: dealId, reason: why, reportFee }) => {
           const deal = needOpen(dealId);
-          const paid = advanceOf(dealId);
+          const { taken: paid } = deals.moneyOf(deal as never);
           if (reportFee > paid)
             throw tripError(
               "INVALID",
-              `Kesinti alınan kaporayı (${money(paid)}) aşamaz.`,
+              `Kesinti alınan parayı (${money(paid)}) aşamaz.`,
               "reportFee"
             );
           if (reportFee > 0)

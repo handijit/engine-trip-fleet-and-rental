@@ -4,7 +4,6 @@ import {
   commercialDocumentTemplates,
 } from "@handijitcom/domain-commercial-document";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
-import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
 import {
   receiptLiveData,
   receiptPrintData,
@@ -18,7 +17,8 @@ import {
 } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { MoneySource, SourceRef } from "./money-source";
-import { debtLine } from "./statement";
+import { ownMoney } from "./own-money";
+import { OWN_MONEY } from "./templates";
 import type { TripWorld } from "./world";
 
 /**
@@ -104,7 +104,7 @@ const registerBillingOutputs = (world: TripWorld): void => {
     code: "invoice",
     layouts: {
       A4: commercialDocumentTemplates(undefined, {
-        beforeFooter: ACCOUNT_LINE_PARTIAL,
+        beforeFooter: OWN_MONEY,
       }).invoice,
     },
     title: (documentId) => {
@@ -123,25 +123,24 @@ const registerBillingOutputs = (world: TripWorld): void => {
       );
       return {
         ...commercialDocumentPrintData(document, { company }),
-        // An invoice writes no debt of its own: the line is that of the records it is of.
-        account:
+        // An invoice writes no debt of its own: what is paid is that of the records it is of.
+        own:
           document.type === "sales_invoice" &&
           own.every(
             ({ type, id }) =>
               hooks.moneySources.get(type)?.account(id) === document.accountId
           )
-            ? debtLine(
-                world,
-                document.accountId as string,
-                document.totals.payable,
-                [
-                  ...own,
-                  ...own.flatMap(
-                    ({ type, id }) =>
-                      hooks.moneySources.get(type)?.advancesOf?.(id) ?? []
-                  ),
-                ]
-              )
+            ? ownMoney(world, {
+                total: document.totals.payable,
+                debts: own.filter(
+                  ({ id }, index) =>
+                    own.findIndex((other) => other.id === id) === index
+                ),
+                advances: own.flatMap(
+                  ({ type, id }) =>
+                    hooks.moneySources.get(type)?.advancesOf?.(id) ?? []
+                ),
+              })
             : null,
       };
     },

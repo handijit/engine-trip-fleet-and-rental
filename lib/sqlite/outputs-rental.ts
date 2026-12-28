@@ -34,12 +34,12 @@ import { money, unitPriceText } from "./money";
 import { labelOf } from "./modules/stock";
 import { momentText } from "./day-text";
 import { driverName } from "./modules/rental";
+import type { OwnMoney } from "./own-money";
 import { bookedOf, isReservationRegulated } from "./rental-money";
 import { createComparison, momentOf } from "./rental/compare";
 import { depositAskedOf, depositText } from "./rental/deposit";
 import { classOf } from "./rental/plan";
 import { paidFor } from "./rental/reservations";
-import { debtLine } from "./statement";
 import {
   DRIVER_NOTICE,
   HANDOVER_SLIP,
@@ -120,19 +120,11 @@ const registerRentalOutputs = (
       );
     return { ...company, name: owner, idNo: ownerNo };
   };
-  const accountOf = (contract: ContractRow) => {
-    const debts = contracts
-      .debtsOf(contract)
-      .flatMap(({ type, id }) =>
-        services.party.ledger.sourceDebts({ sourceType: type, sourceId: id })
-      );
-    return debtLine(
-      world,
-      contract.account_id,
-      debts.reduce((sum, { movement }) => sum + movement.amount, 0),
-      contracts.moneyOf(contract)
-    );
-  };
+  /** A long rental's months are not written before the vehicle leaves: there is no total yet. */
+  const ownOf = (contract: ContractRow): OwnMoney | null =>
+    contract.kind === "long_term" && contract.status === "draft"
+      ? null
+      : contracts.moneyFor(contract);
   const kmLimitText = ({
     km_limit_mode: mode,
     km_limit: limit,
@@ -244,7 +236,7 @@ const registerRentalOutputs = (
         cover: labelOf(COVER_KINDS, contract.cover_kind),
         deductible: contract.cover_deductible || null,
         accident: contract.personal_accident_cover === 1 ? "var" : "yok",
-        account: contract.status === "draft" ? null : accountOf(contract),
+        own: ownOf(contract),
         terms: numbered({
           isRegulated,
           isConsumer,
@@ -341,7 +333,7 @@ const registerRentalOutputs = (
               amount === null ? what : `${what} (${money(amount)})`
             )
             .join("; ") || "yok",
-        account: accountOf(contract),
+        own: ownOf(contract),
         held:
           deposits.heldOf({
             type: TRIP_RECORD_TYPES.contract,

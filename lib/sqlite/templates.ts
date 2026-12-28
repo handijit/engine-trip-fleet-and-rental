@@ -1,8 +1,22 @@
+import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 
 /** A labelled box of the theme (`hd-field`). */
 const field = (label: string, value: string, look = ""): string =>
   `<div class="hd-field${look}"><div class="hd-field__label">${label}</div><div class="hd-field__value">${value}</div></div>`;
+/**
+ * A record's own money at the end of its paper (ORTAK section 17): its total, what was paid for it
+ * and what is left; the customer's other debts are on the account's statement alone. The data's
+ * `own` is `OwnMoney`. A paper kept as an earlier version gave it has `account` and prints as it was.
+ */
+const OWN_MONEY = `{{#if own}}
+<table class="hd-totals">
+<tr><td>Toplam</td><td class="num">{{own.total | money}}</td></tr>
+{{#if own.paid}}<tr><td>Ödenen</td><td class="num">{{own.paid | money}}</td></tr>{{/if}}
+{{#if own.back}}<tr><td>Geri verilecek</td><td class="num">{{own.back | money}}</td></tr>{{else}}<tr><td>Kalan</td><td class="num">{{own.left | money}}</td></tr>{{/if}}
+</table>
+{{/if}}
+${ACCOUNT_LINE_PARTIAL}`;
 const WIDE = " hd-field--2";
 const FULL = " hd-field--4";
 
@@ -163,6 +177,7 @@ ${SLIP_TERMS.map((term) => `<li>${term}</li>`).join("\n")}
 };
 
 export {
+  OWN_MONEY,
   CONSIGNMENT_SLIP,
   field,
   FULL,

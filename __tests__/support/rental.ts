@@ -42,6 +42,9 @@ type Detail = {
   money: {
     open: number;
     advance: number;
+    own: { total: number; paid: number; left: number; back: number };
+    charges: number;
+    older: number;
     held: number;
     depositAsked: number;
     depositMost: number | null;

@@ -23,6 +23,7 @@ import {
 import type { FieldChildProps } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 import { act, useLanding, CustomerField, CustomerSelect } from "../kit";
 import type { Named } from "../kit";
@@ -53,7 +54,7 @@ const AddCustomer = ({
   const { lower } = useEngine();
   const [isOpen, setOpen] = useState(false);
   return (
-    // The dialog stands in the form's tree: its own submit is not the form's.
+    // Its submit is not the form's, in whose tree it stands for React.
     <span onSubmit={(event) => event.stopPropagation()}>
       <WriteButton
         type="button"
@@ -63,19 +64,22 @@ const AddCustomer = ({
       >
         {`Yeni ${lower("customer")}`}
       </WriteButton>
-      {isOpen && (
-        <ProgramRecordDialog
-          record="customer"
-          fields={FORM_FIELDS.customerNew}
-          initial={{ kind: "person" }}
-          title={`Yeni ${lower("customer")}`}
-          onClose={() => setOpen(false)}
-          onSaved={(row) => {
-            setOpen(false);
-            onAdded(row as unknown as CustomerCard);
-          }}
-        />
-      )}
+      {/* On the page itself: the browser stops the submit of a form that stands in another form. */}
+      {isOpen &&
+        createPortal(
+          <ProgramRecordDialog
+            record="customer"
+            fields={FORM_FIELDS.customerNew}
+            initial={{ kind: "person" }}
+            title={`Yeni ${lower("customer")}`}
+            onClose={() => setOpen(false)}
+            onSaved={(row) => {
+              setOpen(false);
+              onAdded(row as unknown as CustomerCard);
+            }}
+          />,
+          document.body
+        )}
     </span>
   );
 };

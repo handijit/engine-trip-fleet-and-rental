@@ -1,5 +1,6 @@
-import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
+
+import { OWN_MONEY } from "./templates";
 
 /**
  * A consumer's contract is printed in 12 points at the least (6502 md. 4/1): the theme's smaller
@@ -55,7 +56,7 @@ ${FIRM}
 <strong>Geç teslim bedeli:</strong> {{lateFee}}<br>
 <strong>Güvence:</strong> {{cover}}, bedelsiz{{#if deductible}} · muafiyet: {{deductible | money}}{{/if}} · güvence dışı haller 9. koşuldadır · ferdi kaza sigortası: {{accident}}<br>
 <strong>Yol yardımı ve hasar bildirimi:</strong> {{owner.roadsidePhone | default:company.phone}}</p>
-${ACCOUNT_LINE_PARTIAL}
+${OWN_MONEY}
 ${TERMS}
 {{#if specialTerms}}<p style="white-space:pre-line"><strong>Özel şartlar:</strong> {{specialTerms}}</p>{{/if}}
 <div class="hd-keep">
@@ -103,7 +104,7 @@ Km: {{km}} · Enerji: {{level}} · Temizlik: {{clean}}</p>
 {{#if leftAt}}<p>Araç {{leftAt}} anında {{place | default:"kiraya verenin adresi"}} yerine bırakılmış, kiraya veren tarafından {{at}} anında fiilen teslim alınmıştır. Bu belge aynı gün elektronik olarak gönderilir.</p>{{/if}}
 <p>Farklar: {{differences}}. İmza, bedeli kabul anlamına gelmez.</p>
 {{/if}}
-${ACCOUNT_LINE_PARTIAL}
+${OWN_MONEY}
 {{#if held}}<p>Tutulan depozito: {{held | money}}</p>{{/if}}
 <div class="hd-keep">
 <p>Bu belgenin bir nüshasını aldım.</p>

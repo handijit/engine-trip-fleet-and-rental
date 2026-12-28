@@ -8,6 +8,7 @@ type DealDetail = {
   vehicle: { id: string; ownership: string; cost: number };
   tradein: { id: string; stockVehicle: string | null } | null;
   money: {
+    taken: number;
     advance: number;
     collected: number;
     tradein: number;

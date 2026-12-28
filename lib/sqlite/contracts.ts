@@ -18,6 +18,8 @@ import type {
 import { addDays } from "@handijitcom/date";
 
 import type { SourceRef } from "./money-source";
+import { downPayments, ownMoney, payOwnFirst } from "./own-money";
+import type { OwnMoney } from "./own-money";
 import type { RentalQuote } from "./quote";
 import { shareRent } from "./rental/share";
 import { TRIP_TABLE } from "./schema";
@@ -184,6 +186,10 @@ type Contracts = {
   /** All a contract's money may have been taken for: itself, its debts, its reservation. */
   readonly moneyOf: (contract: ContractRow) => SourceRef[];
   readonly openOf: (refs: readonly SourceRef[]) => number;
+  /** Its rent and what was charged beside it, what was paid for them and what is left. */
+  readonly moneyFor: (contract: ContractRow) => OwnMoney;
+  /** The money taken ahead for it closes its own debt before an older one. */
+  readonly payAhead: (contract: ContractRow) => void;
   /**
    * Brings a short contract's debt to an amount. A change after the first is of the day it is made:
    * the days before keep what was owed.
@@ -212,9 +218,13 @@ type Contracts = {
 const createContracts = ({
   clock,
   data,
+  hooks,
   services,
   setting,
-}: Pick<TripWorld, "clock" | "data" | "services" | "setting">): Contracts => {
+}: Pick<
+  TripWorld,
+  "clock" | "data" | "hooks" | "services" | "setting"
+>): Contracts => {
   const { billingSchedule, party } = services;
   const { ledger } = party;
   const contracts = createStore(data, TRIP_TABLE.rental_contract);
@@ -307,6 +317,33 @@ const createContracts = ({
       )
       .reduce((sum, { movement }) => sum + movement.openAmount, 0);
 
+  const moneyFor = (contract: ContractRow): OwnMoney => {
+    const debts = debtsOf(contract);
+    const written = debts
+      .flatMap(({ type, id }) =>
+        ledger.sourceDebts({ sourceType: type, sourceId: id })
+      )
+      .reduce((sum, { movement }) => sum + movement.amount, 0);
+    return ownMoney(
+      { hooks, services },
+      {
+        total: contract.status === "draft" ? contract.total : written,
+        debts,
+        advances: advancesOf(contract.id),
+      }
+    );
+  };
+  const payAhead = (contract: ContractRow): void => {
+    payOwnFirst(
+      { services },
+      contract.account_id,
+      debtsOf(contract),
+      downPayments({ services }, advancesOf(contract.id)).map(
+        ({ partyMovementId }) => partyMovementId as string
+      )
+    );
+  };
+
   const setDebt: Contracts["setDebt"] = (
     contract,
     { amount, on, extras, reason = "" }
@@ -357,9 +394,11 @@ const createContracts = ({
     lastLine,
     linesOf,
     advancesOf,
+    moneyFor,
     moneyOf,
     need,
     openOf,
+    payAhead,
     rentDebts,
     setDebt,
     update,

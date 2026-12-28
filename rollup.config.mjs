@@ -19,7 +19,7 @@ const ENTRIES = [
 // The peers, Node's own modules and the package's own entry names are never bundled.
 const external = [
   /^node:/,
-  /^react($|\/|-bootstrap-icons$)/,
+  /^react($|\/|-dom$|-bootstrap-icons$)/,
   /^zod($|\/)/,
   /^electron$/,
   /^@handijitcom\//,

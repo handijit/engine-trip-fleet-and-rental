@@ -14,7 +14,7 @@ import {
 import type { Deals } from "./deals";
 import { labelOf, paintText } from "./modules/stock";
 import { dayText } from "./day-text";
-import { debtLine } from "./statement";
+import { ownMoney } from "./own-money";
 import {
   APPRAISAL_FORM,
   DELIVERY_SLIP,
@@ -220,12 +220,11 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
         deliveredOn: deal["delivered_on"],
         km: kmText(deal["km_at_delivery"]),
         handed: deal["handed_items"],
-        account: debtLine(
-          world,
-          deal["buyer"] as string,
-          deal["price"] as number,
-          [{ type: TRIP_RECORD_TYPES.deal, id: deal.id }]
-        ),
+        own: ownMoney(world, {
+          total: deal["price"] as number,
+          debts: [{ type: TRIP_RECORD_TYPES.deal, id: deal.id }],
+          advances: [],
+        }),
       };
     },
   });

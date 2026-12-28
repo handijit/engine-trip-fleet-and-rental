@@ -397,11 +397,7 @@ const RentalPage = ({
           source={source}
           name={rental.customer.name}
           // Before the vehicle is given nothing is owed yet: what is taken waits for the rent.
-          suggested={
-            rental.status === "draft"
-              ? Math.max(0, rental.total - rental.money.advance)
-              : rental.money.open
-          }
+          suggested={rental.money.own.left}
           {...(rental.isRegulated ? { methods: NO_CASH } : {})}
           onClose={close}
           onCollected={changed}

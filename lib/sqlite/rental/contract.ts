@@ -589,6 +589,29 @@ const contractOperations = (
     );
   };
 
+  /** The rental's own money for its page, and beside it what else the renter owes. */
+  const moneyOf = (contract: ContractRow) => {
+    const own = contracts.moneyFor(contract);
+    const charges = contracts
+      .chargesOf(contract.id)
+      .filter(({ status }) => status === "charged" || status === "disputed")
+      .reduce(
+        (sum, { amount, fee_amount: fee }) =>
+          sum + (amount as number) + (fee as number),
+        0
+      );
+    const ownIds = new Set(contracts.debtsOf(contract).map((ref) => ref.id));
+    return {
+      own,
+      charges,
+      /** The renter's open debts that are not this rental's. */
+      older: party.ledger
+        .openDebts({ accountId: contract.account_id as AccountId })
+        .filter(({ movement }) => !ownIds.has(movement.sourceId as string))
+        .reduce((sum, { movement }) => sum + movement.openAmount, 0),
+    };
+  };
+
   const detail = (contractId: string) => {
     const contract = contracts.need(contractId);
     const isRegulated = isUnderRegulation(contract);
@@ -685,6 +708,7 @@ const contractOperations = (
           (sum, { amount }) => sum + amount,
           0
         ),
+        ...moneyOf(contract),
         held: deposits.heldOf(ref),
         depositAsked: depositAskedOf(world, contracts, contract),
         depositMost: isRegulated ? maxDeposit(rent, days) : null,

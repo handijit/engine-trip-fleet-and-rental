@@ -5,10 +5,12 @@ import { openRental } from "../support/rental";
 import { tl } from "../support/trip";
 import type { Row, Trip, Values } from "../support/trip";
 
-/** The box under a paper: what it says of the account, by its row's name. */
+/** The box under a paper: what it says of its own money, by its row's name. */
 const boxOf = (trip: Pick<Trip, "print">, output: string, record: string) => {
   const { html } = trip.print(output, record);
-  const table = /<table class="hd-totals hd-account">.*?<\/table>/su.exec(html);
+  const table = [
+    ...html.matchAll(/<table class="hd-totals">.*?<\/table>/gsu),
+  ].findLast(([text]) => text.includes("<td>Toplam</td>"));
   return Object.fromEntries(
     [
       ...(table?.[0] ?? "").matchAll(
@@ -73,11 +75,7 @@ const firmRents = () => {
   };
 };
 
-const OWES_500 = {
-  "Önceki borcunuz": "500,00 TL borçlu",
-  "Bu belge": "4.000,00 TL",
-  "Toplam borcunuz": "4.500,00 TL borçlu",
-};
+const NOTHING_PAID = { Toplam: "4.000,00 TL", Kalan: "4.000,00 TL" };
 
 describe("the kapora of another record", () => {
   it.each(["before", "after"])(
@@ -89,8 +87,8 @@ describe("the kapora of another record", () => {
       if (when === "before") pay(other, 2_000);
       rental.sign(rental.out(id));
       if (when === "after") pay(other, 2_000);
-      expect(boxOf(rental, "rental-contract", id)).toEqual(OWES_500);
-      expect(boxOf(rental, "invoice", invoiceOf(source))).toEqual(OWES_500);
+      expect(boxOf(rental, "rental-contract", id)).toEqual(NOTHING_PAID);
+      expect(boxOf(rental, "invoice", invoiceOf(source))).toEqual(NOTHING_PAID);
       // The customer's own page still counts it.
       expect(rental.balance(firm)).toBe(tl(2_500));
     }
@@ -135,10 +133,9 @@ describe("the kapora of another record", () => {
     const id = contract({ reservation: booked.id, vehicle: second.id });
     rental.sign(rental.out(id));
     const said = {
-      "Önceki borcunuz": "500,00 TL borçlu",
-      "Bu belge": "4.000,00 TL",
+      Toplam: "4.000,00 TL",
       Ödenen: "2.000,00 TL",
-      "Toplam borcunuz": "2.500,00 TL borçlu",
+      Kalan: "2.000,00 TL",
     };
     expect(boxOf(rental, "rental-contract", id)).toEqual(said);
     const invoice = invoiceOf(rental.contractRef(id));
@@ -165,34 +162,37 @@ describe("the kapora of another record", () => {
       .detail(id)
       .invoices.map(({ id: invoice }) => boxOf(rental, "invoice", invoice))
       .toSorted((one, other) =>
-        String(one["Toplam borcunuz"]).localeCompare(
-          String(other["Toplam borcunuz"])
-        )
+        String(one["Kalan"]).localeCompare(String(other["Kalan"]))
       );
     expect(boxes).toEqual([
       {
-        "Önceki borcunuz": "500,00 TL borçlu",
-        "Bu belge": "20.000,00 TL",
+        Toplam: "20.000,00 TL",
         Ödenen: "2.000,00 TL",
-        "Toplam borcunuz": "18.500,00 TL borçlu",
+        Kalan: "18.000,00 TL",
       },
-      {
-        "Önceki borcunuz": "18.500,00 TL borçlu",
-        "Bu belge": "20.000,00 TL",
-        "Toplam borcunuz": "38.500,00 TL borçlu",
-      },
+      { Toplam: "20.000,00 TL", Kalan: "20.000,00 TL" },
     ]);
   });
 
-  it("counts for what its own rental used of it", () => {
+  it("pays its own rental first; what is left of it, the oldest debts", () => {
     const { contract, id, pay, rental } = firmRents();
     const second = rental.vehicle(rental.economy, { km: 40_000 });
     const other = contract({ vehicle: second.id });
-    // 5.000 TL ahead of a rental of 4.000: 1.000 of it waits.
+    // 5.000 TL ahead of a rental of 4.000.
     pay(rental.contractRef(other), 5_000);
     rental.sign(rental.out(other));
     rental.sign(rental.out(id));
-    expect(boxOf(rental, "rental-contract", id)).toEqual(OWES_500);
+    expect(boxOf(rental, "rental-contract", other)).toEqual({
+      Toplam: "4.000,00 TL",
+      Ödenen: "4.000,00 TL",
+      Kalan: "0,00 TL",
+    });
+    // 500 TL of the 1.000 left paid what was owed from before, 500 this one.
+    expect(boxOf(rental, "rental-contract", id)).toEqual({
+      Toplam: "4.000,00 TL",
+      Ödenen: "500,00 TL",
+      Kalan: "3.500,00 TL",
+    });
   });
 
   it("is no debt once it was given back over the customer's page", () => {
@@ -204,7 +204,7 @@ describe("the kapora of another record", () => {
       method: "cash",
     });
     rental.sign(rental.out(id));
-    expect(boxOf(rental, "rental-contract", id)).toEqual(OWES_500);
+    expect(boxOf(rental, "rental-contract", id)).toEqual(NOTHING_PAID);
   });
 
   it("is the customer's own credit once its reservation is cancelled", () => {
@@ -216,8 +216,10 @@ describe("the kapora of another record", () => {
       reason: "Vazgeçti",
     });
     rental.sign(rental.out(id));
-    expect(boxOf(rental, "rental-contract", id)).toMatchObject({
-      "Toplam borcunuz": "2.500,00 TL borçlu",
+    expect(boxOf(rental, "rental-contract", id)).toEqual({
+      Toplam: "4.000,00 TL",
+      Ödenen: "1.500,00 TL",
+      Kalan: "2.500,00 TL",
     });
   });
 
@@ -234,13 +236,13 @@ describe("the kapora of another record", () => {
       method: "cash",
     });
     g.deliver(first);
-    expect(boxOf(g, "delivery-slip", first.id)).toMatchObject({
-      "Önceki borcunuz": "500,00 TL borçlu",
-      "Bu belge": "900.000,00 TL",
+    expect(boxOf(g, "delivery-slip", first.id)).toEqual({
+      Toplam: "900.000,00 TL",
+      Kalan: "900.000,00 TL",
     });
   });
 
-  it("is a line of its own sale's protocol, which has no account box", () => {
+  it("is a line of its own sale's protocol, which has no box", () => {
     const g = openGallery();
     const buyer = g.customer("Alan Kişi", { opening_balance: tl(500) });
     const [first, second] = [900_000, 700_000].map((lira) =>
@@ -275,5 +277,29 @@ it("a rental's deposit is on no box: it is no payment until it is cut", () => {
     kind: "cash",
   });
   rental.sign(rental.out(id));
-  expect(boxOf(rental, "rental-contract", id)).toEqual(OWES_500);
+  expect(boxOf(rental, "rental-contract", id)).toEqual(NOTHING_PAID);
+});
+
+/**
+ * A cancelled rental left the customer money, and a rental whose cut deposit was given back is owed
+ * 3.000 TL: the paper said "1.000 alacağınız" (the account's), not what is left of the rental.
+ */
+it("a paper says what is left of its own rental, whatever the account says", () => {
+  const { contract, firm, id, pay, rental, source } = firmRents();
+  pay(source, 1_000);
+  const second = rental.vehicle(rental.economy, { km: 40_000 });
+  const other = contract({ vehicle: second.id });
+  pay(rental.contractRef(other), 4_000);
+  rental.sign(rental.out(id));
+  // The account: 500 + 4.000 owed, 5.000 paid.
+  expect(rental.balance(firm)).toBe(-tl(500));
+  expect(boxOf(rental, "rental-contract", id)).toEqual({
+    Toplam: "4.000,00 TL",
+    Ödenen: "1.000,00 TL",
+    Kalan: "3.000,00 TL",
+  });
+  expect(rental.detail(id).money.own).toMatchObject({
+    paid: tl(1_000),
+    left: tl(3_000),
+  });
 });

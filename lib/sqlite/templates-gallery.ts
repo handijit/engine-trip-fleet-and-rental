@@ -1,7 +1,6 @@
-import { ACCOUNT_LINE_PARTIAL } from "@handijitcom/domain-party";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 
-import { field, FULL, WIDE } from "./templates";
+import { field, FULL, OWN_MONEY, WIDE } from "./templates";
 
 const signs = (left: string, right: string): string =>
   `<div class="hd-signs"><div><div class="hd-sign__title">${left}</div><div class="hd-sign__caption">{{company.legalName | default:company.name}}</div></div>
@@ -60,7 +59,7 @@ ${field("Araç", "{{vehicle.title}}", WIDE)}
 ${field("Şasi no", '{{vehicle.vin | default:"–"}}', WIDE)}
 ${field("Alıcı", "{{buyer.name}}", FULL)}
 </div>
-${ACCOUNT_LINE_PARTIAL}
+${OWN_MONEY}
 ${signs("Teslim eden", "Teslim alan")}
 {{> footer}}`,
 };

@@ -424,22 +424,41 @@ const AccountTab = ({
               term: rental.kind === "long_term" ? "Aylık bedel" : "Kira",
               description: formatMoney(rental.total),
             },
-            ...(money.advance > 0
+            // Of a long rental the months written until today.
+            ...(rental.kind === "long_term" && rental.status !== "draft"
               ? [
                   {
-                    term: "Ön ödeme",
-                    description: formatMoney(money.advance),
+                    term: "Yazılan aylar",
+                    description: formatMoney(money.own.total - money.charges),
+                  },
+                ]
+              : []),
+            ...(money.charges > 0
+              ? [{ term: "Farklar", description: formatMoney(money.charges) }]
+              : []),
+            { term: "Ödenen", description: formatMoney(money.own.paid) },
+            money.own.back > 0
+              ? {
+                  term: "Geri verilecek",
+                  description: formatMoney(money.own.back),
+                  isTotal: true,
+                }
+              : {
+                  term: "Kalan",
+                  description: formatMoney(money.own.left),
+                  isTotal: true,
+                },
+            ...(money.older > 0
+              ? [
+                  {
+                    term: "Müşterinin başka borcu",
+                    description: formatMoney(money.older),
                   },
                 ]
               : []),
             {
               term: "Tutulan teminat",
               description: money.held === 0 ? "Yok" : formatMoney(money.held),
-            },
-            {
-              term: "Kalan borç",
-              description: formatMoney(money.open),
-              isTotal: true,
             },
           ]}
         />

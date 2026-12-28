@@ -52,7 +52,11 @@ type MoneySource = {
   /** Whether what is taken now comes before the debt: a down payment. */
   readonly isAdvance: (id: string) => boolean;
   /** Throws when money may not be taken this way. */
-  readonly checkPayment: (id: string, method: PayMethod) => void;
+  readonly checkPayment: (
+    id: string,
+    method: PayMethod,
+    amount: number
+  ) => void;
   /** Its debts, the first first: money taken for it closes them before any other. */
   readonly debts: (id: string) => readonly SourceRef[];
   readonly deposit?: DepositRules;
