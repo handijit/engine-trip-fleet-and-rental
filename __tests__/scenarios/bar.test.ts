@@ -33,7 +33,11 @@ it("counts the vehicles and rentals of its lists, and the money of the accounts"
   expect(before).toMatchObject({ rented: 0, available: 2, returning: 0 });
 
   const ali = rental.driver("Ali Demir").id;
-  const { id } = rental.save({ customer: ali, drivers: [{ customer: ali }] });
+  const { id } = rental.save({
+    customer: ali,
+    isConsumer: false,
+    drivers: [{ customer: ali }],
+  });
   rental.sign(rental.out(id));
   rental.call("billing.collect", {
     source: rental.contractRef(id),
