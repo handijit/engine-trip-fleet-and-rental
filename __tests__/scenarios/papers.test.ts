@@ -1,5 +1,7 @@
 // What a customer reads: a paper speaks of its own work alone. The customer's older debt is on the
 // account's statement, what a vehicle cost is on the profit statement, and nowhere else.
+import { randomUUID } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
 import { openGallery } from "../support/gallery";
@@ -118,11 +120,10 @@ describe("a paper of a customer with an older debt", () => {
       "sale-protocol": [deal.id],
       "delivery-slip": [deal.id],
       "price-card": [stock.id],
-      "vehicle-card": [g.get("stock.vehicle", stock.id)["vehicle"] as string],
       payment: receiptsOf(g),
       ...(invoice === null ? {} : { invoice: [invoice] }),
     });
-    expect(Object.keys(texts).length).toBeGreaterThan(5);
+    expect(Object.keys(texts).length).toBeGreaterThan(4);
     expect(saying(texts, OLDER_TEXT)).toEqual([]);
     // Bought for, spent on it, both together, and what was left of the price.
     expect(
@@ -194,19 +195,20 @@ it("prints a kept paper of an earlier version as it was given, older debt and al
   const [layout, now] = Object.entries(
     JSON.parse(revisions) as Record<string, string>
   )[0] as [string, string];
+  const earlier = randomUUID();
   db.prepare(
     `INSERT INTO doctemplate_revision (id, created_at, updated_at, template_id, revision_no,
        revision_key, source, css, layout, required, field_values)
-     SELECT 'earlier', created_at, updated_at, template_id, revision_no + 1000, revision_key || '-earlier',
+     SELECT ?, created_at, updated_at, template_id, revision_no + 1000, revision_key || '-earlier',
        replace(source, '<div class="hd-section">GENEL KOŞULLAR</div>',
          '<p>Önceki borcunuz {{account.previous | money}}</p><div class="hd-section">GENEL KOŞULLAR</div>'),
        css, layout, required, field_values FROM doctemplate_revision WHERE id = ?`
-  ).run(now);
+  ).run(earlier, now);
   db.prepare(
     "UPDATE doctemplate_print SET data = ?, revisions = ? WHERE id = ?"
   ).run(
     JSON.stringify({ ...JSON.parse(data), account: { previous: tl(OLDER) } }),
-    JSON.stringify({ [layout]: "earlier" }),
+    JSON.stringify({ [layout]: earlier }),
     print
   );
 

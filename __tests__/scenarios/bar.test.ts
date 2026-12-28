@@ -1,11 +1,15 @@
 // A figure of the bottom bar is the number, or the sum, of the very list it opens.
 import { expect, it } from "vitest";
 
+import {
+  defineTripProgram,
+  MODULE_LIST,
+} from "@handijitcom/engine-trip-fleet-and-rental";
 import type { BarFigure } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import { openGallery } from "../support/gallery";
 import { openRental } from "../support/rental";
-import { tl } from "../support/trip";
+import { openTrip, tl } from "../support/trip";
 import type { Trip } from "../support/trip";
 
 const barOf = ({ call }: Pick<Trip, "call">): Record<string, BarFigure> =>
@@ -28,10 +32,8 @@ it("counts the vehicles and rentals of its lists, and the money of the accounts"
   const before = valuesOf(rental);
   expect(before).toMatchObject({ rented: 0, available: 2, returning: 0 });
 
-  const { id } = rental.save({
-    customer: rental.driver("Ali Demir").id,
-    drivers: [],
-  });
+  const ali = rental.driver("Ali Demir").id;
+  const { id } = rental.save({ customer: ali, drivers: [{ customer: ali }] });
   rental.sign(rental.out(id));
   rental.call("billing.collect", {
     source: rental.contractRef(id),
@@ -113,5 +115,21 @@ it("lists whom we owe, the most first, and the bar has their sum", () => {
     value: tl(350_000),
     route: { view: "customers", tab: "creditors" },
   });
-  expect(barOf(openRental())["payable"]).toBeUndefined();
+  // A rental's bar has no such figure: its design does not ask for it.
+  const program = defineTripProgram({
+    id: "kiralama",
+    name: "Kiralama",
+    glyph: "program-frame",
+    modules: MODULE_LIST.filter(
+      (module) => !["stock", "wanted", "deals"].includes(module)
+    ),
+  });
+  expect(Object.keys(barOf(openTrip({ program })))).toEqual([
+    "rented",
+    "available",
+    "returning",
+    "receivable",
+    "cash",
+    "bank",
+  ]);
 });

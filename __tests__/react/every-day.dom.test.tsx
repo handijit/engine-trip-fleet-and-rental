@@ -34,7 +34,7 @@ const longAgo = () => {
   const renter = rental.driver("Eski Müşteri");
   const { id, code } = rental.save({
     customer: renter.id,
-    drivers: [],
+    drivers: [{ customer: renter.id }],
     startsAt: "2023-12-22T12:00",
     endsAt: "2023-12-26T12:00",
     total: tl(4_000),
@@ -79,7 +79,7 @@ describe("a record of three years ago", { timeout: 60_000 }, () => {
       1
     );
     expect(asked).toEqual([{ customer: renter.id }]);
-    expect(screen.queryByText("Devreden")).toBeNull();
+    expect(screen.queryByText(/devreden/i)).toBeNull();
 
     const [from] = [
       ...document.querySelectorAll<HTMLInputElement>(
@@ -93,6 +93,6 @@ describe("a record of three years ago", { timeout: 60_000 }, () => {
     await waitFor(() =>
       expect(asked.at(-1)).toEqual({ customer: renter.id, from: "2026-12-01" })
     );
-    expect(await screen.findByText("Devreden")).toBeTruthy();
+    expect(await screen.findByText(/devreden/i)).toBeTruthy();
   });
 });

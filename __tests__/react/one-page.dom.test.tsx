@@ -411,19 +411,26 @@ describe("one page", { timeout: 60_000 }, () => {
     expect(screen.getByRole("tab", { name: "Kurallar" })).toBeTruthy();
   });
 
-  it("says on a customer's statement what was owed before its first day", async () => {
+  it("shows on a customer's statement an old debt as it opens, and carries it before a chosen day", async () => {
     const rental = openRental({ program: PROGRAM });
     const { id } = rental.customer("Veli Can", { opening_balance: tl(750) });
-    // The statement opens on the first day of last month: the debt is older by then.
     rental.days(70);
     vi.useFakeTimers({ now: rental.clock.now, toFake: ["Date"] });
     onTestFinished(() => {
       vi.useRealTimers();
     });
     show(rental, { view: "customer", id, tab: "account" });
-    const carried = await screen.findByRole("row", {
-      name: /^Önceki dönemden devreden/,
+    await screen.findByText("22.12.2026");
+    const carried = { name: /^Önceki dönemden devreden/ };
+    expect(screen.queryByRole("row", carried)).toBeNull();
+    const [from] = document.querySelectorAll<HTMLInputElement>(
+      ".hd-statement__range input"
+    );
+    fireEvent.change(from as HTMLInputElement, {
+      target: { value: "2027-02-01" },
     });
-    expect(carried.textContent).toContain("750,00");
+    expect((await screen.findByRole("row", carried)).textContent).toContain(
+      "750,00"
+    );
   });
 });
