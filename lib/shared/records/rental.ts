@@ -139,7 +139,7 @@ const RESERVATION = defineRecord({
     return_place: { kind: "text", label: "İade yeri", maxLength: 120 },
     channel: {
       kind: "choice",
-      label: "Kanal",
+      label: "Nereden geldi",
       required: true,
       default: "phone",
       options: CHANNELS,
@@ -211,6 +211,7 @@ const RESERVATION = defineRecord({
     headers: {
       contact_name: ["müşteri", "kiracı", "isim"],
       phone: ["telefon", "cep"],
+      channel: ["kanal"],
       vehicle_class: ["sınıf", "araç sınıfı", "segment"],
       pickup_at: ["alış", "alış tarihi", "başlangıç"],
       return_at: ["dönüş", "iade", "bitiş"],

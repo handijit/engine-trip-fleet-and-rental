@@ -151,6 +151,8 @@ type Rental = {
     readonly reference: string;
   }[];
   readonly companyMissing: readonly string[];
+  /** The program's clock as it was read: a handover opens with it. */
+  readonly now: string;
 };
 
 export type { RentalDeposit, Line, Rental, Slip };

@@ -760,6 +760,7 @@ const contractOperations = (
           reference: notice["reference"],
         })),
       companyMissing: isRegulated ? rentalCompany(world).missing : [],
+      now: world.wallNow(),
     };
   };
 

@@ -333,7 +333,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
                       </Fact>
                       <Fact label="Teslim yeri">{row.pickup_place}</Fact>
                       <Fact label="İade yeri">{row.return_place}</Fact>
-                      <Fact label="Kanal">
+                      <Fact label="Nereden geldi">
                         {labelIn(CHANNELS, row.channel)}
                       </Fact>
                       {row.contract !== null && (

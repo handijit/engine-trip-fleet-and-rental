@@ -559,7 +559,6 @@ const SummaryTab = ({
           }
         >
           <FormGrid>
-            <Fact label="İlan no">{row.listing_no}</Fact>
             <Fact label="Metin" span={6}>
               {row.listing_text === null
                 ? "Aracın bilgilerinden hazırlanır"
@@ -635,7 +634,7 @@ const SummaryTab = ({
           <Fact label="Sahiplik">
             {labelIn(STOCK_OWNERSHIPS, row.ownership)}
           </Fact>
-          <Fact label="Geliş günü">{formatDay(row.acquired_on)}</Fact>
+          <Fact label="Alış günü">{formatDay(row.acquired_on)}</Fact>
           <Fact label="Çıkış günü">{dayText(row.left_on)}</Fact>
           {isConsigned ? (
             <>

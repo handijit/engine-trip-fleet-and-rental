@@ -242,7 +242,7 @@ const HandoverForm = ({
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [isDirty, setDirty] = useState(false);
   const [form, setForm] = useState<Form>(() => ({
-    at: "",
+    at: rental.now,
     look: { ...NO_LOOK, km: isBack ? null : line.km },
     items: checklist.map((name) => ({
       name,
@@ -281,7 +281,7 @@ const HandoverForm = ({
     try {
       written = await call(`rental.handover.${kind}`, {
         contract: rental.id,
-        ...(form.at === "" ? {} : { at: form.at }),
+        at: form.at,
         km: look.km,
         isKmSure: look.isKmSure,
         fuel: look.fuel,
@@ -339,6 +339,9 @@ const HandoverForm = ({
   };
   const validate = (): string | null => {
     const found: Record<string, string> = {
+      ...(form.at === ""
+        ? { at: isBack ? "İade zamanını yazın." : "Teslim zamanını yazın." }
+        : {}),
       ...(form.look.km === null ? { km: "Km'yi yazın." } : {}),
       ...(form.look.fuel === null ? { fuel: "Yakıtı seçin." } : {}),
       ...(isDepositLacking && !form.isDepositSkipped
@@ -371,27 +374,11 @@ const HandoverForm = ({
         validate={validate}
         onSave={save}
         onCancel={back}
-        hasMoreProblem={["at", "leftAt", "note"].some(
+        hasMoreProblem={["leftAt", "note"].some(
           (field) => errors[field] !== undefined
         )}
         more={
           <FormGrid>
-            <FormGridItem span={6}>
-              <Field
-                label={isBack ? "İade zamanı" : "Teslim zamanı"}
-                error={errors["at"]}
-                hint="Şimdiyse boş bırakın."
-              >
-                {(props) => (
-                  <DateField
-                    {...props}
-                    type="datetime-local"
-                    value={form.at}
-                    onChange={(event) => set({ at: event.target.value })}
-                  />
-                )}
-              </Field>
-            </FormGridItem>
             {isBack && (
               <>
                 <FormGridItem span={6}>
@@ -459,6 +446,24 @@ const HandoverForm = ({
             </Button>
           </Alert>
         )}
+        <FormGrid>
+          <FormGridItem span={6}>
+            <Field
+              label={isBack ? "İade zamanı" : "Teslim zamanı"}
+              isRequired
+              error={errors["at"]}
+            >
+              {(props) => (
+                <DateField
+                  {...props}
+                  type="datetime-local"
+                  value={form.at}
+                  onChange={(event) => set({ at: event.target.value })}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        </FormGrid>
         <LookFields
           look={form.look}
           errors={errors}

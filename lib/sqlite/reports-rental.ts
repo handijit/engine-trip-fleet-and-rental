@@ -288,7 +288,7 @@ const rentalIncome = (): ReportDefinition => ({
     { key: "code", label: "Belge", kind: "code", sort: true },
     { key: "customer", label: "Müşteri", kind: "text" },
     { key: "class_name", label: "Sınıf", kind: "text" },
-    { key: "channel", label: "Kanal", kind: "text" },
+    { key: "channel", label: "Nereden geldi", kind: "text" },
     { key: "item", label: "Kalem", kind: "text" },
     { key: "amount", label: "Tutar", kind: "money", total: "sum", sort: true },
     { key: "price_reason", label: "Fiyat gerekçesi", kind: "text" },
@@ -319,7 +319,7 @@ const rentalIncome = (): ReportDefinition => ({
   groupings: [
     { key: "item", label: "Kaleme göre", columns: ["item"] },
     { key: "class", label: "Sınıfa göre", columns: ["class_name"] },
-    { key: "channel", label: "Kanala göre", columns: ["channel"] },
+    { key: "channel", label: "Nereden geldiğine göre", columns: ["channel"] },
   ],
   sort: { key: "day", direction: "desc" },
 });

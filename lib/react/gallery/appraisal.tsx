@@ -524,7 +524,7 @@ const AppraisalPage = ({
                       <Fact label="Geçerli">{dayText(row.valid_until)}</Fact>
                       <Fact label="Şasi no">{row.vin}</Fact>
                       <Fact label="Km">{kmText(row.km)}</Fact>
-                      <Fact label="Gövde">{labelIn(BODIES, row.body)}</Fact>
+                      <Fact label="Kasa tipi">{labelIn(BODIES, row.body)}</Fact>
                       <Fact label="İstenen">{moneyText(row.asked_price)}</Fact>
                       <Fact label="Verilen değer">
                         {row.offered_price === null

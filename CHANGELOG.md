@@ -32,6 +32,10 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- The moment of a handover and of a return stands in the form with the program's clock in it (`now` in the rental's
+  detail), no more in "Diğer bilgiler"; so does "Alış günü" in "Araç al".
+- One name for one field: "Alış günü" on a stock vehicle's page, "Kasa tipi" and "Ne için" on an appraisal,
+  "Nereden geldi" for a reservation's channel (a file with "Kanal" is still read). "İlan no" is written once.
 - A customer's account opens with every movement; its two days narrow it, and what came before is carried.
 - No paper of a rental or a sale says the customer's older debt. One that an earlier version handed out prints as it was
   given.

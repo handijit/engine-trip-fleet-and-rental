@@ -259,12 +259,12 @@ const stockFormOf = (
       "model_year",
       "km",
       "ownership",
+      "acquired_on",
       ...(OWNERSHIP_FIELDS[ownership] ?? []),
       ...(isConsigned ? [] : ["purchase_price", "seller", "paid_from"]),
       "list_price",
     ],
     more: [
-      "acquired_on",
       "vin",
       "body",
       ...(isConsigned ? [] : ["purchase_document"]),

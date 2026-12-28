@@ -46,7 +46,7 @@ const APPRAISAL = defineRecord({
     },
     purpose: {
       kind: "choice",
-      label: "Amaç",
+      label: "Ne için",
       required: true,
       default: "purchase",
       options: APPRAISAL_PURPOSES,
@@ -112,7 +112,7 @@ const APPRAISAL = defineRecord({
     defaultSort: { field: "valid_until", direction: "desc" },
     filters: [
       { id: "state", label: "Durum", field: "state", kind: "choice" },
-      { id: "purpose", label: "Amaç", field: "purpose", kind: "choice" },
+      { id: "purpose", label: "Ne için", field: "purpose", kind: "choice" },
       {
         id: "customer",
         label: { term: "customer" },

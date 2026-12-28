@@ -237,3 +237,36 @@ it("nothing asks for a reason it does not need", async () => {
   );
   await Promise.resolve();
 });
+
+/** What waits in a closed section is not seen by who fills in the form. */
+const inClosed = (label: string): boolean =>
+  screen.getByLabelText(new RegExp(`^${label}`)).closest("details") !== null;
+
+it("a handover shows its moment, filled in with now, and writes the one it shows", async () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+  const ali = rental.driver("Ali Demir").id;
+  const { id } = rental.save({ customer: ali, drivers: [{ customer: ali }] });
+  const page = { view: "handover", id, kind: "out" } as Route;
+  show({ ...rental, program: PROGRAM }, page);
+  const box = await screen.findByLabelText<HTMLInputElement>(/^Teslim zamanı/);
+  expect(inClosed("Teslim zamanı")).toBe(false);
+  const shown = box.value;
+  expect(shown).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/);
+  fireEvent.change(box, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("radio", { name: "Dolu" }));
+  await press("Teslim et");
+  expect(await screen.findByText("Teslim zamanını yazın.")).toBeTruthy();
+  fireEvent.change(box, { target: { value: shown } });
+  await press("Teslim et");
+  await waitFor(() =>
+    expect(rental.detail(id).lines[0]?.out).toMatchObject({ at: shown })
+  );
+});
+
+it("a vehicle bought shows the day it was bought", async () => {
+  show({ ...openGallery(), program: PROGRAM }, { view: "stock-new" } as Route);
+  const day = await screen.findByLabelText<HTMLInputElement>(/^Alış günü/);
+  expect(inClosed("Alış günü")).toBe(false);
+  expect(day.value).not.toBe("");
+});
