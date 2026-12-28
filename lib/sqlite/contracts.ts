@@ -18,7 +18,7 @@ import type {
 import { addDays } from "@handijitcom/date";
 
 import type { SourceRef } from "./money-source";
-import { downPayments, ownMoney, payOwnFirst } from "./own-money";
+import { creditsFor, ownMoney, payOwnFirst } from "./own-money";
 import type { OwnMoney } from "./own-money";
 import type { RentalQuote } from "./quote";
 import { shareRent } from "./rental/share";
@@ -130,6 +130,8 @@ type RentDay = {
   readonly on: string;
   readonly extras: number;
   readonly reason: string;
+  /** The delivery was taken back on that day: a debt written after it begins no sooner. */
+  readonly isTakenBack?: boolean;
 };
 
 type NoticeKind = "change" | "end" | "start";
@@ -189,7 +191,12 @@ type Contracts = {
   /** Its rent and what was charged beside it, what was paid for them and what is left. */
   readonly moneyFor: (contract: ContractRow) => OwnMoney;
   /** The money taken ahead for it closes its own debt before an older one. */
-  readonly payAhead: (contract: ContractRow) => void;
+  readonly payAhead: (
+    contract: ContractRow,
+    credits: readonly string[]
+  ) => void;
+  /** The account's credits of that money, read before the debt is written. */
+  readonly creditsOf: (contract: string) => readonly string[];
   /**
    * Brings a short contract's debt to an amount. A change after the first is of the day it is made:
    * the days before keep what was owed.
@@ -202,8 +209,10 @@ type Contracts = {
       readonly on: string;
       /** What of the amount is extras. */
       readonly extras: number;
-      /** Why the amount was given by hand. */
-      readonly reason?: string;
+      /** Why the amount was given by hand; null: it no longer is. */
+      readonly reason?: string | null;
+      /** The delivery was taken back: the days until now keep what was owed. */
+      readonly isTakenBack?: boolean;
     }
   ) => void;
   /** Names the card a reservation's money is written to. */
@@ -297,8 +306,21 @@ const createContracts = ({
         id: id as string,
       })),
   ];
+  /** The months of a long rental whose delivery was taken back: what was paid for them is its own. */
+  const takenBackMonths = (contract: string): SourceRef[] => {
+    const { billing_schedule_id: schedule, status } = need(contract);
+    return status !== "draft" || schedule === null
+      ? []
+      : billingSchedule
+          .listAccruals({
+            scheduleId: schedule as never,
+            includeReversed: true,
+          })
+          .rows.map(({ id }) => ({ type: "billingschedule.accrual", id }));
+  };
   const advancesOf = (contract: string): SourceRef[] => [
     { type: TRIP_RECORD_TYPES.contract, id: contract },
+    ...takenBackMonths(contract),
     ...reservations
       .list({ where: "contract_id = ?", params: [contract] })
       .map(({ id }) => ({
@@ -325,7 +347,7 @@ const createContracts = ({
       )
       .reduce((sum, { movement }) => sum + movement.amount, 0);
     return ownMoney(
-      { hooks, services },
+      { data, hooks, services },
       {
         total: contract.status === "draft" ? contract.total : written,
         debts,
@@ -333,22 +355,22 @@ const createContracts = ({
       }
     );
   };
-  const payAhead = (contract: ContractRow): void => {
-    payOwnFirst(
-      { services },
-      contract.account_id,
-      debtsOf(contract),
-      downPayments({ services }, advancesOf(contract.id)).map(
-        ({ partyMovementId }) => partyMovementId as string
-      )
-    );
+  const creditsOf = (contract: string): readonly string[] =>
+    creditsFor({ data, services }, advancesOf(contract));
+  const payAhead: Contracts["payAhead"] = (contract, credits) => {
+    payOwnFirst({ services }, contract.account_id, debtsOf(contract), credits);
   };
 
   const setDebt: Contracts["setDebt"] = (
     contract,
-    { amount, on, extras, reason = "" }
+    { amount, on: asked, extras, reason = "", isTakenBack = false }
   ) => {
     const today = clock.today();
+    const days = JSON.parse(
+      contracts.require(contract.id)["rent_json"] as string
+    ) as RentDay[];
+    const back = days.findLast((day) => day.isTakenBack === true)?.on ?? "";
+    const on = asked < back ? back : asked;
     const { change } = ledger.setSourceDebt({
       accountId: contract.account_id as AccountId,
       sourceType: TRIP_RECORD_TYPES.contract,
@@ -360,9 +382,6 @@ const createContracts = ({
       reversedOn: today,
     });
     if (change === "none") return;
-    const days = JSON.parse(
-      contracts.require(contract.id)["rent_json"] as string
-    ) as RentDay[];
     const before = days.reduce((sum, day) => sum + day.extras, 0);
     const day = days.length === 0 || today < on ? on : today;
     const same = days.find((each) => each.on === day);
@@ -372,7 +391,10 @@ const createContracts = ({
         {
           on: day,
           extras: (same?.extras ?? 0) + Math.min(extras, amount) - before,
-          reason: reason === "" ? (same?.reason ?? "") : reason,
+          reason: reason === "" ? (same?.reason ?? "") : (reason ?? ""),
+          ...(isTakenBack || same?.isTakenBack === true
+            ? { isTakenBack: true }
+            : {}),
         } satisfies RentDay,
       ]),
     });
@@ -394,6 +416,7 @@ const createContracts = ({
     lastLine,
     linesOf,
     advancesOf,
+    creditsOf,
     moneyFor,
     moneyOf,
     need,
@@ -422,6 +445,19 @@ const createContracts = ({
         graceOf()
       ),
     notice: (contract: string, line: string, kind: NoticeKind): void => {
+      const [told] = notices.list({
+        where: "line_id = ? AND kind = ?",
+        params: [line, kind],
+      });
+      // Told of a handover that was taken back since: the new one is told again.
+      if (told !== undefined) {
+        notices.update(told["id"] as string, told["version"] as number, {
+          status: "pending",
+          done_at: null,
+          reference: "",
+        });
+        return;
+      }
       notices.insert({
         contract_id: contract,
         line_id: line,

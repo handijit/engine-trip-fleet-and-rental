@@ -1,5 +1,4 @@
 import type { JsonValue } from "@handijitcom/data";
-import type { Kurus } from "@handijitcom/decimal";
 import {
   checkExtension,
   CHARGE_KINDS,
@@ -36,6 +35,7 @@ import type { TripWorld } from "../world";
 import type { Closing } from "./closing";
 import { createComparison } from "./compare";
 import { refuseBusy, tryQuote } from "./plan";
+import { moveSchedule } from "./schedule";
 import { shareRent } from "./share";
 
 /** The kinds a return is charged with: a toll or a fine comes from the road. */
@@ -115,7 +115,7 @@ const returnOperations = (
   };
 
   /**
-   * The rental's price until a later end: the list's difference is added to what was agreed. Null:
+   * The rental's price until another end: the list's difference is added to what was agreed. Null:
    * the list has none for its days.
    */
   const extended = (
@@ -152,18 +152,23 @@ const returnOperations = (
         rental: next.rental,
         extras: next.extras,
       },
-      total: Math.max(contract.total, contract.total + next.total - agreed),
+      // The longer rental costs no less, the shorter one no more.
+      total:
+        endsAt > contract.ends_at
+          ? Math.max(contract.total, contract.total + next.total - agreed)
+          : Math.max(
+              0,
+              Math.min(contract.total, contract.total + next.total - agreed)
+            ),
     };
   };
   const checkExtend = (contract: ContractRow, endsAt: string): void => {
     if (contract.status !== "open")
       throw tripError("WRONG_STATUS", "Yalnız kiradaki araç uzatılır.");
-    if (endsAt <= contract.ends_at)
-      throw tripError(
-        "INVALID",
-        "Yeni bitiş şimdikinden sonra olmalı.",
-        "endsAt"
-      );
+    if (endsAt === contract.ends_at)
+      throw tripError("INVALID", "Yeni dönüş şimdikiyle aynı.", "endsAt");
+    if (endsAt <= contract.starts_at)
+      throw tripError("INVALID", "Dönüş alıştan sonra olmalı.", "endsAt");
     const days = rentalDays(
       contract.starts_at,
       endsAt,
@@ -180,6 +185,8 @@ const returnOperations = (
         { reason: "longRental" }
       );
     const line = contracts.lastLine(contract.id);
+    // A sooner end takes no one's place.
+    if (endsAt < line.ends_at) return;
     const vehicleClass = world.record(VEHICLE.id).get(line.vehicle_id)?.[
       "vehicle_class"
     ] as string;
@@ -494,7 +501,7 @@ const returnOperations = (
         endsAt: wallTime,
         /** Another total than the list's, with why. */
         total: kurus.nullable().default(null),
-        manualReason: z.string().trim().max(300).default(""),
+        manualReason: reason,
       }),
       undo: "Kiralama uzatıldı",
       run: ({ contract: contractId, endsAt, total: asked, manualReason }) => {
@@ -505,12 +512,6 @@ const returnOperations = (
             "INVALID",
             "Uzun dönemde aylık bedel uzatmayla değişmez.",
             "total"
-          );
-        if (asked !== null && manualReason === "")
-          throw tripError(
-            "INVALID",
-            "Fiyatı neden değiştirdiğinizi yazın.",
-            "manualReason"
           );
         const next =
           asked === null
@@ -526,7 +527,11 @@ const returnOperations = (
         contracts.lines.update(line.id, line.version, { ends_at: endsAt });
         contracts.update(contractId, {
           ends_at: endsAt,
-          extended_from: contract.extended_from ?? contract.ends_at,
+          // Brought back to the end it was signed with, it is no longer changed.
+          extended_from:
+            contract.extended_from === endsAt
+              ? null
+              : (contract.extended_from ?? contract.ends_at),
           price_json: JSON.stringify(next.price),
           total: next.total,
           ...(asked === null
@@ -546,21 +551,9 @@ const returnOperations = (
             reason: asked === null ? "" : manualReason,
           });
         } else {
-          const schedule = services.billingSchedule.getSchedule(
-            contract.billing_schedule_id as never
-          );
-          services.billingSchedule.saveSchedule({
-            id: schedule.id,
-            version: schedule.version,
-            accountId: schedule.accountId,
-            sourceType: schedule.sourceType,
-            sourceId: schedule.sourceId,
-            amount: schedule.amount as Kurus,
-            rule: schedule.rule,
-            startsOn: schedule.startsOn,
-            endsOn: contracts.lastDay(contract.starts_at, endsAt),
-            proration: schedule.proration,
-            description: schedule.description,
+          moveSchedule(world, contract, {
+            last: contracts.lastDay(contract.starts_at, endsAt),
+            why: "Dönüş günü değişti",
           });
         }
         // Another end shares it otherwise, for the same price too.

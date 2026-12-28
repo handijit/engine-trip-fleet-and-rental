@@ -4,36 +4,27 @@ import {
   useEngine,
   useKeptPrintouts,
   useLoad,
-  useFormSave,
 } from "@handijitcom/app-kit/program-react";
 import {
   CONTRACT_STATE_TONES,
   CONTRACT_STATES,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { Alert, FormGrid, FormGridItem, toast } from "@handijitcom/ui";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { Alert, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
+import { AskFirst } from "../dialogs/confirm";
 import {
   CutDialog,
   DepositDialog,
   GiveBackDialog,
   UndoDepositDialog,
 } from "../dialogs/deposit";
+import { EndingDialog } from "../dialogs/ending";
 import { Message } from "../dialogs/message";
-import {
-  useLanding,
-  act,
-  labelIn,
-  MoneyField,
-  moneyText,
-  NO_CASH,
-  TextField,
-  wallText,
-} from "../kit";
+import { useLanding, act, labelIn, NO_CASH, wallText } from "../kit";
 import { FilesTab } from "../parts/files";
 import { useAsked } from "../parts/reads";
 import type { Route } from "../routes";
@@ -59,58 +50,26 @@ const CancelDialog = ({
   readonly onDone: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const [reason, setReason] = useState("");
-  const [cut, setCut] = useState<number | null>(null);
-  const save = useFormSave(["reason", "cut"]);
-  const paid = rental.money.advance;
   return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
+    <EndingDialog
       title={`Kiralamayı iptal et · ${rental.customer.name}`}
       submitLabel="İptal et"
-      isSubmitting={save.isSaving}
-      isDirty={reason !== "" || cut !== null}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("rental.contract.cancel", {
-            contract: rental.id,
-            reason,
-            cut: cut ?? 0,
-          })
-        );
-        if (!isDone) return;
+      paid={rental.money.advance}
+      cut={{
+        field: "cut",
+        label: "Ödenenden kesilecek",
+        hint: rental.isRegulated
+          ? "Tüketicide kesinti yönetmelikle sınırlıdır."
+          : undefined,
+      }}
+      onClose={onClose}
+      onEnd={async (ended) => {
+        await call("rental.contract.cancel", { contract: rental.id, ...ended });
         toast.success("Kiralama iptal edildi.");
         onDone();
       }}
-      size="compact"
       testId="cancel-dialog"
-    >
-      <FormGrid>
-        <FormGridItem span={12}>
-          <TextField
-            label="Neden"
-            rows={2}
-            isRequired
-            value={reason}
-            error={save.fieldError("reason")}
-            onChange={setReason}
-          />
-        </FormGridItem>
-        {paid > 0 && (
-          <FormGridItem span={12}>
-            <MoneyField
-              label="Ödenenden kesilecek"
-              value={cut}
-              onChange={setCut}
-              error={save.fieldError("cut")}
-              hint={`Ödenen ${moneyText(paid) as string}; kalanı kiracının hesabında durur, sayfasından iade edilir.${rental.isRegulated ? " Tüketicide kesinti yönetmelikle sınırlıdır." : ""}`}
-            />
-          </FormGridItem>
-        )}
-      </FormGrid>
-    </WriteFormDialog>
+    />
   );
 };
 
@@ -120,7 +79,10 @@ type Dialog =
   | "deposit"
   | "extend"
   | "message"
+  | "reopen"
   | "swap"
+  | "undoIn"
+  | "undoOut"
   | { readonly deposit: RentalDeposit; readonly kind: "back" | "cut" | "undo" };
 
 const stateOf = ({ isLate, isSettled, status }: Rental): string =>
@@ -262,7 +224,34 @@ const RentalPage = ({
             },
           ]
         : []),
+      // Written by mistake: the last step goes back, one at a time.
+      ...(status === "open"
+        ? [
+            {
+              ...write("undoOut", "Teslimi geri al", () =>
+                setDialog("undoOut")
+              ),
+              isDanger: true,
+            },
+          ]
+        : []),
+      ...(["returned", "closed"].includes(status)
+        ? [
+            {
+              ...write("undoIn", "İadeyi geri al", () => setDialog("undoIn")),
+              isDanger: true,
+            },
+          ]
+        : []),
+      ...(isLive
+        ? []
+        : [write("reopen", "İptali geri al", () => setDialog("reopen"))]),
     ];
+  };
+  const takeBack = async (kind: "in" | "out"): Promise<void> => {
+    await call("rental.handover.reverse", { contract: id, kind });
+    toast.success(kind === "out" ? "Teslim geri alındı." : "İade geri alındı.");
+    changed();
   };
   const source = { type: TRIP_RECORD_TYPES.contract, id };
   const line = rental?.lines.at(-1);
@@ -435,6 +424,35 @@ const RentalPage = ({
             ],
           }}
           onClose={close}
+        />
+      ) : shown === "undoOut" ? (
+        <AskFirst
+          title="Teslim geri alınsın mı?"
+          description="Araç yeniden teslim bekler; kira borcu, yazılan km ve hasar kalkar. Alınan para bu kiralamada kalır."
+          confirmLabel="Teslimi geri al"
+          onClose={close}
+          onConfirm={() => takeBack("out")}
+        />
+      ) : shown === "undoIn" ? (
+        <AskFirst
+          title="İade geri alınsın mı?"
+          description="Araç yeniden kirada sayılır; iadede yazılan km, hasar ve farklar kalkar. Alınan para bu kiralamada kalır."
+          confirmLabel="İadeyi geri al"
+          onClose={close}
+          onConfirm={() => takeBack("in")}
+        />
+      ) : shown === "reopen" ? (
+        <AskFirst
+          title="İptal geri alınsın mı?"
+          description="Kiralama yeniden teslim bekler. Geri verdiğiniz para varsa verilmiş sayılır."
+          confirmLabel="İptali geri al"
+          isDanger={false}
+          onClose={close}
+          onConfirm={async () => {
+            await call("rental.contract.reopen", { contract: id });
+            toast.success("İptal geri alındı.");
+            changed();
+          }}
         />
       ) : (
         <CancelDialog rental={rental} onClose={close} onDone={changed} />

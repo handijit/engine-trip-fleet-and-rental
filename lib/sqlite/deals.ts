@@ -21,7 +21,7 @@ import { invoicedOf, invoiceLine } from "./invoicing";
 import { FILES, missingFile } from "./modules/stock";
 import { money } from "./money";
 import type { MoneySource } from "./money-source";
-import { downPayments } from "./own-money";
+import { creditsFor, downPayments, keptPayments } from "./own-money";
 import type { TripWorld } from "./world";
 
 /** The special base's code in GİB's list: a used vehicle bought without VAT. */
@@ -134,32 +134,8 @@ const createDeals = (world: TripWorld): Deals => {
        AND d.reversal_of IS NULL AND d.reversed_by IS NULL
      GROUP BY c.id ORDER BY m.date, m.id`
   );
-  // What was collected for a delivery that was taken back: the money its last debt was matched with
-  // to the end (ids grow, so those matches ended after the last was made) and that still stands, but
-  // for what was given back to the buyer since.
-  const keptBy = data.db.prepare(
-    `SELECT c.id AS credit, m.id AS id, m.number AS number, m.date AS date, m.method AS method,
-       MIN(SUM(al.amount), c.amount - COALESCE((SELECT SUM(g.amount) FROM party_allocation g
-         JOIN party_movement gd ON gd.id = g.debit_id
-         WHERE g.credit_id = c.id AND gd.kind = 'payment'
-           AND g.reversal_of IS NULL AND g.reversed_by IS NULL), 0)) AS amount
-     FROM party_allocation al
-     JOIN party_movement c ON c.id = al.credit_id AND c.reversed_by IS NULL
-     JOIN treasury_movement m ON c.source_type = 'treasury.movement' AND m.id = c.source_id
-       AND m.kind <> 'down_payment'
-     JOIN party_allocation e ON e.id = al.reversed_by
-     JOIN party_movement d ON d.id = al.debit_id
-     WHERE d.id = (SELECT l.id FROM party_movement l
-         WHERE l.source_type = '${TRIP_RECORD_TYPES.deal}' AND l.source_id = ? AND l.side = 'debit'
-           AND l.reversal_of IS NULL AND l.reversed_by IS NOT NULL ORDER BY l.id DESC LIMIT 1)
-       AND e.id > (SELECT MAX(n.id) FROM party_allocation n
-         WHERE n.debit_id = d.id AND n.reversal_of IS NULL)
-     GROUP BY c.id ORDER BY m.date, m.id`
-  );
-  const keptOf = (deal: string): (Paid & { readonly credit: string })[] =>
-    (
-      keptBy.all(deal) as unknown as (Paid & { readonly credit: string })[]
-    ).filter(({ amount }) => amount > 0);
+  const keptOf = (deal: string) =>
+    keptPayments(world, [{ type: TRIP_RECORD_TYPES.deal, id: deal }]);
   const downsOf = (deal: string) =>
     downPayments(world, [{ type: TRIP_RECORD_TYPES.deal, id: deal }]);
   const moneyOf = (deal: DealRow): DealMoney => {
@@ -226,10 +202,8 @@ const createDeals = (world: TripWorld): Deals => {
   };
   return {
     moneyOf,
-    creditsOf: (deal) => [
-      ...downsOf(deal).map(({ partyMovementId }) => partyMovementId as string),
-      ...keptOf(deal).map(({ credit }) => credit),
-    ],
+    creditsOf: (deal) =>
+      creditsFor(world, [{ type: TRIP_RECORD_TYPES.deal, id: deal }]),
     leftOf: (deal) =>
       Math.max(
         0,

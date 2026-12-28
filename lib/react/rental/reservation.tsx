@@ -4,7 +4,6 @@ import {
   RecordPage,
   Reference,
   useNavigation,
-  WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
@@ -12,7 +11,6 @@ import {
   ProgramRecordDialog,
   useEngine,
   useLoad,
-  useFormSave,
 } from "@handijitcom/app-kit/program-react";
 import {
   CHANNELS,
@@ -21,19 +19,13 @@ import {
   RESERVATION_STATUSES,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import {
-  Alert,
-  Field,
-  FormGrid,
-  FormGridItem,
-  Textarea,
-  toast,
-} from "@handijitcom/ui";
+import { FormGrid, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectFor, PayDialog } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
+import { EndingDialog } from "../dialogs/ending";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
 import {
@@ -41,7 +33,6 @@ import {
   act,
   Fact,
   labelIn,
-  MoneyField,
   moneyText,
   NO_CASH,
   useOpen,
@@ -130,72 +121,37 @@ const EndDialog = ({
       }),
     [reservation.id]
   );
-  const [reason, setReason] = useState("");
-  const [cut, setCut] = useState<number | null>(null);
-  const save = useFormSave(["reason", "cut"]);
-  const paid = ending.data?.paid ?? 0;
-  const most = ending.data?.[kind] ?? 0;
   const isCancel = kind === "cancel";
+  const most = ending.data?.[kind] ?? 0;
   return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
+    <EndingDialog
       title={`${isCancel ? "Rezervasyonu iptal et" : "Gelmedi"} · ${reservation.contact_name}`}
       submitLabel={isCancel ? "İptal et" : "Gelmedi yaz"}
-      isSubmitting={save.isSaving}
-      isDirty={reason !== "" || cut !== null}
+      note={
+        !isCancel && ending.data?.heldUntil != null
+          ? `Araç ${wallText(ending.data.heldUntil)} saatine kadar kiracıyı bekler.`
+          : undefined
+      }
+      paid={ending.data?.paid ?? 0}
+      cut={{
+        field: "cut",
+        label: "Ödenenden kesilecek",
+        hint: `En çok ${moneyText(most) as string} kesilir.`,
+      }}
       reads={[ending]}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call(`rental.reservation.${kind}`, {
-            reservation: reservation.id,
-            reason,
-            cut: cut ?? 0,
-          })
-        );
-        if (!isDone) return;
+      onClose={onClose}
+      onEnd={async (ended) => {
+        await call(`rental.reservation.${kind}`, {
+          reservation: reservation.id,
+          ...ended,
+        });
         toast.success(
           isCancel ? "Rezervasyon iptal edildi." : "Gelmedi olarak yazıldı."
         );
         onDone();
       }}
-      size="compact"
       testId="end-dialog"
-    >
-      <FormGrid>
-        {!isCancel && ending.data?.heldUntil != null && (
-          <FormGridItem span={12}>
-            <Alert tone="info">
-              {`Araç ${wallText(ending.data.heldUntil)} saatine kadar kiracıyı bekler.`}
-            </Alert>
-          </FormGridItem>
-        )}
-        <FormGridItem span={12}>
-          <Field label="Neden" isRequired error={save.fieldError("reason")}>
-            {(props) => (
-              <Textarea
-                {...props}
-                rows={2}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            )}
-          </Field>
-        </FormGridItem>
-        {paid > 0 && (
-          <FormGridItem span={12}>
-            <MoneyField
-              label="Ödenenden kesilecek"
-              value={cut}
-              onChange={setCut}
-              error={save.fieldError("cut")}
-              hint={`Ödenen ${moneyText(paid) as string}, en çok ${moneyText(most) as string} kesilir; kalanı müşteriye iade edilir.`}
-            />
-          </FormGridItem>
-        )}
-      </FormGrid>
-    </WriteFormDialog>
+    />
   );
 };
 
@@ -207,7 +163,8 @@ type Dialog =
   | "noShow"
   | "pay"
   | "plate"
-  | "remove";
+  | "remove"
+  | "reopen";
 
 /** Rezervasyon: the place kept, until a contract is made of it or it ends without one. */
 const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
@@ -336,6 +293,16 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
                 { ...write("remove", "Sil"), isDanger: true },
               ]
             : []),
+          ...(row !== null && ["cancelled", "no_show"].includes(row.status)
+            ? [
+                write(
+                  "reopen",
+                  row.status === "no_show"
+                    ? "Gelmedi kaydını geri al"
+                    : "İptali geri al"
+                ),
+              ]
+            : []),
         ]}
         isLoading={load.isLoading && row === null}
         error={load.error}
@@ -448,6 +415,19 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
         />
       ) : shown === "message" ? (
         <Message to={reservationMessage(row)} onClose={close} />
+      ) : shown === "reopen" ? (
+        <AskFirst
+          title="Rezervasyon yeniden açılsın mı?"
+          description="Rezervasyon yeniden kiracıyı bekler. Geri verdiğiniz para varsa verilmiş sayılır."
+          confirmLabel="Yeniden aç"
+          isDanger={false}
+          onClose={close}
+          onConfirm={async () => {
+            await call("rental.reservation.reopen", { reservation: id });
+            toast.success("Rezervasyon yeniden açıldı.");
+            changed();
+          }}
+        />
       ) : shown === "remove" ? (
         <AskFirst
           title="Rezervasyon silinsin mi?"

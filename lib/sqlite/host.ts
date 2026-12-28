@@ -92,7 +92,7 @@ const createTripDataHost = ({
         ...staffModule(world),
         ...stockModule(world, appraisals),
         ...wantedModule(world),
-        ...dealsModule(world, deals, appraisals),
+        ...dealsModule(world, deals, appraisals, payments),
         ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),

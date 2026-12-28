@@ -34,6 +34,24 @@ const damageMark = z.object({
 
 /** An operation that asks for nothing. */
 const nothing = z.object({}).optional();
-const reason = z.string().trim().min(1, "Nedenini yazın.").max(300);
+/** Why something was done, asked for and never required. */
+const NO_REASON = "Belirtilmedi";
+const reason = z
+  .string()
+  .trim()
+  .max(300)
+  .default("")
+  .transform((given) => (given === "" ? NO_REASON : given));
 
-export { damageMark, day, id, instantOf, km, kurus, nothing, reason, wallTime };
+export {
+  damageMark,
+  day,
+  id,
+  instantOf,
+  km,
+  kurus,
+  nothing,
+  NO_REASON,
+  reason,
+  wallTime,
+};

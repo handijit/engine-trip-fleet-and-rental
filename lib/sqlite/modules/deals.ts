@@ -29,7 +29,7 @@ import { accountName, setPayable } from "../account";
 import type { Appraisals } from "../appraisals";
 import { registerDealMoney } from "../deals";
 import type { Deals } from "../deals";
-import { day, id, km as kmInput, reason } from "../input";
+import { day, id, km as kmInput, NO_REASON, reason } from "../input";
 import { draftInvoice } from "../invoicing";
 import { money } from "../money";
 import { payOwnFirst } from "../own-money";
@@ -38,6 +38,7 @@ import { hasDeal, plateSql, withStatus } from "../vehicle-card";
 import type { TodayItem } from "../hooks";
 import { DELIVERED } from "../reports-gallery";
 import type { TakenBack } from "../vehicle-money";
+import type { Payments } from "../payments";
 import type { TripWorld } from "../world";
 import { dayText } from "../day-text";
 import { EVERY_ROW } from "../search";
@@ -53,7 +54,8 @@ const isOpen = (deal: RecordServiceRow): boolean =>
 const dealsModule = (
   world: TripWorld,
   deals: Deals,
-  appraisals: Appraisals
+  appraisals: Appraisals,
+  payments: Payments
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations, program, services } = world;
   if (!program.isModuleOn("deals")) return {};
@@ -482,7 +484,10 @@ const dealsModule = (
       taken_back_json: JSON.stringify(takenBack),
       delivered_on: null,
       delivered_at: null,
-      note: [deal["note"], `Teslim geri alındı: ${why}`]
+      note: [
+        deal["note"],
+        why === NO_REASON ? "Teslim geri alındı" : `Teslim geri alındı: ${why}`,
+      ]
         .filter(Boolean)
         .join("\n"),
     });
@@ -692,10 +697,13 @@ const dealsModule = (
           deal: id,
           reason,
           reportFee: z.number().int().min(0).default(0),
+          /** The rest goes back now; else it stays on the buyer's account. */
+          giveBack: z.boolean().default(false),
         }),
         write: true,
-        run: ({ deal: dealId, reason: why, reportFee }) => {
+        run: ({ deal: dealId, reason: why, reportFee, giveBack }) => {
           const deal = needOpen(dealId);
+          const give = payments.giverOf([refOf(dealId)]);
           const { taken: paid } = deals.moneyOf(deal as never);
           if (reportFee > paid)
             throw tripError(
@@ -722,7 +730,57 @@ const dealsModule = (
             type: "trip.stock.changed",
             stockVehicleId: deal["vehicle"] as string,
           });
-          return { back: paid - reportFee };
+          const back = paid - reportFee;
+          if (giveBack && back > 0)
+            give({
+              customer: deal["buyer"] as string,
+              amount: back,
+              note: `${deal["code"] as string} · iptal iadesi`,
+            });
+          return { back };
+        },
+      }),
+      // Cancelled by mistake: the vehicle is the buyer's again; what was given back stays given.
+      "deals.reopen": operation({
+        input: z.object({ deal: id }),
+        write: true,
+        run: ({ deal: dealId }) => {
+          const deal = deals.need(dealId);
+          if (deal["stage"] !== "cancelled")
+            throw tripError("WRONG_STATUS", "Bu satış iptal edilmemiş.");
+          if (deals.vehicleOf(deal)["status"] !== "in_stock")
+            throw tripError(
+              "CONFLICT",
+              "Araç bu arada başka alıcıya ayrılmış ya da stoktan çıkmış; iptal geri alınmaz."
+            );
+          const tradein = deal["tradein"] as string | null;
+          const offer = tradein === null ? null : appraisals.need(tradein);
+          if (
+            offer !== null &&
+            (offer["status"] !== "open" ||
+              (offer["deal"] !== null && offer["deal"] !== dealId))
+          )
+            throw tripError(
+              "CONFLICT",
+              "Takas aracının değerlendirmesi sonuçlanmış ya da başka bir satışta; yeni satış açın."
+            );
+          ledger.removeSourceDebt({
+            accountId: deal["buyer"] as AccountId,
+            sourceType: TRIP_RECORD_TYPES.deal,
+            sourceId: dealId,
+            reversedOn: clock.today(),
+          });
+          store.update(dealId, deal.version, {
+            stage:
+              deal["payment_way"] !== "secure_payment" &&
+              deal["credit_status"] === "applied"
+                ? "credit_pending"
+                : deal["notary_on"] === null
+                  ? "deposit"
+                  : "notary",
+            cancel_reason: "",
+          });
+          stockStatus(deal["vehicle"] as string, "reserved");
         },
       }),
     }),

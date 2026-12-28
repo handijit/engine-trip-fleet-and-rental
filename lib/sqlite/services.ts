@@ -187,7 +187,7 @@ const createServices = (
       type === TRIP_RECORD_TYPES.handover &&
       data.db
         .prepare(
-          "SELECT 1 FROM trip_handover WHERE id = ? AND (given_as <> '' OR signature <> '')"
+          "SELECT 1 FROM trip_handover WHERE id = ? AND deleted_at IS NULL AND (given_as <> '' OR signature <> '')"
         )
         .get(id) !== undefined,
     warnDays: SETTING_DEFAULTS["vehicles.docWarnDays"],

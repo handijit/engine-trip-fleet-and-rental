@@ -1,7 +1,5 @@
 import { createStore } from "@handijitcom/data/sqlite";
 import type { ObjectId, ReadingId } from "@handijitcom/domain-asset";
-import type { AccountId } from "@handijitcom/domain-party";
-import type { Kurus } from "@handijitcom/decimal";
 import type {
   DamageMarkId,
   DamageMarkInput,
@@ -25,15 +23,14 @@ import type {
   LineRow,
 } from "../contracts";
 import { damageMark, id, instantOf, km, reason, wallTime } from "../input";
-import { draftInvoice } from "../invoicing";
 import { TRIP_TABLE } from "../schema";
 import type { TripWorld } from "../world";
 import type { Closing } from "./closing";
 import { depositAskedOf } from "./deposit";
 import { refuseBusy } from "./plan";
+import { accrueRent, moveSchedule, openSchedule } from "./schedule";
 import { shareRent } from "./share";
 
-const MONTHLY = { schema: 1, frequency: "monthly" } as const;
 /** A signature's picture, as the signature field gives it. */
 const SIGNATURE = z
   .string()
@@ -79,7 +76,7 @@ const handoverOperations = (
 ): OperationTable => {
   const { cards, clock, deposits, fleet, operations, outputs, services } =
     world;
-  const { assets, billingSchedule, cars } = services;
+  const { assets, cars } = services;
   const vehicles = createStore(world.data, TRIP_TABLE.vehicle);
 
   /** The moment of a handover: now, or one the user writes, never one to come. */
@@ -187,22 +184,6 @@ const handoverOperations = (
       );
   };
 
-  /** A long rental's months from the day it starts; the first is charged at once. */
-  const openSchedule = (contract: ContractRow, startsOn: string): string => {
-    const { id: schedule } = billingSchedule.saveSchedule({
-      accountId: contract.account_id as AccountId,
-      sourceType: TRIP_RECORD_TYPES.contract,
-      sourceId: contract.id,
-      amount: contract.total as Kurus,
-      rule: { ...MONTHLY, start: startsOn },
-      startsOn,
-      endsOn: contracts.lastDay(contract.starts_at, contract.ends_at),
-      proration: "daily",
-      description: contract.code,
-    });
-    return schedule;
-  };
-
   const giveOut = (input: z.infer<typeof handover>): { handover: string } => {
     const contract = contracts.need(input.contract);
     const line = contracts.lastLine(contract.id);
@@ -272,9 +253,10 @@ const handoverOperations = (
       status: "out",
       starts_at: startsAt,
     });
+    const taken = contracts.creditsOf(contract.id);
     const schedule =
       contract.kind === "long_term"
-        ? openSchedule(contract, contract.starts_at.slice(0, 10))
+        ? openSchedule(world, contracts, contract)
         : null;
     contracts.update(contract.id, {
       status: "open",
@@ -288,56 +270,9 @@ const handoverOperations = (
         reason: contract.price_manual === 1 ? contract.manual_reason : "",
       });
     else accrueRent(world, schedule);
-    contracts.payAhead(contracts.need(contract.id));
+    contracts.payAhead(contracts.need(contract.id), taken);
     contracts.notice(contract.id, line.id, "start");
     return { handover: slip };
-  };
-
-  /**
-   * Ends the months on the day the vehicle came back. A last month nothing was paid for is counted
-   * by its days; one that is paid or invoiced stays as it is, corrected by hand if the two agree.
-   */
-  const endSchedule = (contract: ContractRow, returnedAt: string): void => {
-    const schedule = billingSchedule.getSchedule(
-      contract.billing_schedule_id as never
-    );
-    const last = contracts.lastDay(contract.starts_at, returnedAt);
-    billingSchedule.saveSchedule({
-      id: schedule.id,
-      version: schedule.version,
-      accountId: schedule.accountId,
-      sourceType: schedule.sourceType,
-      sourceId: schedule.sourceId,
-      amount: schedule.amount,
-      rule: schedule.rule,
-      startsOn: schedule.startsOn,
-      endsOn: last,
-      proration: schedule.proration,
-      description: schedule.description,
-    });
-    for (const accrual of billingSchedule.listAccruals({
-      scheduleId: schedule.id,
-      limit: 1000,
-    }).rows) {
-      const drafts = services.invoices.liveInvoices({
-        origin: { type: "billingschedule.accrual", id: accrual.id },
-      });
-      if (
-        (accrual.periodEnd as string) <= last ||
-        accrual.openAmount !== accrual.amount ||
-        drafts.some(({ finalizedAt }) => finalizedAt !== null)
-      )
-        continue;
-      for (const draft of drafts)
-        services.documents.removeDraft(draft.id, draft.version);
-      // The days before keep the whole month; what is left of it is charged today.
-      billingSchedule.reverseAccrual(
-        accrual.id,
-        "Araç erken döndü",
-        clock.today()
-      );
-    }
-    accrueRent(world, schedule.id);
   };
 
   const takeBack = (
@@ -375,7 +310,10 @@ const handoverOperations = (
     });
     contracts.update(contract.id, { status: "returned" });
     if (contract.billing_schedule_id !== null)
-      endSchedule(contract, returnedAt);
+      moveSchedule(world, contract, {
+        last: contracts.lastDay(contract.starts_at, returnedAt),
+        why: "Araç erken döndü",
+      });
     shareRent(world, contract.id);
     contracts.notice(contract.id, line.id, "end");
     setVehicle(line.vehicle_id, input.vehicleStatus, input.note);
@@ -575,34 +513,6 @@ const handoverOperations = (
       run: () => ({ created: accrueRent(world) }),
     }),
   });
-};
-
-/** Charges the months that have started, of one schedule or of all; answers how many were new. */
-const accrueRent = (world: TripWorld, schedule?: string): number => {
-  const { clock, services } = world;
-  const { created } = services.billingSchedule.runSchedules({
-    upTo: clock.today(),
-    postedOn: clock.today(),
-    ...(schedule === undefined ? {} : { scheduleIds: [schedule as never] }),
-  });
-  for (const {
-    id: accrual,
-    accountId,
-    dueDate,
-    partyMovementId: movementId,
-  } of created) {
-    // A month is due the day it starts; a debt without a day of its own is never late.
-    services.party.ledger.setDue({ movementId, dueOn: dueDate });
-    services.party.ledger.settle(accountId);
-    draftInvoice(world, { type: "billingschedule.accrual", id: accrual });
-  }
-  // A month of a swapped contract is of the vehicles that were out in it.
-  for (const billed of new Set(created.map(({ scheduleId }) => scheduleId)))
-    shareRent(
-      world,
-      services.billingSchedule.getSchedule(billed as never).sourceId as string
-    );
-  return created.length;
 };
 
 export { handoverOperations };

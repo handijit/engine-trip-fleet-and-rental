@@ -6,7 +6,7 @@ import { CUSTOMER, tripError } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { TripHooks } from "./hooks";
 import type { PayMethod, SourceRef } from "./money-source";
-import { heldFor } from "./own-money";
+import { heldFor, takenRows } from "./own-money";
 import type { TripWorld } from "./world";
 
 /** The paper money left behind it, to print. */
@@ -31,6 +31,17 @@ type Payments = {
     readonly how: "cash" | "wire_transfer";
     readonly note: string;
   }) => string;
+  /**
+   * Gives back a part of what was taken for these records, from the till or the bank it was taken
+   * into, the latest first. Read before the records end, called after: answers how.
+   */
+  readonly giverOf: (
+    refs: readonly SourceRef[]
+  ) => (back: {
+    readonly customer: string;
+    readonly amount: number;
+    readonly note: string;
+  }) => string[];
   /** The paper of a movement: a down payment's says what it is by law. */
   readonly paperOf: (movement: string) => MoneyPaper;
 };
@@ -135,6 +146,44 @@ const createPayments = (world: TripWorld): Payments => {
     return cash.sourceId;
   };
 
+  /** Pays a customer from an account of ours. */
+  const payFrom = (payment: {
+    readonly customer: string;
+    readonly amount: number;
+    readonly how: string;
+    readonly from: string;
+    readonly note: string;
+    /** The credits it is of, the first first; those of open records last without it. */
+    readonly of?: readonly string[];
+  }): string => {
+    const { customer, amount, how, from, note, of = [] } = payment;
+    // What an open rental or sale holds stays its own as long as other money covers the payment.
+    const held = heldFor(world, customer);
+    const credits = ledger.openItems({
+      accountId: customer as AccountId,
+      side: "credit",
+    });
+    const rankOf = (id: string): number =>
+      of.includes(id) ? 0 : held.has(id) ? 2 : 1;
+    let left = amount;
+    const targets = credits
+      .toSorted((one, other) => rankOf(one.id) - rankOf(other.id))
+      .flatMap(({ id, openAmount }) => {
+        const part = Math.min(left, openAmount);
+        left -= part;
+        return part === 0 ? [] : [{ movementId: id, amount: part as Kurus }];
+      });
+    return ledger.pay({
+      accountId: customer as AccountId,
+      date: clock.today(),
+      amount: amount as Kurus,
+      cashAccountId: from,
+      method: how,
+      ...(note === "" ? {} : { description: note }),
+      allocate: targets,
+    }).cash.sourceId;
+  };
+
   return {
     collect: (payment) => {
       const { customer, ref } = payment;
@@ -155,30 +204,35 @@ const createPayments = (world: TripWorld): Payments => {
             : "Bu kişiye borcunuz yok.",
           "amount"
         );
-      // What an open rental or sale holds stays its own as long as other money covers the payment.
-      const held = heldFor(world, customer);
-      const credits = ledger.openItems({
-        accountId: customer as AccountId,
-        side: "credit",
+      return payFrom({
+        customer,
+        amount,
+        how,
+        from: treasury.accountFor({ method: how }).id,
+        note,
       });
-      let left = amount;
-      const targets = [
-        ...credits.filter(({ id }) => !held.has(id)),
-        ...credits.filter(({ id }) => held.has(id)),
-      ].flatMap(({ id, openAmount }) => {
-        const part = Math.min(left, openAmount);
-        left -= part;
-        return part === 0 ? [] : [{ movementId: id, amount: part as Kurus }];
-      });
-      return ledger.pay({
-        accountId: customer as AccountId,
-        date: clock.today(),
-        amount: amount as Kurus,
-        cashAccountId: treasury.accountFor({ method: how }).id,
-        method: how,
-        ...(note === "" ? {} : { description: note }),
-        allocate: targets,
-      }).cash.sourceId;
+    },
+    giverOf: (refs) => {
+      const taken = takenRows(world, refs).toReversed();
+      return ({ customer, amount, note }) => {
+        let left = amount;
+        return taken.flatMap((row) => {
+          const part = Math.min(left, row.amount);
+          left -= part;
+          return part === 0
+            ? []
+            : [
+                payFrom({
+                  customer,
+                  amount: part,
+                  how: row.method,
+                  from: row.from,
+                  note,
+                  of: [row.credit],
+                }),
+              ];
+        });
+      };
     },
     paperOf,
   };

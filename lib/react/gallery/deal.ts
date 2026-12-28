@@ -52,6 +52,8 @@ type DealDetail = {
     /** The down payments; once delivered, what of them closed this sale's debt. */
     readonly advance: number;
     /** Collected after the delivery. */
+    /** All that was taken before the delivery and stands. */
+    readonly taken: number;
     readonly collected: number;
     readonly tradein: number;
     /** From what the buyer's account already had. */

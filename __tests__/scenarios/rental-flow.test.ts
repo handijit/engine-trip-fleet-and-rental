@@ -329,12 +329,10 @@ describe("a rental that changes on its way (S05)", () => {
       total: tl(6_000),
       difference: tl(2_400),
     });
-    expect(
-      rental.refusal("rental.extend", {
-        contract: id,
-        endsAt: "2026-12-24T12:00",
-      })
-    ).toBe("INVALID");
+    for (const endsAt of ["2026-12-25T12:00", "2026-12-22T12:00"])
+      expect(rental.refusal("rental.extend", { contract: id, endsAt })).toBe(
+        "INVALID"
+      );
     rental.call("rental.extend", extend);
     expect(rental.balance(firm)).toBe(tl(6_000));
     const paper = rental.text(rental.print("rental-contract", id).html);
@@ -342,9 +340,8 @@ describe("a rental that changes on its way (S05)", () => {
     expect(paper).toContain(
       "28.12.2026 12:00 gününe uzatıldı. Yeni toplam: 6.000,00 TL"
     );
-    // A price of the user's own needs its reason.
+    // A price of the user's own, with its reason.
     const own = { contract: id, endsAt: "2026-12-30T12:00", total: tl(7_000) };
-    expect(rental.refusal("rental.extend", own)).toBe("INVALID");
     rental.call("rental.extend", { ...own, manualReason: "Anlaşma" });
     expect(rental.detail(id)).toMatchObject({
       total: tl(7_000),
@@ -506,11 +503,8 @@ describe("a long rental (S06)", () => {
 });
 
 describe("a contract before its handover", () => {
-  it("takes a price of the user's own with its reason, and is written again", () => {
+  it("takes a price of the user's own, and is written again", () => {
     const { rental, contract, firm, man } = ready();
-    expect(() => contract({ total: tl(3_000) })).toThrow(
-      "neden değiştirdiğinizi"
-    );
     const { id, code } = contract({
       total: tl(3_000),
       manualReason: "Eski müşteri",

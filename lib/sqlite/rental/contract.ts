@@ -42,6 +42,8 @@ import { quoteExtras, quoteRental } from "../quote";
 import { renewDrafts } from "../invoicing";
 import { CONTRACT_HAS, searchIn } from "../search";
 import { plateSql } from "../vehicle-card";
+import { takenFor } from "../own-money";
+import type { Payments } from "../payments";
 import type { TripWorld } from "../world";
 import { depositAskedOf } from "./deposit";
 import {
@@ -202,7 +204,7 @@ const contractInput = z
       .max(100_000_000_000)
       .nullable()
       .default(null),
-    manualReason: z.string().trim().max(300).default(""),
+    manualReason: reason,
     specialTerms: z.string().trim().max(4_000).default(""),
     drivers: z
       .array(
@@ -229,7 +231,8 @@ type ContractInput = z.infer<typeof contractInput>;
 /** A contract's writing until the vehicle is given, its page and its two ends. */
 const contractOperations = (
   world: TripWorld,
-  contracts: Contracts
+  contracts: Contracts,
+  payments: Payments
 ): OperationTable => {
   const {
     bridge,
@@ -288,12 +291,6 @@ const contractOperations = (
     const extras = quote?.extras ?? quoteExtras(world, input.extras, days);
     const total = input.total ?? (quote?.total as number);
     const isManual = total !== quote?.total;
-    if (isManual && input.manualReason === "")
-      throw tripError(
-        "INVALID",
-        "Fiyatı neden değiştirdiğinizi yazın.",
-        "manualReason"
-      );
     return {
       price: {
         vehicleClass,
@@ -415,6 +412,17 @@ const contractOperations = (
       throw tripError(
         "WRONG_STATUS",
         "Araç teslim edildikten sonra sözleşme değişmez; süreyi “Uzat” ile değiştirin."
+      );
+    // Its months stay the renter's they were charged to: the days before keep them.
+    if (
+      previous !== null &&
+      previous.billing_schedule_id !== null &&
+      (input.customer !== previous.account_id || input.kind !== previous.kind)
+    )
+      throw tripError(
+        "INVALID",
+        "Teslimi geri alınan uzun dönem kiralamanın kiracısı ve türü değişmez; bunu iptal edip yenisini açın.",
+        input.customer === previous.account_id ? "kind" : "customer"
       );
     cardOf(input.customer, "customer");
     const cover = {
@@ -565,30 +573,11 @@ const contractOperations = (
     return { id: saved, code };
   };
 
-  /** What was taken before the debt: for the contract and for the reservation it came from. */
   const reservationOf = (contract: string): Row | undefined =>
     contracts.reservations.list({
       where: "contract_id = ?",
       params: [contract],
     })[0];
-  const paymentsOf = (contract: ContractRow) => {
-    const refs = [
-      { type: TRIP_RECORD_TYPES.contract, id: contract.id },
-      ...[reservationOf(contract.id)?.["id"] as string | undefined]
-        .filter((each) => each !== undefined)
-        .map((each) => ({ type: TRIP_RECORD_TYPES.reservation, id: each })),
-    ];
-    return refs.flatMap(
-      ({ type, id: record }) =>
-        services.treasury.movements({
-          sourceType: type,
-          sourceId: record,
-          kinds: ["down_payment"],
-          onlyStanding: true,
-        }).rows
-    );
-  };
-
   /** The rental's own money for its page, and beside it what else the renter owes. */
   const moneyOf = (contract: ContractRow) => {
     const own = contracts.moneyFor(contract);
@@ -704,10 +693,7 @@ const contractOperations = (
       }),
       money: {
         open: contracts.openOf(contracts.debtsOf(contract)),
-        advance: paymentsOf(contract).reduce(
-          (sum, { amount }) => sum + amount,
-          0
-        ),
+        advance: takenFor(world, contracts.advancesOf(contractId)),
         ...moneyOf(contract),
         held: deposits.heldOf(ref),
         depositAsked: depositAskedOf(world, contracts, contract),
@@ -843,9 +829,11 @@ const contractOperations = (
           contract: id,
           reason,
           cut: z.number().int().min(0).default(0),
+          /** What is not kept goes back now; else it stays on the renter's account. */
+          giveBack: z.boolean().default(false),
         }),
         write: true,
-        run: ({ contract: contractId, reason: why, cut }) => {
+        run: ({ contract: contractId, reason: why, cut, giveBack }) => {
           const contract = contracts.need(contractId);
           if (contract.status !== "draft")
             throw tripError(
@@ -864,10 +852,9 @@ const contractOperations = (
               undefined,
               { reason: "depositHeld" }
             );
-          const paid = paymentsOf(contract).reduce(
-            (sum, { amount }) => sum + amount,
-            0
-          );
+          const refs = contracts.advancesOf(contractId);
+          const paid = takenFor(world, refs);
+          const give = payments.giverOf(refs);
           const { rent, days } = rentBasis(contract);
           const most = isUnderRegulation(contract)
             ? Math.min(
@@ -898,6 +885,50 @@ const contractOperations = (
             status: "cancelled",
             cancel_reason: why,
             closed_at: clock.now(),
+          });
+          if (giveBack && paid > cut)
+            give({
+              customer: contract.account_id,
+              amount: paid - cut,
+              note: `${contract.code} · iptal iadesi`,
+            });
+        },
+      }),
+      // Cancelled by mistake: it waits for its vehicle's delivery again; what was given back stays
+      // given.
+      "rental.contract.reopen": operation({
+        input: z.object({ contract: id }),
+        write: true,
+        run: ({ contract: contractId }) => {
+          const contract = contracts.need(contractId);
+          if (contract.status !== "cancelled")
+            throw tripError("WRONG_STATUS", "Bu kiralama iptal edilmemiş.");
+          const line = contracts.lastLine(contractId);
+          const { starts_at: startsAt, ends_at: endsAt } = line;
+          refuseBusy(
+            checkAvailability(
+              { vehicleId: line.vehicle_id, startsAt, endsAt, except: line.id },
+              fleet.planOf(
+                world.record(VEHICLE.id).get(line.vehicle_id)?.[
+                  "vehicle_class"
+                ] as string,
+                { startsAt, endsAt }
+              )
+            ),
+            true
+          );
+          contracts.setDebt(contract, {
+            amount: 0,
+            on: clock.today(),
+            extras: 0,
+            reason: null,
+            isTakenBack: true,
+          });
+          contracts.lines.update(line.id, line.version, { status: "reserved" });
+          contracts.update(contractId, {
+            status: "draft",
+            cancel_reason: "",
+            closed_at: null,
           });
         },
       }),

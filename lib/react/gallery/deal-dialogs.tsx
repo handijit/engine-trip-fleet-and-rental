@@ -16,14 +16,14 @@ import {
   Field,
   FormGrid,
   FormGridItem,
-  formatMoney,
   toast,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { customerBox } from "../dialogs/customer";
-import { DayField, MoneyField, TextField, WholeField } from "../kit";
+import { EndingDialog } from "../dialogs/ending";
+import { DayField, TextField, WholeField } from "../kit";
 import type { Named } from "../kit";
 import type { FieldRenderer, Values } from "../parts/fields";
 import { pickBox, useFollowing } from "../parts/pick";
@@ -317,65 +317,29 @@ const DeliverDialog = ({
 /** İptal et: the vehicle goes back on sale; only the report's fee may be kept. */
 const CancelDealDialog = ({
   deal,
-  advance,
+  taken,
   onClose,
   onDone,
 }: DialogProps & {
   readonly deal: DealFacts;
-  readonly advance: number;
+  /** Everything taken for the sale. */
+  readonly taken: number;
 }): ReactElement => {
   const { call } = useEngine();
-  const [reason, setReason] = useState("");
-  const [fee, setFee] = useState<number | null>(null);
-  const save = useFormSave(["reason", "reportFee"]);
   return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
+    <EndingDialog
       title={`Satışı iptal et · ${deal.plate}`}
       submitLabel="Satışı iptal et"
-      isSubmitting={save.isSaving}
-      isDirty={reason !== "" || fee !== null}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("deals.cancel", {
-            deal: deal.id,
-            reason,
-            reportFee: fee ?? 0,
-          })
-        );
-        if (!isDone) return;
+      paid={taken}
+      cut={{ field: "reportFee", label: "Kesilecek ekspertiz ücreti" }}
+      onClose={onClose}
+      onEnd={async ({ cut: reportFee, ...ended }) => {
+        await call("deals.cancel", { deal: deal.id, reportFee, ...ended });
         toast.success("Satış iptal edildi; araç yeniden stokta.");
         onDone();
       }}
-      size="compact"
       testId="cancel-deal-dialog"
-    >
-      <FormGrid>
-        <FormGridItem span={12}>
-          <TextField
-            label="Neden"
-            rows={2}
-            isRequired
-            value={reason}
-            error={save.fieldError("reason")}
-            onChange={setReason}
-          />
-        </FormGridItem>
-        {advance > 0 && (
-          <FormGridItem span={12}>
-            <MoneyField
-              label="Kesilecek ekspertiz ücreti"
-              value={fee}
-              onChange={setFee}
-              error={save.fieldError("reportFee")}
-              hint={`Alınan kapora ${formatMoney(advance as never)}. Kesilmeyen kısmı alıcının sayfasından Ödeme yap ile iade edin.`}
-            />
-          </FormGridItem>
-        )}
-      </FormGrid>
-    </WriteFormDialog>
+    />
   );
 };
 

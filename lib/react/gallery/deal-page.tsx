@@ -7,11 +7,7 @@ import {
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
-import {
-  useEngine,
-  useLoad,
-  ReasonDialog,
-} from "@handijitcom/app-kit/program-react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   CREDIT_STATUS_TONES,
   CREDIT_STATUSES,
@@ -32,6 +28,8 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
+import { AskFirst } from "../dialogs/confirm";
+import { EndingDialog } from "../dialogs/ending";
 import { PaymentDialog } from "../dialogs/payment";
 import {
   useLanding,
@@ -80,6 +78,7 @@ type Dialog =
   | "credit"
   | "deliver"
   | "edit"
+  | "reopen"
   | { readonly payment: string };
 
 /** Satış: one sale from its down payment to the delivery, with one next step at a time. */
@@ -193,6 +192,9 @@ const DealPage = ({
             : []),
           ...(isOpen
             ? [{ ...write("cancel", "Satışı iptal et"), isDanger: true }]
+            : []),
+          ...(deal.stage === "cancelled"
+            ? [write("reopen", "İptali geri al")]
             : []),
         ];
   return (
@@ -324,20 +326,34 @@ const DealPage = ({
           onClose={close}
           onDone={changed}
         />
+      ) : shown === "reopen" ? (
+        <AskFirst
+          title="Satışın iptali geri alınsın mı?"
+          description="Araç yeniden bu alıcıya ayrılır. Geri verdiğiniz para varsa verilmiş sayılır."
+          confirmLabel="İptali geri al"
+          isDanger={false}
+          onClose={close}
+          onConfirm={async () => {
+            await call("deals.reopen", { deal: id });
+            toast.success("İptal geri alındı.");
+            changed();
+          }}
+        />
       ) : shown === "cancel" ? (
         <CancelDealDialog
           deal={deal}
-          advance={data.money.advance}
+          taken={data.money.taken}
           onClose={close}
           onDone={changed}
         />
       ) : (
-        <ReasonDialog
+        <EndingDialog
           title={`Teslimi geri al · ${deal.plate}`}
-          description="Araç yeniden satışta olur; alıcının borcu ve pay kayıtları kalkar, alınan para hesabında durur."
+          note="Satış yeniden teslim bekler; alıcının borcu ve pay kayıtları kalkar, alınan para satışta kalır."
           submitLabel="Teslimi geri al"
+          testId="undeliver-dialog"
           onClose={close}
-          onSubmit={async (reason) => {
+          onEnd={async ({ reason }) => {
             await call("deals.deliver.reverse", { deal: id, reason });
             toast.success("Teslim geri alındı.");
             changed();
@@ -460,7 +476,7 @@ const MoneyTab = ({
               [
                 ["Takas değeri", money.tradein],
                 ["Alınan kapora", money.advance],
-                ["Teslimden sonra tahsil edilen", money.collected],
+                ["Tahsil edilen", money.collected],
                 ["Müşterinin hesabındaki alacaktan", money.credit],
               ] as const
             )

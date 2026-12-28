@@ -26,6 +26,8 @@ import { id, reason } from "../input";
 import { money } from "../money";
 import { bookedOf, isReservationRegulated } from "../rental-money";
 import { plateSql } from "../vehicle-card";
+import { takenFor } from "../own-money";
+import type { Payments } from "../payments";
 import type { TripWorld } from "../world";
 import { refuseBusy, tryQuote } from "./plan";
 import { TRIP_TABLE } from "../schema";
@@ -149,24 +151,18 @@ const reservationRecord = (world: TripWorld): RecordService => {
 
 /** What was taken for a reservation beforehand. */
 const paidFor = (
-  { services: { treasury } }: Pick<TripWorld, "services">,
+  world: Pick<TripWorld, "data" | "services">,
   reservation: string
 ): number =>
-  treasury
-    .movements({
-      sourceType: TRIP_RECORD_TYPES.reservation,
-      sourceId: reservation,
-      kinds: ["down_payment"],
-      onlyStanding: true,
-    })
-    .rows.reduce((sum, { amount }) => sum + amount, 0);
+  takenFor(world, [{ type: TRIP_RECORD_TYPES.reservation, id: reservation }]);
 
 /** A reservation's end without a rental: what may be kept of what was paid. */
 const reservationOperations = (
   world: TripWorld,
-  { reservations }: Contracts
+  { reservations }: Contracts,
+  payments: Payments
 ): OperationTable => {
-  const { bridge, clock, operations, services, wallNow } = world;
+  const { bridge, clock, fleet, operations, services, wallNow } = world;
   const { ledger } = services.party;
 
   const needOpen = (reservation: string): RecordServiceRow => {
@@ -195,7 +191,8 @@ const reservationOperations = (
       reservation,
       reason: why,
       cut,
-    }: { reservation: string; reason: string; cut: number }
+      giveBack,
+    }: { reservation: string; reason: string; cut: number; giveBack: boolean }
   ): void => {
     const row = needOpen(reservation);
     if (
@@ -216,6 +213,9 @@ const reservationOperations = (
         `Kesinti en çok ${money(most)} olabilir.`,
         "cut"
       );
+    const ref = { type: TRIP_RECORD_TYPES.reservation, id: reservation };
+    const left = paidFor(world, reservation) - cut;
+    const give = payments.giverOf([ref]);
     if (cut > 0)
       ledger.setSourceDebt({
         accountId: row["customer"] as AccountId,
@@ -231,11 +231,19 @@ const reservationOperations = (
       cancel_reason: why,
       cancelled_on: clock.today(),
     });
+    if (giveBack && left > 0)
+      give({
+        customer: row["customer"] as string,
+        amount: left,
+        note: `${row["code"] as string} · iptal iadesi`,
+      });
   };
   const ending = z.object({
     reservation: id,
     reason,
     cut: z.number().int().min(0).default(0),
+    /** What is not kept goes back now; else it stays on the customer's account. */
+    giveBack: z.boolean().default(false),
   });
 
   return {
@@ -278,6 +286,45 @@ const reservationOperations = (
         write: true,
         run: (input) => {
           end("no_show", input);
+        },
+      }),
+      // Ended by mistake: it waits for the renter again; what was given back stays given.
+      "rental.reservation.reopen": operation({
+        input: z.object({ reservation: id }),
+        write: true,
+        run: ({ reservation }) => {
+          const row = world.record(RESERVATION.id).get(reservation);
+          if (row === null)
+            throw tripError("NOT_FOUND", "Rezervasyon bulunamadı.");
+          if (!["cancelled", "no_show"].includes(row["status"] as string))
+            throw tripError("WRONG_STATUS", "Bu rezervasyon iptal edilmemiş.");
+          const startsAt = row["pickup_at"] as string;
+          const endsAt = row["return_at"] as string;
+          const vehicleClass = row["vehicle_class"] as string;
+          refuseBusy(
+            checkAvailability(
+              {
+                vehicleId: row["vehicle"] as string | null,
+                startsAt,
+                endsAt,
+                except: reservation,
+              },
+              fleet.planOf(vehicleClass, { startsAt, endsAt })
+            ),
+            row["vehicle"] !== null
+          );
+          if (row["customer"] !== null)
+            ledger.removeSourceDebt({
+              accountId: row["customer"] as AccountId,
+              sourceType: TRIP_RECORD_TYPES.reservation,
+              sourceId: reservation,
+              reversedOn: clock.today(),
+            });
+          reservations.update(reservation, row.version, {
+            status: "confirmed",
+            cancel_reason: "",
+            cancelled_on: null,
+          });
         },
       }),
     }),

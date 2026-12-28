@@ -4,7 +4,7 @@ import type { AccountId, MovementId } from "@handijitcom/domain-party";
 import type { SourceRef } from "./money-source";
 import type { TripWorld } from "./world";
 
-type Books = Pick<TripWorld, "hooks" | "services">;
+type Books = Pick<TripWorld, "data" | "hooks" | "services">;
 
 /** A record's own money, as its page and its papers say it: never the customer's other debts. */
 type OwnMoney = {
@@ -15,11 +15,24 @@ type OwnMoney = {
   readonly back: number;
 };
 
+/** A payment that stands for a record whose debt is not written, or no longer is. */
+type Taken = {
+  readonly id: string;
+  readonly number: string | null;
+  readonly date: string;
+  readonly method: string;
+  readonly amount: number;
+  /** The account's movement. */
+  readonly credit: string;
+  /** Our till or bank account it was taken into. */
+  readonly from: string;
+};
+
 /** The down payments taken for these records that were not taken back, less what was given back of each. */
 const downPayments = (
   { services: { party, treasury } }: Pick<TripWorld, "services">,
   refs: readonly SourceRef[]
-) =>
+): Taken[] =>
   refs
     .flatMap(
       ({ type, id }) =>
@@ -31,20 +44,80 @@ const downPayments = (
         }).rows
     )
     .map((row) => ({
-      ...row,
+      id: row.id,
+      number: row.number,
+      date: row.date,
+      method: row.method as string,
       amount: party.ledger
         .allocations(row.partyMovementId as MovementId)
         .filter(({ debitId }) => party.ledger.get(debitId)?.kind === "payment")
         .reduce((left, { amount }) => left - amount, row.amount as number),
+      credit: row.partyMovementId as string,
+      from: row.accountId as string,
     }));
+
+const KEPT = `WITH debt AS (SELECT id, reversed_by FROM party_movement
+      WHERE source_type = ? AND source_id = ? AND side = 'debit' AND reversal_of IS NULL),
+    part AS (SELECT al.credit_id, SUM(al.amount) AS amount
+      FROM debt d
+      JOIN party_allocation al ON al.debit_id = d.id AND al.reversal_of IS NULL
+      JOIN party_allocation e ON e.id = al.reversed_by
+      WHERE e.id > (SELECT MAX(n.id) FROM party_allocation n
+        WHERE n.debit_id = d.id AND n.reversal_of IS NULL)
+      GROUP BY d.id, al.credit_id)
+  SELECT c.id AS credit, m.id AS id, m.number AS number, m.date AS date, m.method AS method,
+    m.account_id AS "from",
+    MIN(MAX(p.amount), c.amount - COALESCE((SELECT SUM(g.amount) FROM party_allocation g
+      JOIN party_movement gd ON gd.id = g.debit_id
+      WHERE g.credit_id = c.id AND gd.kind = 'payment'
+        AND g.reversal_of IS NULL AND g.reversed_by IS NULL), 0)) AS amount
+  FROM part p
+  JOIN party_movement c ON c.id = p.credit_id AND c.reversed_by IS NULL
+  JOIN treasury_movement m ON c.source_type = 'treasury.movement' AND m.id = c.source_id
+    AND m.kind <> 'down_payment'
+  WHERE NOT EXISTS (SELECT 1 FROM debt WHERE reversed_by IS NULL)
+  GROUP BY c.id ORDER BY m.date, m.id`;
+/**
+ * What was collected for these records' debts that were taken back with a delivery: the money each
+ * debt was matched with to its end (ids grow, so those matches ended after the last was made) and
+ * that still stands, but for what was given back to the customer since. A record with a debt has
+ * none: that debt is matched with its money itself.
+ */
+const keptPayments = (
+  { data }: Pick<TripWorld, "data">,
+  refs: readonly SourceRef[]
+): readonly Taken[] => {
+  const kept = data.db.prepare(KEPT);
+  return refs
+    .flatMap(({ type, id }) => kept.all(type, id) as unknown as Taken[])
+    .filter(({ amount }) => amount > 0);
+};
+
+/** What was taken for these records and stands, the first first. */
+const takenRows = (
+  books: Pick<TripWorld, "data" | "services">,
+  refs: readonly SourceRef[]
+): readonly Taken[] =>
+  [...downPayments(books, refs), ...keptPayments(books, refs)].toSorted(
+    (one, other) => one.date.localeCompare(other.date)
+  );
+const takenFor = (
+  books: Pick<TripWorld, "data" | "services">,
+  refs: readonly SourceRef[]
+): number =>
+  takenRows(books, refs).reduce((sum, { amount }) => sum + amount, 0);
+/** The account's credits of that money. */
+const creditsFor = (
+  books: Pick<TripWorld, "data" | "services">,
+  refs: readonly SourceRef[]
+): string[] => takenRows(books, refs).map(({ credit }) => credit);
 
 /** What an account's open records hold: given back to the customer last, when nothing else is left. */
 const heldFor = (books: Books, account: string): ReadonlySet<string> =>
   new Set(
     books.hooks.advances
       .flatMap((of) => of(account))
-      .flatMap((refs) => downPayments(books, refs))
-      .map(({ partyMovementId }) => partyMovementId as string)
+      .flatMap((refs) => creditsFor(books, refs))
   );
 
 /**
@@ -70,8 +143,7 @@ const heldElsewhere = (
               0
           )
       )
-      .flatMap((refs) => downPayments(books, refs))
-      .map(({ partyMovementId }) => partyMovementId as string)
+      .flatMap((refs) => creditsFor(books, refs))
   );
 };
 
@@ -113,10 +185,7 @@ const ownMoney = (
     const left = Math.min(total, open);
     return { total, paid: total - left, left, back: 0 };
   }
-  const paid = downPayments(books, advances).reduce(
-    (sum, { amount }) => sum + amount,
-    0
-  );
+  const paid = takenFor(books, advances);
   return {
     total,
     paid,
@@ -167,4 +236,13 @@ const payOwnFirst = (
 };
 
 export type { OwnMoney };
-export { downPayments, heldFor, ownMoney, payOwnFirst };
+export {
+  creditsFor,
+  downPayments,
+  heldFor,
+  keptPayments,
+  takenFor,
+  takenRows,
+  ownMoney,
+  payOwnFirst,
+};

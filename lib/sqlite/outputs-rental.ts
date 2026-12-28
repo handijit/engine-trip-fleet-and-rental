@@ -150,7 +150,7 @@ const registerRentalOutputs = (
         extension:
           contract.extended_from === null
             ? ""
-            : `Süre iki tarafın onayıyla ${momentText(contract.ends_at)} gününe uzatıldı. Yeni toplam: ${money(contract.total)}.`,
+            : `Süre iki tarafın onayıyla ${momentText(contract.ends_at)} gününe ${contract.ends_at > contract.extended_from ? "uzatıldı" : "kısaltıldı"}. Yeni toplam: ${money(contract.total)}.`,
         stamp: contract.status === "cancelled" ? "İPTAL EDİLDİ" : "",
       };
     },

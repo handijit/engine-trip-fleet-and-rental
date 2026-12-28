@@ -6,8 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- "Teslimi geri al" and "İadeyi geri al" on a rental (`rental.handover.reverse`): it stands as before the step, its
+  debt goes off today so that the days before keep their figures, and the money taken stays with the rental. Refused
+  with its reason once something was built on it: an invoice, a charge, a cut deposit, a repaired damage, another
+  rental of the vehicle.
+- "İptali geri al" on a cancelled rental, reservation (also "Gelmedi") and sale (`rental.contract.reopen`,
+  `rental.reservation.reopen`, `deals.reopen`), while the vehicle is still free.
+- Cancelling asks where the money taken went, "Geri verdim" or "Hesabında kalsın" (`giveBack`); given back, it comes
+  from the till or the bank it was taken into.
+- "Uzat" takes a sooner end too, and the paper says "kısaltıldı".
+
 ### Changed
 
+- A reason is asked, not required, for a cancelling, a taking back, a longer rental and a price written by hand; one
+  that is not written reads "Belirtilmedi". A sale under its lowest price still needs its own.
 - A rental's, a sale's and an invoice's paper says its own total, what was paid of it and what is left, and never the
   customer's other debts: a renter who owed 3.000 TL read "1.000 TL alacağınız". Papers printed before stay as they were.
 - What was taken for a rental or a sale pays it first, an older debt after it. Money given back to a customer comes from

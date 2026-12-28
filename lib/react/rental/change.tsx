@@ -37,7 +37,7 @@ type ChangeProps = {
   readonly onDone: () => void;
 };
 
-/** Uzat: a later end, with the price the list gives for it. */
+/** Uzat: another end, with the price the list gives for it; a sooner one takes a wrong one back. */
 const ExtendDialog = ({
   rental,
   onClose,
@@ -52,7 +52,7 @@ const ExtendDialog = ({
   const save = useFormSave(["endsAt", "total", "manualReason"]);
   const preview = useLoad(
     () =>
-      endsAt > rental.endsAt
+      endsAt !== rental.endsAt && endsAt > rental.startsAt
         ? call<{
             days: number;
             graceMinutes: number;
@@ -77,8 +77,8 @@ const ExtendDialog = ({
       isOpen
       onClose={onClose}
       title={`Uzat · ${rental.customer.name}`}
-      description={`Şimdiki dönüş ${wallText(rental.endsAt)}.`}
-      submitLabel="Uzat"
+      description={`Şimdiki dönüş ${wallText(rental.endsAt)}. Yanlış uzattıysanız daha erken bir gün seçin.`}
+      submitLabel={endsAt < rental.endsAt ? "Kısalt" : "Uzat"}
       isSubmitting={save.isSaving}
       isDirty={typed !== null || reason !== ""}
       reads={[preview]}
@@ -151,8 +151,7 @@ const ExtendDialog = ({
         {isChanged && (
           <FormGridItem span={12}>
             <TextField
-              label="Fiyat neden değişti?"
-              isRequired
+              label="Fiyat neden değişti? (isteğe bağlı)"
               value={reason}
               error={save.fieldError("manualReason")}
               onChange={setReason}

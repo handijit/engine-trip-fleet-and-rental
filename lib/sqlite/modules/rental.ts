@@ -28,6 +28,7 @@ import { handoverOperations } from "../rental/handover";
 import { planOperations } from "../rental/plan";
 import { reservationOperations } from "../rental/reservations";
 import { returnOperations } from "../rental/return";
+import { takeBackOperations } from "../rental/take-back";
 import { plateSql } from "../vehicle-card";
 import type { TripWorld } from "../world";
 import { EVERY_ROW } from "../search";
@@ -293,10 +294,11 @@ const rentalModule = (
 
   return {
     ...planOperations(world),
-    ...reservationOperations(world, contracts),
-    ...contractOperations(world, contracts),
+    ...reservationOperations(world, contracts, payments),
+    ...contractOperations(world, contracts, payments),
     ...handoverOperations(world, contracts, closing),
     ...returnOperations(world, { charges, closing, contracts, payments }),
+    ...takeBackOperations(world, { charges, contracts }),
     ...operationTable(operations, "rental", {
       "rental.notice.text": operation({
         input: z.object({ notice: id }),
