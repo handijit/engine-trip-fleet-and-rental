@@ -296,12 +296,12 @@ describe("a rental's own terms", () => {
     const paper = () => rental.text(rental.print("rental-contract", id).html);
     expect(paper()).toContain("Km sınırı: toplam 1.000 km");
     expect(paper()).toContain("HGS etiketi: bedelsiz");
-    expect(paper()).toContain("4 gün × 1 × 100 TL = 400 TL");
+    expect(paper()).toContain("4 gün × 1 × 100,00 TL = 400,00 TL");
     expect(paper()).toContain("kira 4 gün = 2.601,01 TL");
     const told = rental.text(rental.print("pre-information", id).html);
     expect(told).toContain("Can Demir");
     expect(told).toContain("HGS etiketi: bedelsiz");
-    expect(told).toContain("Bebek koltuğu: 400 TL");
+    expect(told).toContain("Bebek koltuğu: 400,00 TL");
     rental.go("2026-12-22T11:30");
     expect(rental.today().items).toContainEqual(
       expect.objectContaining({
@@ -457,7 +457,7 @@ describe("a rental's own terms", () => {
         reason: "Vazgeçti",
         cut: tl(cut),
       });
-    expect(cut(cancel(901))).toContain("900 TL");
+    expect(cut(cancel(901))).toContain("900,00 TL");
     cancel(900);
     expect(rental.balance(man)).toBe(tl(-2_700));
   });
@@ -492,7 +492,7 @@ describe("a long rental's months", () => {
   it("are paid and invoiced one by one", () => {
     const { rental, id, firm } = long();
     expect(rental.text(rental.print("pre-information", id).html)).toContain(
-      "aylık kira 20.000 TL"
+      "aylık kira 20.000,00 TL"
     );
     const [month] = rental.detail(id).months;
     const source = { type: "billingschedule.accrual", id: month?.id };

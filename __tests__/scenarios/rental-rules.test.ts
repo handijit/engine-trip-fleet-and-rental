@@ -273,11 +273,11 @@ describe("Kiralama Yönetmeliği, a consumer's short rental", () => {
     };
     // The class asks for 9.000 TL; the regulation lets three days' rent be asked.
     expect(rental.detail(id).money.depositAsked).toBe(tl(3_000));
-    both("3.000 TL, teslimde alınacak");
+    both("3.000,00 TL, teslimde alınacak");
     const paper = () => rental.text(rental.print("rental-contract", id).html);
     expect(paper()).toContain(agreed);
     rental.call("billing.deposit.take", take("card_hold", tl(2_000)));
-    both("2.000 TL (kart provizyonu)");
+    both("2.000,00 TL (kart provizyonu)");
     expect(paper()).toContain(agreed);
     const free = consumer();
     const without = free.save();

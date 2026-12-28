@@ -102,7 +102,7 @@ describe("the printed outputs", () => {
       "60.000 km",
       "Hasar kaydı 4.500 TL",
       "Rehin ya da haciz Belirtilmedi",
-      "600.000 TL",
+      "600.000,00 TL",
       "Yetki belgesi no 3400123",
     ])
       expect(text).toContain(part);
@@ -132,7 +132,7 @@ describe("the printed outputs", () => {
       "İşletmenin nüshası",
       "10000000146",
       "Bahar Sok. 3, İstanbul",
-      "400.000 TL",
+      "400.000,00 TL",
       "Satış bedelinin sahibine ödenecek tutarı aşan kısmı",
       "aracılık ücreti bu tutardan düşülmez",
       // What nobody entered is written by hand: a signed paper has no dash.

@@ -242,7 +242,7 @@ describe("a wanted vehicle", () => {
     expect(
       sought({ year_max: 2018, fuel: "diesel", transmission: "automatic" })
     ).toBe("2018 ve eskisi · Dizel · Otomatik");
-    expect(sought({ budget_max: tl(500_000) })).toBe("En çok 500.000 TL");
+    expect(sought({ budget_max: tl(500_000) })).toBe("En çok 500.000,00 TL");
     const issues = (values: Values) =>
       g
         .answer<Refusal>("wanted.wanted:save", { customer, ...values })

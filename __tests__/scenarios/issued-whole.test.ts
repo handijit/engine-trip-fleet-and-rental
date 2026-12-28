@@ -161,4 +161,42 @@ describe("a paper of a record that is over", () => {
     rental.call("outputs.keep", { items });
     expect(keptOf(rental)).toEqual(["reservation-confirm"]);
   });
+
+  it("keeps the words of the version that printed it: a whole amount was once written without its kuruş", () => {
+    const { rental } = hired();
+    const book = (month: string) => {
+      const { id } = rental.add("rental.reservation", {
+        customer: rental.driver("Ece Kaya").id,
+        vehicle_class: rental.economy.id,
+        contact_name: "Ece Kaya",
+        phone: "0532 111 22 33",
+        pickup_at: `2027-${month}-10T12:00`,
+        return_at: `2027-${month}-12T12:00`,
+      });
+      rental.call("rental.reservation.cancel", {
+        reservation: id,
+        reason: "Vazgeçti",
+      });
+      return id;
+    };
+    const paper = (id: string): string =>
+      rental.text(rental.print("reservation-confirm", id).html);
+    const [old, fresh] = [book("01"), book("02")];
+    const whole = /= 1\.800,00 TL/u;
+    expect(paper(old)).toMatch(whole);
+    rental.call("outputs.keep", {
+      items: [{ output: "reservation-confirm", record: old }],
+    });
+    // As the version before kept it.
+    const { changes } = rental
+      .engine()
+      .db.raw.prepare(
+        `UPDATE ${PRINTS} SET data = replace(data, ',00 TL', ' TL') WHERE record_id = ?`
+      )
+      .run(old);
+    expect(changes).toBe(1);
+    expect(paper(old)).toMatch(/= 1\.800 TL/u);
+    expect(paper(old)).not.toMatch(whole);
+    expect(paper(fresh)).toMatch(whole);
+  });
 });

@@ -1,15 +1,11 @@
-/** Kuruş as printed text: `1.250,50 TL`, whole liras without their kuruş. */
-const money = (amount: number): string =>
-  `${(amount / 100).toLocaleString("tr-TR", {
-    minimumFractionDigits: amount % 100 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  })} TL`;
+import { formatMoney, formatPrice } from "@handijitcom/app-kit";
+import type { Kurus, Price4 } from "@handijitcom/decimal";
 
-/** A unit price in ten-thousandths of a lira as printed text: `2,50 TL`. */
+/** Kuruş as every screen and paper writes them: `1.250,50 TL`, `7.104,00 TL`. */
+const money = (amount: number): string => formatMoney(amount as Kurus);
+
+/** A unit price in ten-thousandths of a lira, with two to four decimals: `2,50 TL`, `1,2345 TL`. */
 const unitPriceText = (price: number): string =>
-  `${(price / 10_000).toLocaleString("tr-TR", {
-    minimumFractionDigits: price % 10_000 === 0 ? 0 : 2,
-    maximumFractionDigits: 4,
-  })} TL`;
+  formatPrice(price as Price4, "TRY");
 
 export { money, unitPriceText };

@@ -340,7 +340,7 @@ describe("a rental that changes on its way (S05)", () => {
     const paper = rental.text(rental.print("rental-contract", id).html);
     expect(paper).toContain("22.12.2026 12:00 – 25.12.2026 12:00");
     expect(paper).toContain(
-      "28.12.2026 12:00 gününe uzatıldı. Yeni toplam: 6.000 TL"
+      "28.12.2026 12:00 gününe uzatıldı. Yeni toplam: 6.000,00 TL"
     );
     // A price of the user's own needs its reason.
     const own = { contract: id, endsAt: "2026-12-30T12:00", total: tl(7_000) };
@@ -501,7 +501,7 @@ describe("a long rental (S06)", () => {
     rental.call("rental.return.close", { contract: id });
     expect(rental.detail(id).invoices).toHaveLength(3);
     const paper = rental.text(rental.print("rental-contract", id).html);
-    expect(paper).toContain("aylık kira 20.000 TL");
+    expect(paper).toContain("aylık kira 20.000,00 TL");
   });
 });
 
@@ -540,7 +540,7 @@ describe("a contract before its handover", () => {
     const paper = rental.text(rental.print("rental-contract", id).html);
     for (const text of [
       "teslim km teslimde yazılır",
-      "Navigasyon: 2 × 10 TL = 20 TL",
+      "Navigasyon: 2 × 10,00 TL = 20,00 TL",
       "Araç yalnız il içinde kullanılır.",
       "ferdi kaza sigortası: var",
       "Km sınırı: sınırsız · Aşan her km: bedel istenmez",

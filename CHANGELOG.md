@@ -21,6 +21,8 @@ All notable changes to this package are documented here. The format follows
 - A line whose VAT rate was made 0 by hand, on an extra's card or in the settings, no longer gets the exemption code 351
   by itself: "Faturayı kes" asks once why it has no VAT, and lines with different reasons take theirs beforehand
   (`billing.invoice.exemption`).
+- A whole amount is written with its kuruş ("7.104,00 TL") in every sentence, refusal and paper, as on the screens; a unit
+  price has two to four decimals. A paper already printed keeps its words.
 - Money taken after a customer is renamed is written, and its receipt printed, with the new name.
 
 ## [1.0.7] - 2026-12-27

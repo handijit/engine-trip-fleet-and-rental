@@ -111,7 +111,7 @@ describe("a rental from its reservation to its closing (S01)", () => {
     ]);
     const paper = rental.text(rental.print("handover-slip", slipIn).html);
     expect(paper).toContain("Teslim belgesine göre yeni hasar: Arka tampon");
-    expect(paper).toContain("300 km aşım (600 TL)");
+    expect(paper).toContain("300 km aşım (600,00 TL)");
     rental.sign(slipIn);
 
     const damage = {

@@ -351,7 +351,7 @@ describe("the listing", () => {
         vehicle: vehicle.id,
       }).text;
     expect(text(car)).toBe(
-      "Fiat Egea\n61.500 · Dizel\nFiyat: 612.500 TL\nKaya Oto"
+      "Fiat Egea\n61.500 · Dizel\nFiyat: 612.500,00 TL\nKaya Oto"
     );
     trip.call("vehicles.damage.mark", {
       vehicle: car["vehicle"],
