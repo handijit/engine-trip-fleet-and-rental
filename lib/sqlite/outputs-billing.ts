@@ -18,7 +18,7 @@ import {
 
 import type { MoneySource, SourceRef } from "./money-source";
 import { ownMoney } from "./own-money";
-import { OWN_MONEY } from "./templates";
+import { OWN_PAID } from "./templates";
 import type { TripWorld } from "./world";
 
 /**
@@ -104,7 +104,7 @@ const registerBillingOutputs = (world: TripWorld): void => {
     code: "invoice",
     layouts: {
       A4: commercialDocumentTemplates(undefined, {
-        beforeFooter: OWN_MONEY,
+        beforeFooter: OWN_PAID,
       }).invoice,
     },
     title: (documentId) => {

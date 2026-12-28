@@ -6,6 +6,7 @@ import {
   registerReportFunctions,
 } from "@handijitcom/report/sqlite";
 
+import { barFigures } from "../bar";
 import type { TodayFigures, TodayItem, TodayState } from "../hooks";
 import { nothing } from "../input";
 import { REPORT_GROUPS, tripReports } from "../reports";
@@ -44,6 +45,11 @@ const dashboardModule = (world: TripWorld): OperationTable => {
   outputs.register(reportOutput(reports));
   return operationTable(operations, "dashboard", {
     ...reports.operations,
+    /** The bottom bar: read again after every save and when the day turns. */
+    "dashboard.bar": operation({
+      input: nothing,
+      run: () => barFigures(world),
+    }),
     /** Bugün: the modules' figures, and what waits, the most pressing first. */
     "dashboard.today": operation({
       input: nothing,

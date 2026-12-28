@@ -5,6 +5,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
+  BAR_FILTERS,
   FORM_FIELDS,
   VEHICLE_STATE_TONES,
   VEHICLE_STATES,
@@ -47,8 +48,8 @@ type VehicleList = Exclude<VehiclesTab, "checklist" | "classes" | "rules">;
 const FILTERS: Readonly<
   Record<VehicleList, Readonly<Record<string, unknown>>>
 > = {
-  available: { state: ["available"] },
-  rented: { state: ["rented"] },
+  available: BAR_FILTERS.available,
+  rented: BAR_FILTERS.rented,
   off: { state: ["maintenance", "damaged", "out_of_service"] },
   documents: { "document-due": true },
   all: {},

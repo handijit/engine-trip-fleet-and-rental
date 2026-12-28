@@ -2,6 +2,7 @@ import { formatMoney } from "@handijitcom/app-kit";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
 import {
+  BAR_FILTERS,
   STOCK_STATUS_TONES,
   STOCK_STATUSES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
@@ -35,7 +36,7 @@ type StockList = Exclude<StockTab, "rules">;
 const ACTIVE = ["in_stock", "reserved"];
 const FILTERS: Readonly<Record<StockList, Readonly<Record<string, unknown>>>> =
   {
-    in_stock: { status: ["in_stock"] },
+    in_stock: BAR_FILTERS.inStock,
     reserved: { status: ["reserved"] },
     consignment: { ownership: ["consignment"], status: ACTIVE },
     partnership: { ownership: ["partnership"], status: ACTIVE },

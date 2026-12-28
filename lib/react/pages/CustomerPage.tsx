@@ -102,15 +102,12 @@ type StatementLine = Omit<StatementRow, "document"> & {
   readonly label: string;
 };
 
-/** The statement's first range: from the first day of last month up to today. */
-const firstRange = (): StatementRange => {
-  const today = todayIso();
-  const [year, month] = today.split("-").map(Number) as [number, number];
-  return {
-    from: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
-    to: today,
-  };
-};
+/** The statement opens with every movement; the user narrows it by a day, an empty box is no bound. */
+const EVERY_DAY: StatementRange = { from: "", to: "" };
+const boundsOf = ({ from, to }: StatementRange) => ({
+  ...(from === "" ? {} : { from }),
+  ...(to === "" ? {} : { to }),
+});
 
 type Dialog =
   | "collect"
@@ -624,19 +621,19 @@ const AccountTab = ({
   readonly debts: readonly Debt[];
 }): ReactElement => {
   const { call, print, excel } = useEngine();
-  const [range, setRange] = useState<StatementRange>(firstRange);
+  const [range, setRange] = useState<StatementRange>(EVERY_DAY);
   const statement = useLoad(
     () =>
       call<{ opening: number; rows: readonly StatementLine[] }>(
         "party.account.statement",
-        { customer, ...range }
+        { customer, ...boundsOf(range) }
       ),
     [customer, range.from, range.to]
   );
   const item = {
     output: "account-statement",
     record: customer,
-    params: { from: range.from, to: range.to },
+    params: boundsOf(range),
   };
   return (
     <>
@@ -694,7 +691,11 @@ const AccountTab = ({
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}
-        emptyText="Bu tarihler arasında hareket yok."
+        emptyText={
+          range.from === "" && range.to === ""
+            ? "Henüz hareket yok."
+            : "Bu tarihler arasında hareket yok."
+        }
       />
     </>
   );

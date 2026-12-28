@@ -4,6 +4,8 @@ export {
   FORM_RECORDS,
   stockFormOf,
 } from "./shared/forms";
+export { BAR_FILTERS } from "./shared/bar";
+export type { BarFigure } from "./shared/bar";
 export {
   ATTACHMENT_RECORDS_CHANNEL,
   ATTACHMENTS_CHANNEL,

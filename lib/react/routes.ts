@@ -26,6 +26,7 @@ type RentalsTab =
   | "draft"
   | "open"
   | "overdue"
+  | "returning"
   | "closing"
   | "papers"
   | "all"

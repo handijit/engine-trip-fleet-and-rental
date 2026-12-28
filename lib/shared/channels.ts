@@ -132,6 +132,7 @@ const TRIP_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze({
   "deals.cancel": "write",
   "deals.distribution.preview": "read",
   "dashboard.today": "read",
+  "dashboard.bar": "read",
   "dashboard.report.list": "read",
   "dashboard.report.get": "read",
   "dashboard.report.page": "read",

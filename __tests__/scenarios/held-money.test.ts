@@ -10,7 +10,7 @@ const boxOf = (trip: Pick<Trip, "print">, output: string, record: string) => {
   const { html } = trip.print(output, record);
   const table = [
     ...html.matchAll(/<table class="hd-totals">.*?<\/table>/gsu),
-  ].findLast(([text]) => text.includes("<td>Toplam</td>"));
+  ].findLast(([text]) => /<td>(?:Kalan|Geri verilecek)<\/td>/u.test(text));
   return Object.fromEntries(
     [
       ...(table?.[0] ?? "").matchAll(
@@ -88,7 +88,9 @@ describe("the kapora of another record", () => {
       rental.sign(rental.out(id));
       if (when === "after") pay(other, 2_000);
       expect(boxOf(rental, "rental-contract", id)).toEqual(NOTHING_PAID);
-      expect(boxOf(rental, "invoice", invoiceOf(source))).toEqual(NOTHING_PAID);
+      expect(boxOf(rental, "invoice", invoiceOf(source))).toEqual({
+        Kalan: "4.000,00 TL",
+      });
       // The customer's own page still counts it.
       expect(rental.balance(firm)).toBe(tl(2_500));
     }
@@ -139,7 +141,11 @@ describe("the kapora of another record", () => {
     };
     expect(boxOf(rental, "rental-contract", id)).toEqual(said);
     const invoice = invoiceOf(rental.contractRef(id));
-    expect(boxOf(rental, "invoice", invoice)).toEqual(said);
+    // An invoice has said its own total already.
+    expect(boxOf(rental, "invoice", invoice)).toEqual({
+      Ödenen: said["Ödenen"],
+      Kalan: said["Kalan"],
+    });
   });
 
   it("is paid for the first month of a long rental, and for no later one", () => {
@@ -166,11 +172,10 @@ describe("the kapora of another record", () => {
       );
     expect(boxes).toEqual([
       {
-        Toplam: "20.000,00 TL",
         Ödenen: "2.000,00 TL",
         Kalan: "18.000,00 TL",
       },
-      { Toplam: "20.000,00 TL", Kalan: "20.000,00 TL" },
+      { Kalan: "20.000,00 TL" },
     ]);
   });
 

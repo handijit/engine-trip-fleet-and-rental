@@ -1,6 +1,7 @@
 import { useNavigation } from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
 import {
+  BAR_FILTERS,
   CONTRACT_STATE_TONES,
   CONTRACT_STATES,
   RESERVATION_STATUS_TONES,
@@ -175,6 +176,13 @@ const RENTALS: readonly {
     text: "İadesi alınıp farkları, borcu ya da teminatı bekleyenler burada görünür.",
   },
   {
+    id: "returning",
+    label: "Bugün dönecek",
+    filters: BAR_FILTERS.returning,
+    empty: "Bugün dönecek araç yok.",
+    text: "Dönüş günü bugün olan kiralamalar burada görünür.",
+  },
+  {
     id: "papers",
     label: "Belgesi verilmeyen",
     filters: { "copy-missing": true },
@@ -188,6 +196,9 @@ const RENTALS: readonly {
     text: "Yeni kiralama ile başlayın.",
   },
 ];
+
+/** The tabs that are opened from elsewhere only. */
+const ASKED_FOR: readonly RentalsTab[] = ["papers", "returning"];
 
 const RentalRules = (): ReactElement => (
   <Rules title="Kiralama kuralları" settings={useRentalSettings()} />
@@ -221,8 +232,8 @@ const RentalsPage = ({ tab }: { readonly tab?: RentalsTab }): ReactElement => {
         action: reserve,
       },
     }),
-    // The rentals whose papers were not given are a view Bugün opens: its tab stands while it is open.
-    ...RENTALS.filter(({ id }) => id !== "papers" || tab === id).map(
+    // What Bugün and the bottom bar open beside the usual tabs: such a tab stands while it is open.
+    ...RENTALS.filter(({ id }) => !ASKED_FOR.includes(id) || tab === id).map(
       ({ id, label, filters, empty, text }) =>
         listTab<ContractRow>({
           id,

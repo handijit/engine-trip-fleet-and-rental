@@ -125,6 +125,9 @@ const registerRentalOutputs = (
     contract.kind === "long_term" && contract.status === "draft"
       ? null
       : contracts.moneyFor(contract);
+  /** A long rental's debt is written month by month: its total is of the months so far. */
+  const ownLabelOf = ({ kind }: ContractRow): string =>
+    kind === "long_term" ? "Bugüne kadarki toplam" : "Toplam";
   const kmLimitText = ({
     km_limit_mode: mode,
     km_limit: limit,
@@ -237,6 +240,7 @@ const registerRentalOutputs = (
         deductible: contract.cover_deductible || null,
         accident: contract.personal_accident_cover === 1 ? "var" : "yok",
         own: ownOf(contract),
+        ownLabel: ownLabelOf(contract),
         terms: numbered({
           isRegulated,
           isConsumer,
@@ -334,6 +338,7 @@ const registerRentalOutputs = (
             )
             .join("; ") || "yok",
         own: ownOf(contract),
+        ownLabel: ownLabelOf(contract),
         held:
           deposits.heldOf({
             type: TRIP_RECORD_TYPES.contract,
@@ -406,7 +411,6 @@ const registerRentalOutputs = (
         returnPlace: row["return_place"],
         priceText: `kira ${String(days)} gün = ${money(rent)}`,
         total: row["quoted_total"],
-        isReservation: true,
         paid,
         hasPayment: paid > 0,
         deposit: depositText(
@@ -466,7 +470,6 @@ const registerRentalOutputs = (
           ),
         ].join("; "),
         total: contract.total,
-        isReservation: false,
         paid: 0,
         hasPayment: false,
         deposit: depositText(

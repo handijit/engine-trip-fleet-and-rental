@@ -8,6 +8,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
+- `dashboard.bar`: the figures of the shell's bottom bar, each counted by the list its tab opens (`BarFigure`,
+  `BAR_FILTERS`); "Bugün dönecek" is a tab of Kiralamalar while it is open.
 - "Teslimi geri al" and "İadeyi geri al" on a rental (`rental.handover.reverse`): it stands as before the step, its
   debt goes off today so that the days before keep their figures, and the money taken stays with the rental. Refused
   with its reason once something was built on it: an invoice, a charge, a cut deposit, a repaired damage, another
@@ -30,6 +32,11 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- A customer's account opens with every movement; its two days narrow it, and what came before is carried.
+- No paper of a rental or a sale says the customer's older debt. One that an earlier version handed out prints as it was
+  given.
+- An invoice says its total once, a reservation without a payment ahead does not say "0,00 TL", and a long rental's
+  contract says that its total is of the months so far.
 - A reason is asked, not required, for a cancelling, a taking back, a longer rental and a price written by hand; one
   that is not written reads "Belirtilmedi". The same holds for sending a vehicle to maintenance, a km reading, a deposit's
   last step, a toll or fine given up, a search closed and an appraisal refused. A sale under its lowest price still needs its own.
