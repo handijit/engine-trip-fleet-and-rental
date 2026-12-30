@@ -13,8 +13,12 @@ import type { Trip } from "../support/trip";
 
 /** Each program's sample, and the modules it goes without. */
 const SAMPLES = [
-  { sample: RENTAL_SAMPLE, left: ["stock", "wanted", "deals"] },
-  { sample: GALLERY_SAMPLE, left: ["rates", "rental", "charges"] },
+  { name: "rental", sample: RENTAL_SAMPLE, left: ["stock", "wanted", "deals"] },
+  {
+    name: "gallery",
+    sample: GALLERY_SAMPLE,
+    left: ["rates", "rental", "charges"],
+  },
 ];
 
 /** The columns of what was done; the others may name a day that is still to come. */
@@ -50,23 +54,25 @@ const ahead = ({ read }: Pick<Trip, "read">, now: number): string[] => {
 };
 
 describe("the sample at any hour of the day", { timeout: 60_000 }, () => {
-  it.each(["00:30", "07:00", "12:00", "23:30"])(
-    "has nothing done later than %s, when it is loaded",
-    (time) => {
-      for (const { left, sample } of SAMPLES) {
-        const trip = openTrip({
-          program: defineTripProgram({
-            id: "az",
-            name: "Az",
-            glyph: "program-frame",
-            modules: MODULE_LIST.filter((module) => !left.includes(module)),
-          }),
-          sector: { sample },
-        });
-        trip.clock.now = Date.parse(`2026-12-23T${time}:00+03:00`);
-        trip.call("sample.load");
-        expect(ahead(trip, trip.clock.now)).toEqual([]);
-      }
+  it.each(
+    ["00:30", "07:00", "12:00", "23:30"].flatMap((time) =>
+      SAMPLES.map(({ name, ...rest }) => ({ name, time, ...rest }))
+    )
+  )(
+    "has nothing done later than $time, when the $name is loaded",
+    ({ left, sample, time }) => {
+      const trip = openTrip({
+        program: defineTripProgram({
+          id: "az",
+          name: "Az",
+          glyph: "program-frame",
+          modules: MODULE_LIST.filter((module) => !left.includes(module)),
+        }),
+        sector: { sample },
+      });
+      trip.clock.now = Date.parse(`2026-12-23T${time}:00+03:00`);
+      trip.call("sample.load");
+      expect(ahead(trip, trip.clock.now)).toEqual([]);
     }
   );
 });

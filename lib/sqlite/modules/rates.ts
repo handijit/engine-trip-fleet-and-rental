@@ -32,7 +32,6 @@ import {
   tableRecord,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
-import { addDays } from "@handijitcom/date";
 import { compareTr, foldTurkish } from "@handijitcom/tr";
 import { z } from "zod";
 
@@ -182,7 +181,6 @@ const saveDraft = (
         scope: { kind: "general" },
         pricesIncludeVat: true,
       }).id,
-    // A second list cannot start on the day the first did.
     effectiveFrom:
       effectiveFrom ??
       draft?.effectiveFrom ??
@@ -202,11 +200,11 @@ const saveDraft = (
   });
 };
 
-/** The day a new list starts: today, or the day after one that starts today or later. */
+/** The day a new list starts: today, or the day of the one it replaces before that has begun. */
 const nextStart = (today: string, current: Revision | null): string =>
   current === null || current.effectiveFrom < today
     ? today
-    : addDays(current.effectiveFrom, 1);
+    : current.effectiveFrom;
 
 /** The price list's lines as records, for its Excel file (`PRICE`). */
 const priceRecord = (world: TripWorld): RecordService => {
@@ -418,7 +416,13 @@ const ratesModule = (world: TripWorld): OperationTable => {
         write: true,
         run: (input) =>
           shown(
-            pricing.publishRevision(input.revision as RevisionId, input.version)
+            // A price put right the same day replaces the one published before it; what was priced
+            // with that one keeps it.
+            pricing.publishRevision(
+              input.revision as RevisionId,
+              input.version,
+              { replaceSameDay: true }
+            )
           ),
       }),
       "rates.tariff.discard": operation({

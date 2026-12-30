@@ -204,7 +204,12 @@ describe("a company's reservation", () => {
       method: "cash",
     });
     expect(said("refunds")).toEqual([]);
-    rental.call("billing.collect", { source, amount: tl(10), method: "cash" });
+    rental.call("billing.collect", {
+      source,
+      amount: tl(10),
+      method: "cash",
+      accept: ["over_debt"],
+    });
     expect(rental.balance(firm)).toBe(tl(-10));
 
     const second = booking({
@@ -576,6 +581,7 @@ describe("cash for an account", () => {
         customer,
         amount: tl(1),
         method: "cash",
+        accept: ["over_debt"],
       });
     expect(cash(man.id)).toBe("INVALID");
     rental.call("billing.collect", {
@@ -668,6 +674,7 @@ describe("the files", () => {
       customer: usta.id,
       amount: tl(500),
       method: "cash",
+      accept: ["over_debt"],
     });
     const spent = trip.add("vehicles.expense", {
       vehicle: clio.id,

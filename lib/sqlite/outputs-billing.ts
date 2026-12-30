@@ -1,5 +1,6 @@
 import {
   commercialDocumentLiveData,
+  commercialDocumentPaper,
   commercialDocumentPrintData,
   commercialDocumentTemplates,
 } from "@handijitcom/domain-commercial-document";
@@ -12,12 +13,14 @@ import {
 } from "@handijitcom/domain-treasury";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 import {
+  CUSTOMER,
   OUTPUT_NAMES,
   tripError,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { MoneySource, SourceRef } from "./money-source";
 import { ownMoney } from "./own-money";
+import { movementOf, vehicleBoxes } from "./paper-about";
 import { OWN_PAID } from "./templates";
 import type { TripWorld } from "./world";
 
@@ -34,7 +37,7 @@ const kapora = (roll: boolean): TemplateDefinition => ({
   source: `{{> letterhead}}
 {{#if stamp}}<p class="hd-note"><strong>{{stamp}}</strong></p>{{/if}}
 <p>No: <strong>{{number}}</strong> · Tarih: {{date | day}}</p>
-<p>{{party}} adlı müşteriden, {{subject}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
+<p>{{party}} adlı müşteriden{{#if phone}} ({{phone | phone}}){{/if}}, {{subject}} için <strong>{{amount | money:currency}}</strong> ({{amount | words}}) {{method}} ile alınmıştır.</p>
 <p>Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.</p>
 <div class="hd-signs"><div><span class="hd-sign__title">Teslim alan: {{company.name}}</span></div></div>
 {{> footer}}`,
@@ -47,8 +50,22 @@ const registerBillingOutputs = (world: TripWorld): void => {
   const templates = treasuryTemplates();
   const title = (code: string) => (movementId: string) =>
     `${OUTPUT_NAMES[code] as string} ${treasury.receiptData(movementId as never).number}`;
+  const fileName = (code: string) => (movementId: string) => {
+    const { number, partyName } = treasury.receiptData(movementId as never);
+    return {
+      of: partyName,
+      document: OUTPUT_NAMES[code] as string,
+      detail: number,
+    };
+  };
   const live = (movementId: string) =>
     receiptLiveData(treasury.receiptData(movementId as never));
+
+  const phoneOf = (account: string | null): string | null =>
+    account === null
+      ? null
+      : ((world.record(CUSTOMER.id).get(account)?.["phone"] as
+          string | null | undefined) ?? null);
 
   outputs.register({
     code: "payment",
@@ -57,8 +74,15 @@ const registerBillingOutputs = (world: TripWorld): void => {
       "A5-landscape": templates.receipt,
     },
     title: title("payment"),
-    data: (movementId, company) =>
-      receiptPrintData(treasury.receiptData(movementId as never), { company }),
+    fileName: fileName("payment"),
+    data: (movementId, company) => {
+      const { account, records } = movementOf(world, movementId);
+      return receiptPrintData(treasury.receiptData(movementId as never), {
+        company,
+        partyPhone: phoneOf(account),
+        about: vehicleBoxes(world, records),
+      });
+    },
     frozen: () => true,
     live,
   });
@@ -66,10 +90,10 @@ const registerBillingOutputs = (world: TripWorld): void => {
     code: "down-payment",
     layouts: { "receipt-80": kapora(true), "A5-landscape": kapora(false) },
     title: title("down-payment"),
+    fileName: fileName("down-payment"),
     data: (movementId, company) => {
-      const { amount, sourceId, sourceType } = treasury.getMovement(
-        movementId as never
-      );
+      const { amount, partyAccountId, sourceId, sourceType } =
+        treasury.getMovement(movementId as never);
       const source = hooks.moneySources.get(sourceType as string);
       return {
         ...receiptPrintData(treasury.receiptData(movementId as never), {
@@ -79,6 +103,7 @@ const registerBillingOutputs = (world: TripWorld): void => {
           sourceId as string
         ),
         amount,
+        phone: phoneOf(partyAccountId),
       };
     },
     frozen: () => true,
@@ -87,6 +112,14 @@ const registerBillingOutputs = (world: TripWorld): void => {
   outputs.register({
     code: "cash-close",
     layouts: { A4: templates.closing, "receipt-80": templates.closingRoll },
+    fileName: (sessionId) => {
+      const { account, session } = treasury.sessionSummary(sessionId as never);
+      return {
+        of: account.name,
+        document: OUTPUT_NAMES["cash-close"] as string,
+        detail: session.closingDate ?? world.clock.today(),
+      };
+    },
     data: (sessionId, company) =>
       sessionPrintData(treasury.sessionSummary(sessionId as never), {
         company,
@@ -100,6 +133,8 @@ const registerBillingOutputs = (world: TripWorld): void => {
     if (document === null) throw tripError("NOT_FOUND", "Fatura bulunamadı.");
     return document;
   };
+  const invoiceName = ({ type }: CommercialDocument): string =>
+    type === "sales_invoice" ? program.term("invoice") : "İade faturası";
   outputs.register({
     code: "invoice",
     layouts: {
@@ -108,13 +143,17 @@ const registerBillingOutputs = (world: TripWorld): void => {
       }).invoice,
     },
     title: (documentId) => {
-      const { number, type } = documentOf(documentId);
-      return [
-        type === "sales_invoice" ? program.term("invoice") : "İade faturası",
-        number,
-      ]
-        .filter(Boolean)
-        .join(" ");
+      const document = documentOf(documentId);
+      return [invoiceName(document), document.number].filter(Boolean).join(" ");
+    },
+    fileName: (documentId) => {
+      const document = documentOf(documentId);
+      return {
+        of: document.party?.name ?? null,
+        document: invoiceName(document),
+        // A draft has no number yet: its day.
+        detail: document.number ?? document.date,
+      };
     },
     data: (documentId, company) => {
       const document = documentOf(documentId);
@@ -122,7 +161,10 @@ const registerBillingOutputs = (world: TripWorld): void => {
         origin === null ? [] : [origin]
       );
       return {
-        ...commercialDocumentPrintData(document, { company }),
+        ...commercialDocumentPrintData(document, {
+          company,
+          about: vehicleBoxes(world, own),
+        }),
         // An invoice writes no debt of its own: what is paid is that of the records it is of.
         own:
           document.type === "sales_invoice" &&
@@ -144,7 +186,7 @@ const registerBillingOutputs = (world: TripWorld): void => {
             : null,
       };
     },
-    frozen: (documentId) => documentOf(documentId).finalizedAt !== null,
+    frozen: (documentId) => commercialDocumentPaper(documentOf(documentId)),
     live: (documentId) => commercialDocumentLiveData(documentOf(documentId)),
   });
 };

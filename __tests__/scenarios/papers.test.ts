@@ -125,6 +125,13 @@ describe("a paper of a customer with an older debt", () => {
     });
     expect(Object.keys(texts).length).toBeGreaterThan(4);
     expect(saying(texts, OLDER_TEXT)).toEqual([]);
+    // Open question G15 (SORULAR-28.md): the VAT row of a special base (KDV Kanunu md. 23/f) names
+    // what is outside it, which is the purchase price. Only that row is set apart; the rest of the
+    // invoice and every other paper are held to the rule.
+    const G15 =
+      /KDV \(özel matrah [\d.,]+, KDV(?:'|&#39;)ye girmeyen 612\.345,00, kod 812\)/u;
+    expect(saying(texts, G15)).toEqual(["invoice 1"]);
+    texts["invoice 1"] = (texts["invoice 1"] as string).replace(G15, "");
     // Bought for, spent on it, both together, and what was left of the price.
     expect(
       saying(texts, /612\.345|13\.579|625\.924|274\.076|287\.655|Maliyet|Kâr/u)
@@ -196,10 +203,15 @@ it("prints a kept paper of an earlier version as it was given, older debt and al
     JSON.parse(revisions) as Record<string, string>
   )[0] as [string, string];
   const earlier = randomUUID();
+  // The kept paper's revision is the older one: the program's own of today comes after it.
+  db.prepare(
+    `UPDATE doctemplate_revision
+     SET revision_no = revision_no + 1, revision_key = revision_key || '-today' WHERE id = ?`
+  ).run(now);
   db.prepare(
     `INSERT INTO doctemplate_revision (id, created_at, updated_at, template_id, revision_no,
        revision_key, source, css, layout, required, field_values)
-     SELECT ?, created_at, updated_at, template_id, revision_no + 1000, revision_key || '-earlier',
+     SELECT ?, created_at, updated_at, template_id, revision_no - 1, revision_key || '-earlier',
        replace(source, '<div class="hd-section">GENEL KOŞULLAR</div>',
          '<p>Önceki borcunuz {{account.previous | money}}</p><div class="hd-section">GENEL KOŞULLAR</div>'),
        css, layout, required, field_values FROM doctemplate_revision WHERE id = ?`

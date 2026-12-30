@@ -1,34 +1,42 @@
 import type { SourceRef } from "@handijitcom/engine-trip-fleet-and-rental";
 import { TRIP_RECORD_TYPES } from "@handijitcom/engine-trip-fleet-and-rental";
 
+import type { DiscountCells } from "../parts/discount";
+
 /** A sale as `deals.deal:list` answers it. */
-type Deal = Readonly<Record<string, unknown>> & {
-  readonly id: string;
-  readonly version: number;
-  readonly code: string;
-  readonly vehicle: string;
-  readonly plate: string;
-  readonly title: string;
-  readonly buyer: string;
-  readonly buyer_name: string;
-  readonly price: number;
-  readonly below_min_reason: string | null;
-  readonly payment_way: string;
-  readonly credit_bank: string | null;
-  readonly credit_amount: number | null;
-  readonly credit_status: string | null;
-  readonly tradein: string | null;
-  readonly tradein_value: number | null;
-  readonly notary_on: string | null;
-  readonly note: string | null;
-  readonly paid: number;
-  readonly left: number;
-  readonly stage: string;
-  readonly delivered_on: string | null;
-  readonly km_at_delivery?: number | null;
-  readonly handed_items?: string | null;
-  readonly cancel_reason: string | null;
-};
+type Deal = Readonly<Record<string, unknown>> &
+  DiscountCells & {
+    readonly id: string;
+    readonly version: number;
+    readonly code: string;
+    readonly vehicle: string;
+    readonly plate: string;
+    readonly title: string;
+    readonly buyer: string;
+    readonly buyer_name: string;
+    /** Before the discount, as it is typed. */
+    readonly price: number;
+    /** After it: what the buyer pays. */
+    readonly net: number;
+    readonly below_min_reason: string | null;
+    readonly payment_way: string;
+    readonly credit_bank: string | null;
+    readonly credit_amount: number | null;
+    readonly credit_status: string | null;
+    readonly tradein: string | null;
+    readonly tradein_value: number | null;
+    readonly notary_on: string | null;
+    readonly note: string | null;
+    readonly buyer_phone: string | null;
+    readonly opened_on: string | null;
+    readonly paid: number;
+    readonly left: number;
+    readonly stage: string;
+    readonly delivered_on: string | null;
+    readonly km_at_delivery?: number | null;
+    readonly handed_items?: string | null;
+    readonly cancel_reason: string | null;
+  };
 /** `deals.detail`. */
 type DealDetail = {
   readonly deal: Deal;
@@ -70,6 +78,13 @@ type DealDetail = {
       readonly isAdvance: boolean;
     }[];
   };
+  /** What is left in parts; of a sale that is given, with what is open of each. */
+  readonly installments: readonly {
+    readonly dueOn: string;
+    readonly amount: number;
+    readonly open: number;
+    readonly isOverdue: boolean;
+  }[];
   readonly missing: readonly string[];
   /** The delivery can be taken back: nothing was built on it since. */
   readonly canTakeBack: boolean;

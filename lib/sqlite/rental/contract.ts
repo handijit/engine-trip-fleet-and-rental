@@ -33,16 +33,26 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import { z } from "zod";
 
-import { eligibilityText, isUnderRegulation, rentBasis } from "../contracts";
+import {
+  depositBasis,
+  eligibilityText,
+  extrasOf,
+  grossOf,
+  isUnderRegulation,
+  rentBasis,
+} from "../contracts";
 import type { ContractPrice, ContractRow, Contracts } from "../contracts";
 import { rentalCompany } from "../company";
-import { day, id, reason, wallTime } from "../input";
+import { columnsOf, discounted, discountInput, discountOf } from "../discount";
+import type { Discount } from "../discount";
+import { accept, day, id, reason, wallTime } from "../input";
 import { money } from "../money";
 import { quoteExtras, quoteRental } from "../quote";
 import { renewDrafts } from "../invoicing";
-import { CONTRACT_HAS, searchIn } from "../search";
+import { contractSearch } from "../search";
 import { plateSql } from "../vehicle-card";
 import { takenFor } from "../own-money";
+import { aroundMoney } from "../payments";
 import type { Payments } from "../payments";
 import type { TripWorld } from "../world";
 import { depositAskedOf } from "./deposit";
@@ -64,11 +74,20 @@ const openSql = (type: string, column: string): string =>
   `(SELECT COALESCE(SUM(oi.open_amount), 0) FROM party_movement pm
     JOIN party_open_item oi ON oi.movement_id = pm.id
     WHERE pm.source_type = '${type}' AND pm.source_id = ${column} AND pm.side = 'debit')`;
-const OPEN_AMOUNT = `(${openSql(TRIP_RECORD_TYPES.contract, "t.id")}
-  + COALESCE((SELECT SUM(${openSql("billingschedule.accrual", "b.id")}) FROM billingschedule_accrual b
+/** What a record's standing debts were written for. */
+const debtSql = (type: string, column: string): string =>
+  `(SELECT COALESCE(SUM(pm.amount), 0) FROM party_movement pm
+    WHERE pm.source_type = '${type}' AND pm.source_id = ${column} AND pm.side = 'debit'
+      AND pm.reversal_of IS NULL AND pm.reversed_by IS NULL)`;
+/** A rental's own debts together: its rent, a long one's months, what was charged beside it. */
+const ofRental = (of: typeof openSql): string =>
+  `(${of(TRIP_RECORD_TYPES.contract, "t.id")}
+  + COALESCE((SELECT SUM(${of("billingschedule.accrual", "b.id")}) FROM billingschedule_accrual b
       WHERE t.billing_schedule_id IS NOT NULL AND b.schedule_id = t.billing_schedule_id), 0)
-  + COALESCE((SELECT SUM(${openSql(TRIP_RECORD_TYPES.chargeback, "h.id")}) FROM trip_rental_line hl
+  + COALESCE((SELECT SUM(${of(TRIP_RECORD_TYPES.chargeback, "h.id")}) FROM trip_rental_line hl
       JOIN trip_chargeback h ON h.line_id = hl.id WHERE hl.contract_id = t.id), 0))`;
+
+const OPEN_AMOUNT = ofRental(openSql);
 
 const stateSql = (now: string): string => `CASE
   WHEN t.status = 'open' AND t.ends_at < '${now}' THEN 'overdue'
@@ -80,17 +99,22 @@ const COPY_MISSING = `(${COPY_MISSING_STATUS} AND EXISTS (SELECT 1 FROM trip_ren
   JOIN trip_handover h ON h.line_id = l.id WHERE l.contract_id = t.id AND l.deleted_at IS NULL
     AND h.given_as = '' AND h.deleted_at IS NULL))`;
 
-const contractRecord = (world: TripWorld): RecordService => {
-  const text = searchIn([CONTRACT_HAS]);
+const contractRecord = (
+  world: TripWorld,
+  { advancesOf }: Pick<Contracts, "advancesOf">
+): RecordService => {
   const { clock, data, wallNow } = world;
+  const text = contractSearch(data.db);
   const state = (): string => stateSql(wallNow());
+  // One whose hour has passed is late, as Bugün counts it.
   const returnsToday = (): string =>
-    `(t.status = 'open' AND t.ends_at >= '${clock.today()}T00:00' AND t.ends_at < '${addDays(clock.today(), 1)}T00:00')`;
+    `(t.status = 'open' AND t.ends_at >= '${wallNow()}' AND t.ends_at < '${addDays(clock.today(), 1)}T00:00')`;
   // The renter, the last vehicle and the open debt are read beside the page's own rows: as columns
   // they would be looked up for every row found, before the sort.
   const beside = data.db.prepare(
-    `SELECT c.name AS party_name, v.id AS vehicle, ${plateSql("o.code")} AS plate,
+    `SELECT c.name AS party_name, NULLIF(c.phone_e164, '') AS phone, v.id AS vehicle, ${plateSql("o.code")} AS plate,
       TRIM(p.make || ' ' || p.model) AS vehicle_name, ${OPEN_AMOUNT} AS open_amount,
+      ${ofRental(debtSql)} AS debt,
       ${COPY_MISSING} AS copy_missing
     FROM trip_rental_contract t
       LEFT JOIN trip_vehicle v ON v.id = t.vehicle_id
@@ -102,14 +126,27 @@ const contractRecord = (world: TripWorld): RecordService => {
   );
   const view = tableView(data, {
     table: TRIP_TABLE.rental_contract,
-    read: ({ id: contract }) => {
-      const row = beside.get(contract) as Row;
-      return { ...row, copy_missing: row["copy_missing"] === 1 };
+    read: ({ id: contract, status, total }) => {
+      const { debt, open_amount: owed, ...row } = beside.get(contract) as Row;
+      const open = owed as number;
+      // Until the vehicle is given nothing is owed yet: what was taken ahead is what is paid.
+      const isAhead = status === "draft";
+      const paid = isAhead
+        ? takenFor(world, advancesOf(contract))
+        : (debt as number) - open;
+      return {
+        ...row,
+        copy_missing: row["copy_missing"] === 1,
+        billed: isAhead ? total : debt,
+        paid,
+        left: isAhead ? Math.max(0, (total as number) - paid) : open,
+      };
     },
     select:
       () => `t.code AS code, t.account_id AS customer, t.kind AS contract_kind,
       t.starts_at AS starts_at, t.ends_at AS ends_at, ${state()} AS state, t.status AS status,
-      t.total AS total, ${returnsToday()} AS returns_today`,
+      t.total AS total, t.discount_kind AS discount_kind, t.discount_value AS discount_value,
+      t.discount_amount + t.cut_amount AS discount_amount, ${returnsToday()} AS returns_today`,
     booleans: ["returns_today"],
     name: "t.starts_at",
     sorts: { code: "t.code", ends_at: "t.ends_at" },
@@ -196,7 +233,7 @@ const contractInput = z
       .array(z.object({ extra: id, qty: z.number().int().min(1).max(99) }))
       .max(30)
       .default([]),
-    /** A price other than the list's, with its reason; a long rental's month. */
+    /** A price other than the list's before the discount, with its reason; a long rental's month. */
     total: z
       .number()
       .int()
@@ -205,6 +242,8 @@ const contractInput = z
       .nullable()
       .default(null),
     manualReason: reason,
+    /** Of the whole rental; left out, it stays as it was, or as its reservation has it. */
+    discount: discountInput.optional(),
     specialTerms: z.string().trim().max(4_000).default(""),
     drivers: z
       .array(
@@ -405,6 +444,19 @@ const contractOperations = (
     });
   };
 
+  /** An amount off a rental billed month by month does not say whether it is of one month or of all. */
+  const refuseMonthlyAmount = (
+    kind: ContractRow["kind"],
+    discount: Discount | null
+  ): void => {
+    if (kind === "long_term" && discount !== null && "amount" in discount)
+      throw tripError(
+        "INVALID",
+        "Uzun dönem kiralamada iskontoyu yüzde olarak yazın (ör. %10); her ayın bedelinden düşer.",
+        "discount"
+      );
+  };
+
   const save = (input: ContractInput): { id: string; code: string } => {
     const { startsAt, endsAt, isConsumer } = input;
     const previous = input.id === null ? null : contracts.need(input.id);
@@ -456,7 +508,11 @@ const contractOperations = (
         "Bu rezervasyon kapanmış ya da sözleşmesi yapılmış."
       );
     const line = previous === null ? null : contracts.lastLine(previous.id);
-    const { price, total, isManual } = priceOf(
+    const {
+      price,
+      total: gross,
+      isManual,
+    } = priceOf(
       input,
       input.priceClass ??
         (booking?.["vehicle_class"] as string | undefined) ??
@@ -470,6 +526,19 @@ const contractOperations = (
       isShortConsumer({ isConsumer, days: price.days })
     )
       checkRegulated(input, price);
+    const kept = previous ?? (booking === null ? null : columnsOf(booking));
+    const discount =
+      input.discount === undefined
+        ? kept === null
+          ? null
+          : discountOf(kept)
+        : input.discount;
+    refuseMonthlyAmount(input.kind, discount);
+    const { net, columns } = discounted(
+      gross,
+      discount,
+      input.discount !== undefined
+    );
 
     // The reservation gives its place up first; a refusal below takes the whole save back.
     if (booking !== null)
@@ -511,7 +580,9 @@ const contractOperations = (
       extra_km_price: input.extraKmPrice,
       fuel_policy: input.fuelPolicy,
       price_json: JSON.stringify(price),
-      total,
+      total: net,
+      ...columns,
+      cut_amount: 0,
       price_manual: isManual,
       manual_reason: isManual ? input.manualReason : "",
       special_terms: input.specialTerms,
@@ -573,6 +644,56 @@ const contractOperations = (
     return { id: saved, code };
   };
 
+  /** Why a rental's discount can no longer change; null when it can. */
+  const whyDiscountStays = (contract: ContractRow): string | null => {
+    if (contract.status === "cancelled")
+      return "İptal edilen kiralamanın iskontosu değişmez.";
+    if (contract.kind === "long_term" && contract.status !== "draft")
+      return "Uzun dönem kiralamanın iskontosu araç teslim edilmeden yazılır; aylık bedel sonra değişmez.";
+    return services.invoices
+      .liveInvoices({
+        origin: { type: TRIP_RECORD_TYPES.contract, id: contract.id },
+      })
+      .some(({ finalizedAt }) => finalizedAt !== null)
+      ? "Faturası kesilen kiralamanın iskontosu değişmez; önce faturayı iptal edin."
+      : null;
+  };
+  const setDiscount = (
+    contractId: string,
+    discount: Discount | null
+  ): { total: number; discount: number } => {
+    const contract = contracts.need(contractId);
+    const stays = whyDiscountStays(contract);
+    if (stays !== null) throw tripError("BLOCKED", stays, "discount");
+    refuseMonthlyAmount(contract.kind, discount);
+    const { cut_amount: cut } = contract;
+    const gross = grossOf(contract);
+    const { net, columns } = discounted(gross, discount, true);
+    const total = net - cut;
+    if (total < 0)
+      throw tripError(
+        "INVALID",
+        `İskonto ve iadedeki indirim (${money(cut)}) birlikte toplamı (${money(gross)}) aşıyor.`,
+        "discount"
+      );
+    const ref = { type: TRIP_RECORD_TYPES.contract, id: contractId };
+    // A rental that waited for the rest of its money may owe nothing now.
+    aroundMoney(world.hooks, contract.account_id, () => {
+      contracts.update(contractId, { total, ...columns });
+      if (contract.status !== "draft") {
+        contracts.setDebt(contract, {
+          amount: total,
+          on: contracts.outDay(contractId),
+          extras: extrasOf(contract),
+        });
+        // Money taken for what is taken off now pays the renter's other debts, or stays theirs.
+        party.ledger.settle(contract.account_id as AccountId);
+      }
+      renewDrafts(world, ref, contract.account_id);
+    });
+    return { total, discount: columns.discount_amount + cut };
+  };
+
   const reservationOf = (contract: string): Row | undefined =>
     contracts.reservations.list({
       where: "contract_id = ?",
@@ -605,7 +726,7 @@ const contractOperations = (
     const contract = contracts.need(contractId);
     const isRegulated = isUnderRegulation(contract);
     const ref = { type: TRIP_RECORD_TYPES.contract, id: contractId };
-    const { rent, days } = rentBasis(contract);
+    const { rent, days } = depositBasis(contract);
     const lines = contracts.linesOf(contractId).map((line) => {
       const { objectId } = world.cards.keysOf(line.vehicle_id);
       const card = world.cards.profile(objectId);
@@ -678,6 +799,12 @@ const contractOperations = (
       specialTerms: contract.special_terms,
       price: contract.price,
       total: contract.total,
+      /** The price before the discount and what the return took off. */
+      gross: grossOf(contract),
+      discount: discountOf(contract),
+      discountAmount: contract.discount_amount,
+      cutAmount: contract.cut_amount,
+      discountStays: whyDiscountStays(contract),
       isPriceManual: contract.price_manual === 1,
       manualReason: contract.manual_reason,
       lines,
@@ -765,7 +892,7 @@ const contractOperations = (
   };
 
   return {
-    ...bridge(CONTRACT, contractRecord(world)),
+    ...bridge(CONTRACT, contractRecord(world, contracts)),
     ...operationTable(operations, "rental", {
       "rental.contract.save": operation({
         input: contractInput,
@@ -775,6 +902,12 @@ const contractOperations = (
       "rental.contract.detail": operation({
         input: z.object({ contract: id }),
         run: ({ contract }) => detail(contract),
+      }),
+      // İskonto, on the whole rental: typed in its row of the list or on its page.
+      "rental.contract.discount": operation({
+        input: z.object({ contract: id, discount: discountInput }),
+        undo: "İskonto değişti",
+        run: ({ contract, discount }) => setDiscount(contract, discount),
       }),
       // What the wizard shows before anything is saved: the price and the regulation's limits.
       "rental.contract.preview": operation({
@@ -832,9 +965,16 @@ const contractOperations = (
           cut: z.number().int().min(0).default(0),
           /** What is not kept goes back now; else it stays on the renter's account. */
           giveBack: z.boolean().default(false),
+          accept,
         }),
         write: true,
-        run: ({ contract: contractId, reason: why, cut, giveBack }) => {
+        run: ({
+          contract: contractId,
+          reason: why,
+          cut,
+          giveBack,
+          accept: yes,
+        }) => {
           const contract = contracts.need(contractId);
           if (contract.status !== "draft")
             throw tripError(
@@ -892,6 +1032,7 @@ const contractOperations = (
               customer: contract.account_id,
               amount: paid - cut,
               note: `${contract.code} · iptal iadesi`,
+              accept: yes,
             });
         },
       }),

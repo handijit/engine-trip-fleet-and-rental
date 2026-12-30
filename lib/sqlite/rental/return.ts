@@ -16,14 +16,10 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { Charges } from "../charges";
-import { extrasOf, isUnderRegulation, rentBasis } from "../contracts";
-import type {
-  ContractPrice,
-  ContractRow,
-  Contracts,
-  HandoverRow,
-} from "../contracts";
-import { id, kurus, reason, wallTime } from "../input";
+import { extrasOf, grossOf, isUnderRegulation, rentBasis } from "../contracts";
+import type { ContractPrice, ContractRow, Contracts } from "../contracts";
+import { discounted, discountOf } from "../discount";
+import { accept, id, kurus, reason, wallTime } from "../input";
 import { HELD } from "../deposits";
 import { PAY_METHODS } from "../money-source";
 import type { DepositRules, SourceRef } from "../money-source";
@@ -115,20 +111,23 @@ const returnOperations = (
   };
 
   /**
-   * The rental's price until another end: the list's difference is added to what was agreed. Null:
+   * The rental's price until another end, before its discount: the list's difference is added to what was agreed. Null:
    * the list has none for its days.
    */
   const extended = (
     contract: ContractRow,
     endsAt: string
-  ): { price: ContractPrice; total: number } | null => {
+  ): { price: ContractPrice; gross: number } | null => {
     const days = rentalDays(
       contract.starts_at,
       endsAt,
       setting("rental.graceMinutes")
     );
     if (contract.kind === "long_term")
-      return { price: { ...contract.price, days }, total: contract.total };
+      return {
+        price: { ...contract.price, days },
+        gross: grossOf(contract),
+      };
     const extras = contract.price.extras.map(({ extra, qty }) => ({
       extra,
       qty,
@@ -141,6 +140,7 @@ const returnOperations = (
     };
     const next = tryQuote(world, request);
     if (next === null) return null;
+    const before = grossOf(contract);
     const agreed =
       contract.price.rental +
       contract.price.extras.reduce((sum, { amount }) => sum + amount, 0);
@@ -153,15 +153,15 @@ const returnOperations = (
         extras: next.extras,
       },
       // The longer rental costs no less, the shorter one no more.
-      total:
+      gross:
         endsAt > contract.ends_at
-          ? Math.max(contract.total, contract.total + next.total - agreed)
-          : Math.max(
-              0,
-              Math.min(contract.total, contract.total + next.total - agreed)
-            ),
+          ? Math.max(before, before + next.total - agreed)
+          : Math.max(0, Math.min(before, before + next.total - agreed)),
     };
   };
+  /** The price of another end after the rental's discount: a share is of the new price. */
+  const afterDiscount = (contract: ContractRow, gross: number) =>
+    discounted(gross, discountOf(contract));
   const checkExtend = (contract: ContractRow, endsAt: string): void => {
     if (contract.status !== "open")
       throw tripError("WRONG_STATUS", "Yalnız kiradaki araç uzatılır.");
@@ -277,17 +277,13 @@ const returnOperations = (
     const total = contract.total - cut.amount;
     contracts.update(contract.id, {
       total,
+      cut_amount: contract.cut_amount + cut.amount,
       price_manual: true,
       manual_reason: cut.reason,
     });
-    const [first] = contracts.linesOf(contract.id);
-    const { at } = contracts.handoverOf(
-      (first as { id: string }).id,
-      "out"
-    ) as HandoverRow;
     contracts.setDebt(contract, {
       amount: total,
-      on: at.slice(0, 10),
+      on: contracts.outDay(contract.id),
       extras: extrasOf(contract),
       reason: cut.reason,
     });
@@ -324,7 +320,8 @@ const returnOperations = (
   /** Takes what is owed from the deposit and gives the rest back; answers the money's movements. */
   const endDeposit = (
     ref: SourceRef,
-    { cut, isTold, giveBack, method }: z.infer<typeof depositEnd>
+    { cut, isTold, giveBack, method }: z.infer<typeof depositEnd>,
+    yes: readonly string[]
   ): string[] => {
     const movements: (string | null)[] = [];
     let left = cut;
@@ -340,7 +337,7 @@ const returnOperations = (
     if (giveBack)
       for (const { id: deposit, kind } of heldBy(ref))
         movements.push(
-          deposits.giveBack(deposit, kind === "card_hold" ? null : method)
+          deposits.giveBack(deposit, kind === "card_hold" ? null : method, yes)
             .movement
         );
     return movements.filter((movement) => movement !== null);
@@ -395,6 +392,7 @@ const returnOperations = (
           })
           .nullable()
           .default(null),
+        accept,
       }),
       write: true,
       run: ({
@@ -404,6 +402,7 @@ const returnOperations = (
         deposit,
         collect,
         refund,
+        accept: yes,
       }) => {
         const contract = contracts.need(contractId);
         const isSettled = contract.settled_at !== null;
@@ -430,7 +429,7 @@ const returnOperations = (
         const movements =
           deposit === null
             ? []
-            : under("deposit", () => endDeposit(ref, deposit));
+            : under("deposit", () => endDeposit(ref, deposit, yes));
         if (collect !== null)
           under("collect", () => {
             if (
@@ -448,6 +447,7 @@ const returnOperations = (
                 amount: collect.amount,
                 how: collect.method,
                 ref,
+                accept: yes,
               })
             );
           });
@@ -459,6 +459,7 @@ const returnOperations = (
                 amount: refund.amount,
                 how: refund.method,
                 note: `${contract.code} · kira iadesi`,
+                accept: yes,
               })
             )
           );
@@ -485,13 +486,18 @@ const returnOperations = (
         checkExtend(contract, endsAt);
         const graceMinutes = setting("rental.graceMinutes");
         const next = extended(contract, endsAt);
+        const total =
+          next === null ? null : afterDiscount(contract, next.gross).net;
         return {
           days: rentalDays(contract.starts_at, endsAt, graceMinutes),
           graceMinutes,
           tier: next?.price.tier ?? null,
           /** Null: the list has no price for these days, so the total is typed. */
-          total: next?.total ?? null,
-          difference: next === null ? null : next.total - contract.total,
+          gross: next?.gross ?? null,
+          /** After the rental's discount. */
+          total,
+          discount: discountOf(contract),
+          difference: total === null ? null : total - contract.total,
         };
       },
     }),
@@ -499,7 +505,7 @@ const returnOperations = (
       input: z.object({
         contract: id,
         endsAt: wallTime,
-        /** Another total than the list's, with why. */
+        /** Another price than the list's, before the rental's discount, with why. */
         total: kurus.nullable().default(null),
         manualReason: reason,
       }),
@@ -516,13 +522,14 @@ const returnOperations = (
         const next =
           asked === null
             ? extended(contract, endsAt)
-            : { price: listPrice(contract, endsAt, asked), total: asked };
+            : { price: listPrice(contract, endsAt, asked), gross: asked };
         if (next === null)
           throw tripError(
             "INVALID",
             "Bu süre için fiyat yok; Fiyatlar'dan yazın ya da yeni tutarı girin.",
             "total"
           );
+        const { net: total, columns } = afterDiscount(contract, next.gross);
         const line = contracts.lastLine(contractId);
         contracts.lines.update(line.id, line.version, { ends_at: endsAt });
         contracts.update(contractId, {
@@ -533,20 +540,16 @@ const returnOperations = (
               ? null
               : (contract.extended_from ?? contract.ends_at),
           price_json: JSON.stringify(next.price),
-          total: next.total,
+          total,
+          ...columns,
           ...(asked === null
             ? {}
             : { price_manual: true, manual_reason: manualReason }),
         });
         if (contract.billing_schedule_id === null) {
-          const [first] = contracts.linesOf(contractId);
-          const { at } = contracts.handoverOf(
-            (first as { id: string }).id,
-            "out"
-          ) as HandoverRow;
           contracts.setDebt(contract, {
-            amount: next.total,
-            on: at.slice(0, 10),
+            amount: total,
+            on: contracts.outDay(contractId),
             extras: extrasOf(next),
             reason: asked === null ? "" : manualReason,
           });
@@ -560,7 +563,7 @@ const returnOperations = (
         shareRent(world, contractId);
         if (contract.kind === "short")
           renewDrafts(world, refOf(contractId), contract.account_id);
-        return { total: next.total, difference: next.total - contract.total };
+        return { total, difference: total - contract.total };
       },
     }),
   });

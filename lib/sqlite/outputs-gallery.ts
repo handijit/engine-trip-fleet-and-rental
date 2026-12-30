@@ -6,11 +6,14 @@ import {
   APPRAISAL,
   CUSTOMER,
   DEAL_PAYMENT_WAYS,
+  discountShown,
   OUTPUT_NAMES,
   tripError,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
+import type { DiscountShown } from "@handijitcom/engine-trip-fleet-and-rental";
 
+import { columnsOf, discountOf } from "./discount";
 import type { Deals } from "./deals";
 import { labelOf, paintText } from "./modules/stock";
 import { dayText } from "./day-text";
@@ -60,6 +63,14 @@ const registerAppraisalOutput = (world: TripWorld): void => {
     code: "appraisal-form",
     layouts: { A4: APPRAISAL_FORM },
     title: (id) => `Değerlendirme formu ${appraisalOf(id)["code"] as string}`,
+    fileName: (id) => {
+      const { code, plate, title } = appraisalOf(id);
+      return {
+        of: (plate ?? title) as string,
+        document: OUTPUT_NAMES["appraisal-form"] as string,
+        detail: code as string,
+      };
+    },
     // An offer that was taken or refused stays as it was made; one opened again has a new paper.
     frozen: (id) => {
       const { status, version } = appraisalOf(id);
@@ -96,11 +107,28 @@ const registerAppraisalOutput = (world: TripWorld): void => {
   });
 };
 
+/** What a sale's papers write of its discount. */
+const discountOfDeal = (deal: RecordServiceRow): DiscountShown | null => {
+  const columns = columnsOf(deal);
+  return discountShown(deal["net"] as number, {
+    discount: discountOf(columns),
+    amount: columns.discount_amount,
+  });
+};
+
 /** The papers of a sale: its preliminary protocol, its delivery slip, who gets what of it. */
 const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
   const { clock, outputs, setting } = world;
   const title = (code: string) => (id: string) =>
     `${OUTPUT_NAMES[code] as string} ${deals.need(id)["code"] as string}`;
+  const fileName = (code: string) => (id: string) => {
+    const deal = deals.need(id);
+    return {
+      of: deals.vehicleOf(deal)["plate"] as string,
+      document: OUTPUT_NAMES[code] as string,
+      detail: deal["code"] as string,
+    };
+  };
   /** A sale delivered again after its delivery was taken back has papers of its own. */
   const isFinal = (id: string): boolean | string => {
     const { delivered_at: at, stage } = deals.need(id);
@@ -109,6 +137,7 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
   /** What the protocol says of the sale, but the day it is printed on. */
   const protocolOf = (id: string) => {
     const deal = deals.need(id);
+    const discount = discountOfDeal(deal);
     const vehicle = deals.vehicleOf(deal);
     const report = deals.reportOf(vehicle.id);
     return {
@@ -129,7 +158,9 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
         vin: vehicle["vin"],
         km: vehicle["km"] === null ? "" : `${kmText(vehicle["km"])} km`,
       },
-      price: deal["price"],
+      price: deal["net"],
+      // Left out without one: a protocol handed out before stays the one of the same terms.
+      ...(discount === null ? {} : { discount }),
       paymentWay: labelOf(DEAL_PAYMENT_WAYS, deal["payment_way"]),
       tradein:
         deal["tradein"] === null
@@ -141,7 +172,7 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
       // What the two agreed on, whatever was paid since.
       left: Math.max(
         0,
-        (deal["price"] as number) -
+        (deal["net"] as number) -
           ((deal["tradein_value"] ?? 0) as number) -
           (deal["advance"] as number)
       ),
@@ -176,6 +207,7 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
     code: "sale-protocol",
     layouts: { A4: SALE_PROTOCOL },
     title: title("sale-protocol"),
+    fileName: fileName("sale-protocol"),
     // One handed out stays as it was given. While the sale is open other terms are another paper;
     // once it is over, the last one handed out is the protocol.
     frozen: (id) => {
@@ -197,6 +229,7 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
     code: "delivery-slip",
     layouts: { A4: DELIVERY_SLIP },
     title: title("delivery-slip"),
+    fileName: fileName("delivery-slip"),
     frozen: isFinal,
     data: (id, company) => {
       const deal = deals.need(id);
@@ -220,11 +253,14 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
         deliveredOn: deal["delivered_on"],
         km: kmText(deal["km_at_delivery"]),
         handed: deal["handed_items"],
-        own: ownMoney(world, {
-          total: deal["price"] as number,
-          debts: [{ type: TRIP_RECORD_TYPES.deal, id: deal.id }],
-          advances: [],
-        }),
+        own: {
+          ...ownMoney(world, {
+            total: deal["net"] as number,
+            debts: [{ type: TRIP_RECORD_TYPES.deal, id: deal.id }],
+            advances: [],
+          }),
+          discount: discountOfDeal(deal),
+        },
       };
     },
   });
@@ -232,6 +268,7 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
     code: "profit-statement",
     layouts: { A4: PROFIT_STATEMENT },
     title: title("profit-statement"),
+    fileName: fileName("profit-statement"),
     frozen: isFinal,
     data: (id, company) => {
       const deal = deals.need(id);
@@ -241,16 +278,24 @@ const registerDealOutputs = (world: TripWorld, deals: Deals): void => {
       const isConsigned = vehicle["ownership"] === "consignment";
       const bought = (vehicle["purchase_price"] ??
         vehicle["consignor_price"]) as number;
-      const price = deal["price"] as number;
+      const price = deal["net"] as number;
+      const discount = discountOfDeal(deal);
       const cost = vehicle["cost"] as number;
       return {
         company,
         ...heading("profit-statement"),
         code: deal["code"],
+        buyer: { name: deal["buyer_name"] },
         vehicle: { plate: vehicle["plate"], title: vehicle["title"] },
         deliveredOn: deal["delivered_on"],
         lines: [
-          { label: "Satış fiyatı", amount: price },
+          ...(discount === null
+            ? [{ label: "Satış fiyatı", amount: price }]
+            : [
+                { label: "Ara toplam", amount: discount.gross },
+                { label: discount.name, amount: discount.amount },
+                { label: "Satış bedeli", amount: price },
+              ]),
           {
             label: isConsigned ? "Araç sahibine ödenecek" : "Alış fiyatı",
             amount: -bought,

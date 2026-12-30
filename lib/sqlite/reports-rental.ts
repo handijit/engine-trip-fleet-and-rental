@@ -7,10 +7,18 @@ import {
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { FilterValues, ReportDefinition } from "@handijitcom/report";
+import type { SqlConnection } from "@handijitcom/data/sqlite";
 import { addDays } from "@handijitcom/date";
 
 import { accountName } from "./account";
-import { CARD, choices, quoted, TITLE, words } from "./report-parts";
+import {
+  CARD,
+  choices,
+  oncePerRequest,
+  quoted,
+  TITLE,
+  words,
+} from "./report-parts";
 import { plateSql } from "./vehicle-card";
 import {
   CHARGE_INCOME,
@@ -342,20 +350,35 @@ const ofChoice = (
     : ` AND ${column} IN (${quoted(kept[value] ?? [value])})`;
 };
 
+/** What is still owed of each charge: few beside the charges, from the open items on. */
+const OPEN_CHARGES = `SELECT m.source_id AS id, SUM(oi.open_amount) AS amount
+  FROM party_open_item oi CROSS JOIN party_movement m ON m.id = oi.movement_id
+  WHERE oi.open_amount > 0 AND m.source_type = '${TRIP_RECORD_TYPES.chargeback}'
+    AND m.side = 'debit' GROUP BY m.source_id`;
+
 /** Every charge with where it stands and what of it is still owed. */
-const charges = (today: () => string): ReportDefinition => ({
-  id: "charges",
-  group: "charges",
-  title: "Ceza ve geçiş",
-  description:
-    "Geçişler, cezalar ve iade farkları: eşleşmeyen, yansıtılan, tahsil edilen ve açık tutarlar.",
-  keywords: "hgs ogs ceza geçiş yansıtma hasar",
-  source: ({ charge_kind: kind, period, state }: FilterValues) => {
-    const { from, to } = (period ?? { from: null, to: null }) as Range;
-    return {
-      // The days asked for, as the index keeps them: not every charge ever is read for a month.
-      params: [from ?? "", to === null ? "9" : addDays(to, 1)],
-      sql: `SELECT z.*, CASE WHEN z.is_charged THEN z.total - z.open ELSE 0 END AS collected,
+const charges = (today: () => string, db: SqlConnection): ReportDefinition => {
+  const openOf = oncePerRequest(() =>
+    JSON.stringify(db.prepare(OPEN_CHARGES).all())
+  );
+  return {
+    id: "charges",
+    group: "charges",
+    title: "Ceza ve geçiş",
+    description:
+      "Geçişler, cezalar ve iade farkları: eşleşmeyen, yansıtılan, tahsil edilen ve açık tutarlar.",
+    keywords: "hgs ogs ceza geçiş yansıtma hasar",
+    source: (values: FilterValues) => {
+      const { charge_kind: kind, period, state } = values;
+      const { from, to } = (period ?? { from: null, to: null }) as Range;
+      return {
+        // The days asked for, as the index keeps them: not every charge ever is read for a month.
+        params: [
+          openOf(values),
+          from ?? "",
+          to === null ? "9" : addDays(to, 1),
+        ],
+        sql: `SELECT z.*, CASE WHEN z.is_charged THEN z.total - z.open ELSE 0 END AS collected,
         ${words("z.state", CHARGE_STATES)} AS state_label
       FROM (SELECT y.*, CASE
           WHEN y.status IN ('unmatched', 'matched') AND y.due_on < '${today()}' THEN 'late'
@@ -368,65 +391,73 @@ const charges = (today: () => string): ReportDefinition => ({
             h.status AS status, h.due_on AS due_on, h.status IN ('charged', 'disputed') AS is_charged,
             -- Only a charge that was written to an account can have a debt open there.
             CASE WHEN h.charged_on IS NULL THEN 0 ELSE COALESCE(w.amount, 0) END AS open
-          -- The vehicles are read once, not for each charge: LIMIT -1 keeps SQLite from joining
-          -- their cards into the charges. A year has hundreds of thousands of them.
+          -- The vehicles that have any are read once, not for each charge: LIMIT -1 keeps SQLite from
+          -- joining their cards into the charges. A year has hundreds of thousands of them.
           FROM trip_chargeback h JOIN (SELECT t.id AS id, ${plateSql("o.code")} AS plate,
-              o.code_key AS plate_sort FROM trip_vehicle t ${CARD} LIMIT -1) v ON v.id = h.vehicle_id
-          -- The debts still open, read once: few beside the charges, and from the open items on,
-          -- as CROSS JOIN says; SQLite has no statistics here to tell it.
-          LEFT JOIN (SELECT m.source_id AS id, SUM(oi.open_amount) AS amount
-            FROM party_open_item oi CROSS JOIN party_movement m ON m.id = oi.movement_id
-            WHERE oi.open_amount > 0 AND m.source_type = '${TRIP_RECORD_TYPES.chargeback}'
-              AND m.side = 'debit' GROUP BY m.source_id) w ON w.id = h.id
+              o.code_key AS plate_sort FROM trip_vehicle t ${CARD}
+              WHERE EXISTS (SELECT 1 FROM trip_chargeback c
+                WHERE c.vehicle_id = t.id AND c.deleted_at IS NULL) LIMIT -1) v ON v.id = h.vehicle_id
+          -- The CAST gives the ids the type of the charges' own, so that SQLite can build an index
+          -- over them; the lists of one beside them only say that they are many, so that it does.
+          LEFT JOIN (SELECT CAST(json_extract(o.value, '$.id') AS TEXT) AS id,
+                json_extract(o.value, '$.amount') AS amount
+              FROM json_each(?) o CROSS JOIN json_each('[0]') CROSS JOIN json_each('[0]') LIMIT -1) w ON w.id = h.id
           WHERE h.deleted_at IS NULL AND h.occurred_at >= ? AND h.occurred_at < ?
-            ${ofChoice("h.status", CHARGE_STATES, state, STATUSES_OF)}
+            ${ofChoice("+h.status", CHARGE_STATES, state, STATUSES_OF)}
             ${ofChoice("h.kind", CHARGE_KINDS, kind)}) y) z`,
-    };
-  },
-  rowKey: "id",
-  columns: [
-    { key: "day", label: "Tarih", kind: "date", sort: "occurred_at" },
-    { key: "plate", label: "Plaka", kind: "code", sort: "plate_sort" },
-    { key: "charge_kind", label: "Tür", kind: "text" },
-    { key: "document_no", label: "Belge no", kind: "code" },
-    { key: "code", label: "Sözleşme", kind: "code" },
-    { key: "customer", label: "Müşteri", kind: "text" },
-    { key: "state_label", label: "Durum", kind: "text" },
-    { key: "amount", label: "Tutar", kind: "money", total: "sum", sort: true },
-    { key: "fee", label: "Hizmet bedeli", kind: "money", total: "sum" },
-    { key: "total", label: "Toplam", kind: "money", total: "sum" },
-    { key: "collected", label: "Tahsil edilen", kind: "money", total: "sum" },
-    { key: "open", label: "Açık", kind: "money", total: "sum" },
-  ],
-  filters: [
-    {
-      key: "period",
-      label: "Tarih",
-      type: "dateRange",
-      default: "month",
+      };
     },
-    {
-      key: "state",
-      label: "Durum",
-      type: "choice",
-      column: "state_label",
-      options: choices(CHARGE_STATES),
-    },
-    {
-      key: "charge_kind",
-      label: "Tür",
-      type: "choice",
-      column: "charge_kind",
-      options: choices(CHARGE_KINDS),
-    },
-  ],
-  groupings: [
-    { key: "state", label: "Duruma göre", columns: ["state_label"] },
-    { key: "kind", label: "Türe göre", columns: ["charge_kind"] },
-    { key: "vehicle", label: "Araca göre", columns: ["plate"] },
-  ],
-  sort: { key: "day", direction: "desc" },
-});
+    rowKey: "id",
+    columns: [
+      { key: "day", label: "Tarih", kind: "date", sort: "occurred_at" },
+      { key: "plate", label: "Plaka", kind: "code", sort: "plate_sort" },
+      { key: "charge_kind", label: "Tür", kind: "text" },
+      { key: "document_no", label: "Belge no", kind: "code" },
+      { key: "code", label: "Sözleşme", kind: "code" },
+      { key: "customer", label: "Müşteri", kind: "text" },
+      { key: "state_label", label: "Durum", kind: "text" },
+      {
+        key: "amount",
+        label: "Tutar",
+        kind: "money",
+        total: "sum",
+        sort: true,
+      },
+      { key: "fee", label: "Hizmet bedeli", kind: "money", total: "sum" },
+      { key: "total", label: "Toplam", kind: "money", total: "sum" },
+      { key: "collected", label: "Tahsil edilen", kind: "money", total: "sum" },
+      { key: "open", label: "Açık", kind: "money", total: "sum" },
+    ],
+    filters: [
+      {
+        key: "period",
+        label: "Tarih",
+        type: "dateRange",
+        default: "month",
+      },
+      {
+        key: "state",
+        label: "Durum",
+        type: "choice",
+        column: "state_label",
+        options: choices(CHARGE_STATES),
+      },
+      {
+        key: "charge_kind",
+        label: "Tür",
+        type: "choice",
+        column: "charge_kind",
+        options: choices(CHARGE_KINDS),
+      },
+    ],
+    groupings: [
+      { key: "state", label: "Duruma göre", columns: ["state_label"] },
+      { key: "kind", label: "Türe göre", columns: ["charge_kind"] },
+      { key: "vehicle", label: "Araca göre", columns: ["plate"] },
+    ],
+    sort: { key: "day", direction: "desc" },
+  };
+};
 
 /** Every deposit: what is held, what was cut, and the day a card's hold ends. */
 const deposits = (

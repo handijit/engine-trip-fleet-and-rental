@@ -16,6 +16,8 @@ const TRIP_RECORD_TYPES = Object.freeze({
   deal: "trip.deal",
   /** What a sale leaves to a partner or to the vehicle's owner. */
   dealShare: "trip.deal_distribution",
+  /** A debt written on a customer's account by hand ("Borç yaz"); the ledger keeps it alone. */
+  charge: "trip.charge",
 } as const);
 
 /** A state's colour on the screens (`ux/trip-fleet-and-rental.md` sections 1.2 and 2.2). */

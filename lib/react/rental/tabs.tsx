@@ -55,6 +55,7 @@ import {
   useOpen,
   wallText,
 } from "../kit";
+import { discountLines } from "../parts/discount";
 import { FilesTab } from "../parts/files";
 import { SignDialog } from "./handover";
 import { fuelText } from "./look";
@@ -202,7 +203,7 @@ const SummaryTab = ({
                   {
                     term: `Fiyat değişikliği: ${rental.manualReason}`,
                     description: formatMoney(
-                      rental.total -
+                      rental.gross -
                         price.rental -
                         price.extras.reduce(
                           (sum, { amount }) => sum + amount,
@@ -212,6 +213,11 @@ const SummaryTab = ({
                   },
                 ]
               : []),
+            ...discountLines(
+              rental.total,
+              { discount: rental.discount, amount: rental.discountAmount },
+              rental.cutAmount
+            ),
             {
               term: "Toplam (KDV dahil)",
               description: formatMoney(rental.total),
@@ -420,6 +426,11 @@ const AccountTab = ({
       <ContentCard title="Durum">
         <TotalsList
           items={[
+            ...discountLines(
+              rental.total,
+              { discount: rental.discount, amount: rental.discountAmount },
+              rental.cutAmount
+            ),
             {
               term: rental.kind === "long_term" ? "Aylık bedel" : "Kira",
               description: formatMoney(rental.total),

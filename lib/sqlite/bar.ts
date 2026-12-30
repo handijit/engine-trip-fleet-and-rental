@@ -4,15 +4,16 @@ import type {
 } from "@handijitcom/engine-kit";
 import {
   BAR_FILTERS,
+  barFiguresOf,
   CONTRACT,
   STOCK_VEHICLE,
   VEHICLE,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import type { BarFigure } from "@handijitcom/engine-trip-fleet-and-rental";
+import type { BarFigureId } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { TripWorld } from "./world";
 
-/** What the list "Borçlu olduklarımız" adds up to: whom we owe, of the program's own customers. */
+/** What the list "Borcumuz olanlar" adds up to: whom we owe, of the program's own customers. */
 const owedToOthers = ({ data }: TripWorld): number =>
   (
     data.db
@@ -25,12 +26,12 @@ const owedToOthers = ({ data }: TripWorld): number =>
       .get() as { owed: number }
   ).owed;
 
-/** The figures of the bottom bar, each counted by the list its tab opens. */
-const barFigures = (
+/** The figures of the program's bottom bar by their ids, each counted by the list its tab opens. */
+const readBar = (
   world: TripWorld,
   /** The stock report's "Bağlı sermaye": our own money in it, not a consignor's. */
   stockValue: () => number
-): readonly BarFigure[] => {
+): Partial<Record<BarFigureId, number>> => {
   const { clock, program, record, services } = world;
   const count = (
     { id, list }: Pick<RecordDefinition, "id" | "list">,
@@ -43,85 +44,26 @@ const barFigures = (
       offset: 0,
       limit: 1,
     }).total;
-  const figures: BarFigure[] = [];
-  if (program.isModuleOn("rental"))
-    figures.push(
-      {
-        id: "rented",
-        label: "Kirada",
-        value: count(VEHICLE, BAR_FILTERS.rented),
-        kind: "count",
-        route: { view: "vehicles", tab: "rented" },
-      },
-      {
-        id: "available",
-        label: "Boşta",
-        value: count(VEHICLE, BAR_FILTERS.available),
-        kind: "count",
-        route: { view: "vehicles", tab: "available" },
-      },
-      {
-        id: "returning",
-        label: "Bugün dönecek",
-        value: count(CONTRACT, BAR_FILTERS.returning),
-        kind: "count",
-        route: { view: "rentals", tab: "returning" },
-      }
-    );
-  if (program.isModuleOn("stock"))
-    figures.push(
-      {
-        id: "inStock",
-        label: "Stoktaki araç",
-        value: count(STOCK_VEHICLE, BAR_FILTERS.inStock),
-        kind: "count",
-        route: { view: "stock", tab: "in_stock" },
-      },
-      {
-        id: "stockValue",
-        label: "Stok değeri",
-        value: stockValue(),
-        kind: "money",
-        route: { view: "report", id: "stock" },
-      }
-    );
-  if (program.isModuleOn("billing")) {
-    const { rows } = services.treasury.balances();
-    const held = (kind: string): number =>
-      rows
-        .filter((row) => row.account.kind === kind)
-        .reduce((sum, { balance }) => sum + balance, 0);
-    figures.push(
-      {
-        id: "receivable",
-        label: "Alacak",
-        value: services.party.ledger.receivables({ today: clock.today() })
-          .amount,
-        kind: "money",
-        route: { view: "customers", tab: "debtors" },
-      },
-      // Only a gallery buys from those it sells to; its design asks for it.
-      ...(program.isModuleOn("deals")
-        ? [
-            {
-              id: "payable",
-              label: "Borç",
-              value: owedToOthers(world),
-              kind: "money",
-              route: { view: "customers", tab: "creditors" },
-            } satisfies BarFigure,
-          ]
-        : []),
-      ...(["cash", "bank"] as const).map((kind): BarFigure => ({
-        id: kind,
-        label: kind === "cash" ? "Kasa" : "Banka",
-        value: held(kind),
-        kind: "money",
-        route: { view: "till", tab: "till" },
-      }))
-    );
-  }
-  return figures;
+  const held = (kind: "bank" | "cash"): number =>
+    services.treasury
+      .balances()
+      .rows.filter((row) => row.account.kind === kind)
+      .reduce((sum, { balance }) => sum + balance, 0);
+  const figures: Readonly<Record<BarFigureId, () => number>> = {
+    rented: () => count(VEHICLE, BAR_FILTERS.rented),
+    available: () => count(VEHICLE, BAR_FILTERS.available),
+    returning: () => count(CONTRACT, BAR_FILTERS.returning),
+    inStock: () => count(STOCK_VEHICLE, BAR_FILTERS.inStock),
+    stockValue,
+    receivable: () =>
+      services.party.ledger.receivables({ today: clock.today() }).amount,
+    payable: () => owedToOthers(world),
+    cash: () => held("cash"),
+    bank: () => held("bank"),
+  };
+  return Object.fromEntries(
+    barFiguresOf(program.isModuleOn).map(({ id }) => [id, figures[id]()])
+  );
 };
 
-export { barFigures };
+export { readBar };

@@ -37,9 +37,39 @@ const changeOf = (
   return was === null || now === null || was === now ? null : { was, now };
 };
 
-/** A typed total is of its days alone: another number of days lets go of it. */
-const standingTotal = (typed: TypedTotal | null, span: Span): number | null =>
-  typed === null || changeOf(typed, span) !== null ? null : typed.amount;
+/** What the list says, of the days it says it for; null while it is being read. */
+type ListPrice = {
+  readonly days: number;
+  readonly total: number | null;
+} | null;
+
+/**
+ * A typed total is of its days: another number of days lets go of it where the list has a price for
+ * them. Where it has none, or has not said yet, the total stands: nothing else would be in its place.
+ */
+const standingTotal = (
+  typed: TypedTotal | null,
+  span: Span,
+  price: ListPrice
+): number | null => {
+  if (typed === null) return null;
+  const change = changeOf(typed, span);
+  return change !== null && price?.days === change.now && price.total !== null
+    ? null
+    : typed.amount;
+};
+
+/** Under a typed total that stands: the days it was typed for, once they are others. */
+const typedForText = (
+  typed: TypedTotal | null,
+  span: Span,
+  price: ListPrice
+): string | null => {
+  const change = changeOf(typed, span);
+  return change === null || standingTotal(typed, span, price) === null
+    ? null
+    : `Bu tutar ${String(change.was)} gün için yazılmıştı, şimdi ${String(change.now)} gün.`;
+};
 
 /** Says, before saving, which typed total went and what stands in its place. */
 const DroppedTotal = ({
@@ -49,22 +79,17 @@ const DroppedTotal = ({
 }: {
   readonly typed: TypedTotal | null;
   readonly span: Span;
-  /** What the list says, of the days it says it for. */
-  readonly price: { readonly days: number; readonly total: number | null };
+  readonly price: ListPrice;
 }): ReactElement | null => {
   const change = changeOf(typed, span);
-  if (typed === null || change === null) return null;
-  const { was, now } = change;
-  const gone = `Süre ${String(was)} günden ${String(now)} güne değişti; elle yazdığınız ${moneyText(typed.amount) as string} silindi.`;
-  if (price.days !== now) return <Alert tone="info">{gone}</Alert>;
+  if (typed === null || change === null || price?.total == null) return null;
+  if (standingTotal(typed, span, price) !== null) return null;
   return (
     <Alert tone="info">
-      {price.total === null
-        ? `${gone} Bu sürenin liste fiyatı yok; tutarı yazın.`
-        : `${gone} Yeni tutar ${moneyText(price.total) as string}. İsterseniz yeniden yazın.`}
+      {`Süre ${String(change.was)} günden ${String(change.now)} güne değişti; elle yazdığınız ${moneyText(typed.amount) as string} silindi. Yeni tutar ${moneyText(price.total) as string}. İsterseniz yeniden yazın.`}
     </Alert>
   );
 };
 
 export type { TypedTotal };
-export { DroppedTotal, standingTotal };
+export { DroppedTotal, standingTotal, typedForText };

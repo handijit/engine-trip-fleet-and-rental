@@ -1,3 +1,4 @@
+import type { Row } from "@handijitcom/data";
 import { newId } from "@handijitcom/data";
 import { addDays } from "@handijitcom/date";
 import type { Kurus } from "@handijitcom/decimal";
@@ -90,6 +91,14 @@ const vehicleRecord = (world: TripWorld): RecordService => {
   const state = (): string => stateSql(clock.today());
   const isDue = (): string =>
     `COALESCE(${NEXT_DOCUMENT} <= '${addDays(clock.today(), setting("vehicles.docWarnDays"))}', 0)`;
+  // Who has it now and until when, read beside the page's own rows.
+  const renter = data.db.prepare(
+    `SELECT c.name AS renter_name, k.ends_at AS back_at FROM trip_rental_line l
+       JOIN trip_rental_contract k ON k.id = l.contract_id
+       JOIN party_account a ON a.id = k.account_id
+       JOIN party_contact c ON c.id = a.contact_id
+     WHERE l.vehicle_id = ? AND l.status = 'out' AND l.deleted_at IS NULL LIMIT 1`
+  );
   const record = tableView(data, {
     table: TRIP_TABLE.vehicle,
     joins: CARD_JOINS,
@@ -102,6 +111,10 @@ const vehicleRecord = (world: TripWorld): RecordService => {
       NULLIF(t.status_note, '') AS status_note, t.status_until AS status_until,
       ${NEXT_DOCUMENT} AS next_document_on, ${isDue()} AS is_document_due`,
     booleans: ["is_foreign_plate", "is_document_due"],
+    read: ({ id: vehicle, state: now, status_until: until }) =>
+      now === "rented"
+        ? (renter.get(vehicle) as Row)
+        : { renter_name: null, back_at: until ?? null },
     search: "t.search",
     name: "o.code_key",
     sorts: {
@@ -217,7 +230,8 @@ const expenseRecord = (world: TripWorld): RecordService => {
   return {
     list: record.list,
     get: record.get,
-    save: ({ values }, previous) => {
+    asks: true,
+    save: ({ values, accept = [] }, previous) => {
       if (previous !== null) return final();
       const vehicle = values["vehicle"] as string;
       const { objectId } = cards.keysOf(vehicle);
@@ -249,6 +263,7 @@ const expenseRecord = (world: TripWorld): RecordService => {
               description: `Araç masrafı ${plate}`,
               sourceType: TRIP_RECORD_TYPES.vehicleExpense,
               sourceId: expenseId,
+              accept,
             });
       store.insert({
         id: expenseId,

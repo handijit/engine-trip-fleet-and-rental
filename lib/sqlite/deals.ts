@@ -17,6 +17,7 @@ import {
 import type { DealShare } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import { accountName } from "./account";
+import { columnsOf, discountOf } from "./discount";
 import { invoicedOf, invoiceLine } from "./invoicing";
 import { FILES, missingFile } from "./modules/stock";
 import { money } from "./money";
@@ -207,7 +208,7 @@ const createDeals = (world: TripWorld): Deals => {
     leftOf: (deal) =>
       Math.max(
         0,
-        (deal["price"] as number) -
+        (deal["net"] as number) -
           ((deal["tradein_value"] ?? 0) as number) -
           moneyOf(deal as never).taken
       ),
@@ -221,7 +222,7 @@ const createDeals = (world: TripWorld): Deals => {
       const vehicle = vehicleOf(deal);
       return distribute({
         ownership: vehicle["ownership"] as "own",
-        price: deal["price"] as number,
+        price: deal["net"] as number,
         cost: vehicle["cost"] as number,
         consignorPrice: (vehicle["consignor_price"] ?? 0) as number,
         consignor: vehicle["consignor"] as string,
@@ -264,12 +265,15 @@ const registerDealMoney = (world: TripWorld, deals: Deals): void => {
       isConsigned ? vehicle["consignor"] : deal["buyer"]
     ) as string;
     const price = deal["price"] as number;
+    const net = deal["net"] as number;
+    // The owner's invoice is of what is left to the gallery: the buyer's discount is not on it.
     const amount = isConsigned
-      ? price - (vehicle["consignor_price"] as number)
+      ? net - (vehicle["consignor_price"] as number)
       : price;
     if (
       deal["stage"] !== "delivered" ||
       amount <= 0 ||
+      net <= 0 ||
       invoicedOf(world, origin) > 0
     )
       return { account, lines: [] };
@@ -287,9 +291,31 @@ const registerDealMoney = (world: TripWorld, deals: Deals): void => {
       { vatRate: isConsigned ? world.vatRate() : VEHICLE_VAT }
     );
     const bought = vehicle["purchase_document"] as string | null;
-    if (isConsigned || bought === "invoice") return { account, lines: [line] };
+    if (isConsigned) return { account, lines: [line] };
+    const discount = discountOf(columnsOf(deal));
+    if (bought === "invoice") return { account, lines: [line], discount };
+    const paid = vehicle["purchase_price"] as number;
+    // Sold at the purchase price or under it, no part of it is taxed for the discount to come off:
+    // the package refuses one of the document, so it stands on the line.
+    if (bought !== "dealer_margin" && net < price && net - paid <= 1)
+      return {
+        account,
+        lines: [
+          {
+            ...line,
+            discountAmount: (price - net) as NonNullable<
+              LineInput["discountAmount"]
+            >,
+            exemptionCode: USED_VEHICLE,
+            specialVatBase: specialBase(net, paid) as NonNullable<
+              LineInput["specialVatBase"]
+            >,
+          },
+        ],
+      };
     return {
       account,
+      discount,
       lines: [
         bought === "dealer_margin"
           ? {
@@ -299,10 +325,10 @@ const registerDealMoney = (world: TripWorld, deals: Deals): void => {
           : {
               ...line,
               exemptionCode: USED_VEHICLE,
-              specialVatBase: specialBase(
-                price,
-                vehicle["purchase_price"] as number
-              ) as NonNullable<LineInput["specialVatBase"]>,
+              // Of the price before the discount, which the package takes off the taxed part.
+              specialVatBase: specialBase(price, paid) as NonNullable<
+                LineInput["specialVatBase"]
+              >,
             },
       ],
     };
@@ -313,6 +339,10 @@ const registerDealMoney = (world: TripWorld, deals: Deals): void => {
     subject: (id) => {
       const deal = deals.need(id);
       return `${deal["plate"] as string} ${deal["title"] as string} satışı`;
+    },
+    vehicle: (id) => {
+      const { plate, title } = deals.need(id);
+      return { plate: plate as string, name: title as string };
     },
     advanceFor: (id) => {
       const deal = deals.need(id);

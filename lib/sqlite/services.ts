@@ -1,4 +1,4 @@
-import type { Pct2 } from "@handijitcom/decimal";
+import type { Kurus, Pct2 } from "@handijitcom/decimal";
 import { readCompany } from "@handijitcom/data/sqlite";
 import { createAssetService } from "@handijitcom/domain-asset/sqlite";
 import type { AssetService } from "@handijitcom/domain-asset/sqlite";
@@ -61,6 +61,9 @@ import {
 } from "./merge";
 import { TRIP_TABLE, TRIP_TABLES } from "./schema";
 
+/** The till's count is asked about once it is this far off (1.000,00 TL). */
+const LARGE_DIFFERENCE = 100_000 as Kurus;
+
 /** The engine's own columns that name a contact, and those that name an account. */
 const CONTACT_REFERENCES = referencesTo(TRIP_TABLES, "party_contact");
 const ACCOUNT_REFERENCES = referencesTo(TRIP_TABLES, "party_account");
@@ -116,6 +119,13 @@ const createServices = (
     ledger: () => party.ledger,
     onEvent,
     requireReversalReason: true,
+    // What may be a slip of the hand is asked before it is written: more than is owed, a count that
+    // is a thousand lira off; no money is written for a day to come.
+    ask: {
+      overDebt: true,
+      largeDifference: LARGE_DIFFERENCE,
+      futureDate: true,
+    },
   });
   const followups = createFollowupService({ context: data, triggers: [] });
   const party = createPartyStore(data, {

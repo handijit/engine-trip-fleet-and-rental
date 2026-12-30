@@ -660,16 +660,116 @@ const TABLES = {
   },
 } satisfies Readonly<Record<string, SchemaTable>>;
 
+/** The engine's first tables, as they were published: this step never changes. */
+const { sql: TRIP_SCHEMA_V1_SQL } = defineSchema(ENGINE.prefix, TABLES);
+
 /**
- * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
- * published this step may change; once a program has shipped, every change is a new step.
+ * The discount of a whole reservation, rental or sale. The amount columns beside it (`quoted_total`,
+ * `total`, `price`) stay what is owed, after the discount: a row of version 1 has none and keeps its
+ * amount, and what reads those columns reads the same figure as before.
  */
-const {
-  sql: TRIP_SCHEMA_V1_SQL,
-  table: TRIP_TABLE,
-  tables: TRIP_TABLES,
-} = defineSchema(ENGINE.prefix, TABLES);
+const DISCOUNT = {
+  discount_kind: choiceOrEmpty(["amount", "rate"]),
+  discount_value: {
+    sql: "INTEGER NOT NULL DEFAULT 0 CHECK ($ >= 0)",
+    spec: { type: "integer" },
+  },
+  discount_amount: {
+    sql: "INTEGER NOT NULL DEFAULT 0 CHECK ($ >= 0)",
+    spec: { type: "integer", scale: "kurus" },
+  },
+} satisfies Readonly<Record<string, SchemaColumn>>;
+/** What the closing of a return took off the rent beside it. */
+const cut_amount = {
+  sql: "INTEGER NOT NULL DEFAULT 0 CHECK ($ >= 0)",
+  spec: { type: "integer", scale: "kurus" },
+} satisfies SchemaColumn;
+/**
+ * Version 1 kept what a return took off only as the rent's debt written anew: the debt that stood when
+ * the last vehicle came back and was replaced after it, less what the contract comes to now.
+ */
+const FILL_CUT_AMOUNT = `UPDATE ${ENGINE.prefix}rental_contract AS c SET cut_amount = COALESCE((
+  SELECT MAX(0, m.amount - c.total)
+  FROM ${ENGINE.prefix}handover h
+  JOIN party_movement m ON m.source_type = 'trip.rental_contract' AND m.source_id = c.id
+    AND m.side = 'debit' AND m.reversal_of IS NULL AND m.id < h.id
+  JOIN party_movement r ON r.id = m.reversed_by AND r.id > h.id
+  WHERE h.kind = 'in' AND h.line_id = (
+    SELECT l.id FROM ${ENGINE.prefix}rental_line l WHERE l.contract_id = c.id
+    ORDER BY l.starts_at DESC, l.created_at DESC, l.id DESC LIMIT 1)
+  ORDER BY m.id DESC LIMIT 1), 0);`;
+/** What is left of a sale in parts, each with its day: `[{ dueOn, amount }]` (`Installment`). */
+const installments_json = list;
+const added = (
+  table: string,
+  columns: Readonly<Record<string, SchemaColumn>>
+): string =>
+  Object.entries(columns)
+    .map(
+      ([name, { sql }]) =>
+        `ALTER TABLE ${ENGINE.prefix}${table} ADD COLUMN ${name} ${sql.replaceAll("$", name)};`
+    )
+    .join("\n");
+/** Where an account's rows are; a file first written by 1.0.3–1.0.6 was made without them. */
+const LATER_INDEXES = [
+  ["vehicle_expense", 2, "supplier_account_id"],
+  ["rental_driver", 1, "contact_id"],
+  ["deposit", 4, "account_id"],
+  ["stock_share", 1, "account_id"],
+  ["stock_vehicle", 5, "consignor_account_id"],
+  ["wanted", 2, "account_id"],
+  ["deal", 4, "salesperson_id"],
+  ["deal", 5, "stock_vehicle_id"],
+  ["deal_distribution", 2, "account_id"],
+].map(
+  ([table, place, column]) =>
+    `CREATE INDEX IF NOT EXISTS ${ENGINE.prefix}${String(table)}_i${String(place)}_idx ON ${ENGINE.prefix}${String(table)} (${String(column)});`
+);
+const TRIP_SCHEMA_V2_SQL = [
+  added("reservation", DISCOUNT),
+  added("rental_contract", { ...DISCOUNT, cut_amount }),
+  FILL_CUT_AMOUNT,
+  added("deal", { ...DISCOUNT, installments_json }),
+  // The few sales paid in parts: Bugün reads them alone.
+  `CREATE INDEX ${ENGINE.prefix}deal_installments_idx ON ${ENGINE.prefix}deal (id) WHERE installments_json <> '[]';`,
+  // A receipt of a deposit asks which one its money is of.
+  `CREATE INDEX ${ENGINE.prefix}deposit_treasury_idx ON ${ENGINE.prefix}deposit (treasury_deposit_id) WHERE treasury_deposit_id IS NOT NULL;`,
+  // The charges by their days with all that the reports add up of them and the order by the last day
+  // to pay: hundreds of thousands are then read out of the index alone.
+  `DROP INDEX IF EXISTS ${ENGINE.prefix}chargeback_day_idx;`,
+  `CREATE INDEX ${ENGINE.prefix}chargeback_day_idx ON ${ENGINE.prefix}chargeback (occurred_at, kind, vehicle_id, line_id, search, deleted_at, id, status, due_on, charged_on, amount, fee_amount) WHERE deleted_at IS NULL;`,
+  // The vehicles for sale, which each wanted row is held against, without reading their own rows.
+  `CREATE INDEX ${ENGINE.prefix}stock_vehicle_sale_idx ON ${ENGINE.prefix}stock_vehicle (status, object_id, list_price) WHERE deleted_at IS NULL;`,
+  // The few long rentals, whose months are of their schedule, and the few sales taken back.
+  `CREATE INDEX ${ENGINE.prefix}rental_contract_schedule_idx ON ${ENGINE.prefix}rental_contract (billing_schedule_id) WHERE billing_schedule_id IS NOT NULL;`,
+  `CREATE INDEX ${ENGINE.prefix}deal_taken_back_idx ON ${ENGINE.prefix}deal (id) WHERE taken_back_json <> '[]';`,
+  ...LATER_INDEXES,
+].join("\n");
+
+/** The tables (engine document section 3.1) as every step has left them. */
+const { table: TRIP_TABLE, tables: TRIP_TABLES } = defineSchema(ENGINE.prefix, {
+  ...TABLES,
+  reservation: {
+    ...TABLES.reservation,
+    columns: { ...TABLES.reservation.columns, ...DISCOUNT },
+  },
+  rental_contract: {
+    ...TABLES.rental_contract,
+    columns: { ...TABLES.rental_contract.columns, ...DISCOUNT, cut_amount },
+  },
+  deal: {
+    ...TABLES.deal,
+    columns: { ...TABLES.deal.columns, ...DISCOUNT, installments_json },
+  },
+});
 
 const SETTING_TABLE = TRIP_TABLE.setting;
 
-export { ENGINE, TRIP_SCHEMA_V1_SQL, TRIP_TABLE, TRIP_TABLES, SETTING_TABLE };
+export {
+  ENGINE,
+  TRIP_SCHEMA_V1_SQL,
+  TRIP_SCHEMA_V2_SQL,
+  TRIP_TABLE,
+  TRIP_TABLES,
+  SETTING_TABLE,
+};

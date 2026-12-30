@@ -53,7 +53,7 @@ const dealIssues = (row: Readonly<Record<string, unknown>>): FieldIssue[] => {
     issues.push({ field: "tradein", message: "Takas aracını seçin." });
   if (
     ((row["credit_amount"] ?? 0) as number) + (value ?? 0) >
-    (row["price"] as number)
+    (row["price"] as number) - ((row["discount_amount"] ?? 0) as number)
   )
     issues.push({
       field: "credit_amount",
@@ -132,8 +132,11 @@ const DEAL = defineRecord({
     note: { kind: "text", label: "Not", multiline: true, maxLength: 500 },
     plate: { kind: "text", label: "Plaka", readOnly: true },
     title: { kind: "text", label: "Araç", readOnly: true },
-    buyer_name: { kind: "text", label: "Alıcı adı", readOnly: true },
-    paid: { ...money("Tahsil edilen"), readOnly: true },
+    buyer_name: { kind: "text", label: "Alıcı", readOnly: true },
+    buyer_phone: { kind: "phone", label: "Telefon", readOnly: true },
+    discount_amount: { ...money("İskonto"), readOnly: true },
+    net: { ...money("Tutar"), readOnly: true },
+    paid: { ...money("Ödenen"), readOnly: true },
     left: { ...money("Kalan"), readOnly: true },
     stage: {
       kind: "choice",
@@ -141,6 +144,7 @@ const DEAL = defineRecord({
       readOnly: true,
       options: DEAL_STAGES,
     },
+    opened_on: { kind: "date", label: "Açıldığı gün", readOnly: true },
     delivered_on: { kind: "date", label: "Teslim günü", readOnly: true },
     cancel_reason: { kind: "text", label: "İptal nedeni", readOnly: true },
   },
@@ -148,14 +152,22 @@ const DEAL = defineRecord({
   rules: dealIssues,
   list: {
     columns: [
-      { field: "code", priority: 3 },
       { field: "plate", sortable: false },
-      { field: "title", sortable: false },
       { field: "buyer_name", sortable: false },
       { field: "price" },
-      { field: "left", sortable: false, priority: 1 },
-      { field: "notary_on", priority: 2 },
+      { field: "discount_amount", sortable: false },
+      { field: "net" },
+      { field: "tradein_value", sortable: false },
+      { field: "paid", sortable: false },
+      { field: "left", sortable: false },
+      { field: "title", sortable: false },
       { field: "stage", sortable: false },
+      { field: "opened_on", sortable: false },
+      { field: "notary_on" },
+      { field: "delivered_on", sortable: false },
+      { field: "buyer_phone", sortable: false },
+      { field: "payment_way", sortable: false },
+      { field: "code" },
     ],
     defaultSort: { field: "code", direction: "desc" },
     filters: [
@@ -182,8 +194,11 @@ const DEAL = defineRecord({
       "plate",
       "title",
       "buyer_name",
+      "buyer_phone",
       "salesperson",
       "price",
+      "discount_amount",
+      "net",
       "paid",
       "left",
       "payment_way",

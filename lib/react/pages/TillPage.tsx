@@ -11,14 +11,21 @@ import {
   PAYMENT_WAYS,
   TRIP_RECORD_TYPES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { formatMoney, StatusBadge } from "@handijitcom/ui";
+import {
+  Button,
+  ChipGroup,
+  formatMoney,
+  StatusBadge,
+  UIVariant,
+} from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectAny, PayDialog } from "../dialogs/collect";
 import { PaymentDialog } from "../dialogs/payment";
-import { dayText, labelIn, useOpen } from "../kit";
+import { dayText, labelIn, phoneText, useAskedWindow, useOpen } from "../kit";
+import { moneyColumn } from "../parts/columns";
 import { listTab, TabbedList } from "../parts/list";
 import type { ListTab } from "../parts/list";
 import type { Route, TillTab } from "../routes";
@@ -31,6 +38,7 @@ type PaymentRow = {
   readonly party_name: string | null;
   readonly movement_kind: string;
   readonly method: string | null;
+  readonly account_name: string | null;
   readonly description: string | null;
   readonly amount: number;
   readonly is_taken_back: boolean;
@@ -46,7 +54,9 @@ type DepositRow = {
   readonly deposit_kind: string;
   readonly hold_expires_on: string | null;
   readonly amount: number;
+  readonly captured: number;
   readonly left: number;
+  readonly phone: string | null;
   readonly state: string;
 };
 type InvoiceRow = SalesInvoiceRow & {
@@ -60,13 +70,6 @@ const usePaymentColumns = (
 ): DataTableColumn<PaymentRow>[] => {
   const open = useOpen();
   return [
-    {
-      key: "date",
-      label: "Tarih",
-      isAlwaysVisible: true,
-      render: (row) => formatDay(row.date),
-    },
-    { key: "number", label: "Makbuz no", render: (row) => row.number ?? "–" },
     ...(isOfCustomer
       ? []
       : [
@@ -96,11 +99,6 @@ const usePaymentColumns = (
         ),
     },
     {
-      key: "method",
-      label: "Ödeme türü",
-      render: (row) => labelIn(PAYMENT_WAYS, row.method) ?? "–",
-    },
-    {
       key: "description",
       label: "Açıklama",
       render: (row) => row.description || "–",
@@ -111,6 +109,23 @@ const usePaymentColumns = (
       isMoney: true,
       render: (row) => formatMoney(row.amount),
     },
+    {
+      key: "method",
+      label: "Ödeme türü",
+      render: (row) => labelIn(PAYMENT_WAYS, row.method) ?? "–",
+    },
+    {
+      key: "account_name",
+      label: "Hesap",
+      render: (row) => row.account_name ?? "–",
+    },
+    {
+      key: "date",
+      label: "Tarih",
+      isAlwaysVisible: true,
+      render: (row) => formatDay(row.date),
+    },
+    { key: "number", label: "Makbuz no", render: (row) => row.number ?? "–" },
   ];
 };
 
@@ -140,13 +155,29 @@ const depositRoute = (row: DepositRow): Route =>
     ? { view: "rental", id: row.source_id, tab: "account" }
     : { view: "customer", id: row.customer, tab: "account" };
 
+/** The till's money by where it went; each is reached by the name its own list had. */
+const FLOWS = [
+  {
+    id: "collections",
+    label: "Giren",
+    kinds: ["collection", "down_payment", "income", "deposit"],
+  },
+  {
+    id: "payments",
+    label: "Çıkan",
+    kinds: ["payment", "expense", "refund", "deposit_refund"],
+  },
+] as const satisfies readonly {
+  id: TillTab;
+  label: string;
+  kinds: readonly string[];
+}[];
+
 /** Kasa ve faturalar: the money that came and went, what is held, the invoices, the day end. */
 const TillPage = ({
-  tab,
-  isAdding = false,
+  tab = "till",
 }: {
   readonly tab?: TillTab;
-  readonly isAdding?: boolean;
 }): ReactElement => {
   const { has } = useEngine();
   const navigation = useNavigation<Route>();
@@ -154,32 +185,37 @@ const TillPage = ({
   const payments = usePaymentColumns();
   const invoices = useInvoiceColumns();
   const [round, setRound] = useState(0);
-  const [dialog, setDialog] = useState<"collect" | "pay" | null>(
-    isAdding ? "collect" : null
-  );
+  const [isCollecting, setCollecting] = useAskedWindow("isAdding");
+  const [isPaying, setPaying] = useState(false);
   const [movement, setMovement] = useState<string | null>(null);
   const isGallery = has("deals");
+  const isTill = tab === "till" || FLOWS.some(({ id }) => id === tab);
+  const toDayEnd = (): void => navigation.navigate({ view: "day-end" });
   const collect = {
     label: "Tahsil et",
     isNew: true,
-    onClick: () => setDialog("collect"),
+    onClick: () => setCollecting(true),
   };
   const changed = (): void => {
-    setDialog(null);
+    setCollecting(false);
+    setPaying(false);
     setMovement(null);
     setRound(round + 1);
   };
+  const flow = FLOWS.find(({ id }) => id === tab);
+  const showFlow = (next: TillTab): void =>
+    navigation.replace({ view: "till", tab: next });
   const money = (
     id: TillTab,
     label: string,
-    kinds: readonly string[] | null,
-    empty: ListTab["empty"]
+    empty: ListTab["empty"],
+    more: Pick<ListTab, "filters" | "narrowed"> = {}
   ): ListTab =>
     listTab<PaymentRow>({
       id,
       label,
       channel: "billing.payment",
-      ...(kinds === null ? {} : { filters: { kind: kinds } }),
+      ...more,
       noun: "hareket",
       placeholder: "Makbuz no ya da ad",
       columns: payments,
@@ -189,29 +225,33 @@ const TillPage = ({
     });
   const tabs: readonly ListTab[] = [
     money(
-      "collections",
-      "Tahsilatlar",
-      isGallery
-        ? ["collection", "refund"]
-        : ["collection", "down_payment", "refund"],
+      "till",
+      "Kasa",
       {
-        title: "Henüz tahsilat yok.",
-        description: "Müşteriden aldığınız parayı buradan yazın.",
+        title: "Kasada henüz hareket yok.",
+        description: "Tahsilat, ödeme ve giderlerin hepsi burada durur.",
         action: collect,
-      }
+      },
+      flow === undefined
+        ? {}
+        : {
+            narrowed: {
+              filters: { kind: flow.kinds },
+              onClear: () => showFlow("till"),
+            },
+          }
     ),
     ...(isGallery
       ? [
-          money("payments", "Ödemeler", ["payment"], {
-            title: "Henüz ödeme yok.",
-            description:
-              "Araç satana, ortağa ya da tedarikçiye olan borcunuzu buradan ödersiniz.",
-            action: { label: "Ödeme yap", onClick: () => setDialog("pay") },
-          }),
-          money("advances", "Kaporalar", ["down_payment"], {
-            title: "Henüz kapora yok.",
-            description: "Kapora satışın sayfasından alınır.",
-          }),
+          money(
+            "advances",
+            "Kaporalar",
+            {
+              title: "Henüz kapora yok.",
+              description: "Kapora satışın sayfasından alınır.",
+            },
+            { filters: { kind: ["down_payment"] } }
+          ),
         ]
       : []),
     ...(has("rental")
@@ -230,12 +270,6 @@ const TillPage = ({
             },
             columns: [
               {
-                key: "taken_on",
-                label: "Alındı",
-                isAlwaysVisible: true,
-                render: (row) => formatDay(row.taken_on),
-              },
-              {
                 key: "party",
                 label: "Kim",
                 isAlwaysVisible: true,
@@ -252,15 +286,17 @@ const TillPage = ({
                 render: (row) => row.reference,
               },
               {
-                key: "kind",
-                label: "Nasıl",
-                render: (row) =>
-                  labelIn(DEPOSIT_KIND_OPTIONS, row.deposit_kind),
+                key: "amount",
+                label: "Tutar",
+                isMoney: true,
+                render: (row) => formatMoney(row.amount),
               },
+              moneyColumn("captured", "Kesilen", (row) => row.captured),
               {
-                key: "hold_expires_on",
-                label: "Provizyon bitişi",
-                render: (row) => dayText(row.hold_expires_on) ?? "–",
+                key: "left",
+                label: "Tutulan",
+                isMoney: true,
+                render: (row) => formatMoney(row.left),
               },
               {
                 key: "state",
@@ -274,16 +310,26 @@ const TillPage = ({
                 ),
               },
               {
-                key: "amount",
-                label: "Tutar",
-                isMoney: true,
-                render: (row) => formatMoney(row.amount),
+                key: "kind",
+                label: "Nasıl",
+                render: (row) =>
+                  labelIn(DEPOSIT_KIND_OPTIONS, row.deposit_kind),
               },
               {
-                key: "left",
-                label: "Tutulan",
-                isMoney: true,
-                render: (row) => formatMoney(row.left),
+                key: "taken_on",
+                label: "Alındı",
+                isAlwaysVisible: true,
+                render: (row) => formatDay(row.taken_on),
+              },
+              {
+                key: "hold_expires_on",
+                label: "Provizyon bitişi",
+                render: (row) => dayText(row.hold_expires_on) ?? "–",
+              },
+              {
+                key: "phone",
+                label: "Telefon",
+                render: (row) => phoneText(row.phone) ?? "–",
               },
             ],
           }),
@@ -304,40 +350,51 @@ const TillPage = ({
           : "Hesabı kapatılan kiralamanın fatura taslağı hazırlanır.",
       },
     }),
-    money("till", "Kasa", null, {
-      title: "Kasada henüz hareket yok.",
-      description: "Tahsilat, ödeme ve giderlerin hepsi burada durur.",
-      action: collect,
-    }),
   ];
   return (
     <>
       <TabbedList
         title="Kasa ve faturalar"
         tabs={tabs}
-        tab={tab}
+        tab={isTill ? "till" : tab}
         onTab={(id) => navigation.replace({ view: "till", tab: id as TillTab })}
         round={round}
-        primaryAction={
-          tab === "till"
-            ? {
-                label: "Gün sonu",
-                onClick: () => navigation.navigate({ view: "day-end" }),
-              }
-            : collect
-        }
+        primaryAction={collect}
+        {...(isTill
+          ? {
+              actions: (
+                <>
+                  <ChipGroup<TillTab>
+                    label="Kasa hareketleri"
+                    options={[
+                      { value: "till", label: "Hepsi" },
+                      ...FLOWS.map(({ id, label }) => ({ value: id, label })),
+                    ]}
+                    value={flow?.id ?? "till"}
+                    onChange={(next) => showFlow(next ?? "till")}
+                  />
+                  <Button
+                    type="button"
+                    variant={UIVariant.SECONDARY}
+                    onClick={toDayEnd}
+                  >
+                    Gün sonu
+                  </Button>
+                </>
+              ),
+            }
+          : {})}
         moreActions={[
           {
             id: "pay",
             label: "Ödeme yap",
             isWrite: true,
-            onSelect: () => setDialog("pay"),
+            onSelect: () => setPaying(true),
           },
-          {
-            id: "day-end",
-            label: "Gün sonu",
-            onSelect: () => navigation.navigate({ view: "day-end" }),
-          },
+          // On the till itself it is a button.
+          ...(isTill
+            ? []
+            : [{ id: "day-end", label: "Gün sonu", onSelect: toDayEnd }]),
           {
             id: "day-ends",
             label: "Geçmiş gün sonları",
@@ -346,11 +403,14 @@ const TillPage = ({
         ]}
         testId="till"
       />
-      {dialog === "collect" && (
-        <CollectAny onClose={() => setDialog(null)} onCollected={changed} />
+      {isCollecting && (
+        <CollectAny
+          onClose={() => setCollecting(false)}
+          onCollected={changed}
+        />
       )}
-      {dialog === "pay" && (
-        <PayDialog onClose={() => setDialog(null)} onPaid={changed} />
+      {isPaying && (
+        <PayDialog onClose={() => setPaying(false)} onPaid={changed} />
       )}
       {movement !== null && (
         <PaymentDialog

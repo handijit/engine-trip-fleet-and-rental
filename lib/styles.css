@@ -17,6 +17,12 @@
   overflow-wrap: anywhere;
 }
 
+/* What is still to be paid stands out among a row's amounts. */
+.trip-left {
+  color: var(--hd-text);
+  font-weight: 700;
+}
+
 /* A season's last cell: whether it is every year's, and the way to take it out. */
 .trip-season-end {
   display: flex;

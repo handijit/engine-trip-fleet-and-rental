@@ -290,6 +290,33 @@ describe("the price list", () => {
     ).toBe("INVALID");
   });
 
+  it("put right the same day is in force at once", () => {
+    const trip = openTrip();
+    const economy = trip.vehicleClass("Ekonomi");
+    const priceOf = (lira: number) => [
+      line(economy, null, [lira, null, null, null, null]),
+    ];
+    // 10.000 typed for 1.000.
+    save(trip, priceOf(10_000));
+    publish(trip);
+    save(trip, priceOf(1_000));
+    expect(tariff(trip).draft).toMatchObject({ effectiveFrom: DAY });
+    publish(trip);
+    const now = tariff(trip);
+    expect(now.current).toMatchObject({
+      effectiveFrom: DAY,
+      lines: priceOf(1_000),
+    });
+    expect(now.draft).toBeNull();
+    expect(
+      trip.call<{ total: number }>("rates.quote", {
+        vehicleClass: economy.id,
+        startsAt: `${DAY}T12:00`,
+        endsAt: "2026-12-24T12:00",
+      }).total
+    ).toBe(tl(2_000));
+  });
+
   it("rises as a whole, by a rate or an amount, for some classes and seasons", () => {
     const { trip, economy } = priced();
     const raise = {
@@ -394,7 +421,7 @@ describe("the price list", () => {
     const summer = bring(["Ekonomi", "Yaz", 1_600]);
     trip.answer(`${PRICE}:import-undo`, general);
     expect(tariff(trip).draft).toMatchObject({
-      effectiveFrom: "2026-12-23",
+      effectiveFrom: "2026-12-22",
       lines: [
         line(economy, "yaz", [1_600, null, null, null, null]),
         line(economy, null, [1_000, 900, 800, 700, 600], 200),

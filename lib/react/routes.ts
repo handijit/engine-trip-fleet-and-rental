@@ -13,12 +13,14 @@ type PricesTab = "list" | "extras" | "rules";
 type StaffTab = "active" | "left" | "all";
 type StockTab =
   | "in_stock"
+  | "standing"
   | "reserved"
   | "consignment"
   | "partnership"
   | "sold"
   | "all"
   | "rules";
+/** `collections` and `payments` are the till's own list, what came in and what went out. */
 type TillTab =
   "collections" | "payments" | "advances" | "deposits" | "invoices" | "till";
 type RentalsTab =
@@ -104,6 +106,8 @@ type Route =
       readonly contract?: string;
       readonly reservation?: string;
       readonly start?: RentalStart;
+      /** The renter whose page it was started from. */
+      readonly customer?: string;
     }
   | {
       readonly view: "rental";
@@ -193,6 +197,26 @@ const isWriteRoute = (route: Route): boolean => {
   }
 };
 
+/** What makes two routes one tab: the view and its record, and what a new rental starts from. */
+const tabIdentity = (route: Route): string => {
+  switch (route.view) {
+    case "rental-new":
+      return JSON.stringify([
+        route.view,
+        route.contract,
+        route.reservation,
+        route.start,
+        route.customer,
+      ]);
+    case "stock-new":
+      return `${route.view}:${route.appraisal ?? ""}`;
+    case "handover":
+      return `${route.view}:${route.kind}:${route.id}`;
+    default:
+      return "id" in route ? `${route.view}:${route.id ?? ""}` : route.view;
+  }
+};
+
 export type {
   AppraisalsTab,
   ChargesTab,
@@ -208,4 +232,4 @@ export type {
   VehiclesTab,
   WantedTab,
 };
-export { isWriteRoute };
+export { isWriteRoute, tabIdentity };

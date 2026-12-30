@@ -43,11 +43,15 @@ type VehicleCards = {
   readonly profile: (objectId: string) => Vehicle;
 };
 
-/** The last reading that counts, over an object `o`. */
-const KM_SQL = `(SELECT m.value FROM asset_meter_reading m
-  WHERE m.object_id = o.id AND m.kind = 'reading' AND m.voided_by IS NULL
+/** The last reading of an object that counts. */
+const kmSqlOf = (
+  object: string
+): string => `(SELECT m.value FROM asset_meter_reading m
+  WHERE m.object_id = ${object} AND m.kind = 'reading' AND m.voided_by IS NULL
     AND m.deleted_at IS NULL AND (m.flag IS NULL OR m.confirmed_by IS NOT NULL)
   ORDER BY m.read_at DESC, m.created_at DESC LIMIT 1)`;
+/** The same over an object `o`. */
+const KM_SQL = kmSqlOf("o.id");
 
 /** A card's rows beside a table `t` with an `object_id`, and its fields as the records name them. */
 const CARD_JOINS = `JOIN asset_object o ON o.id = t.object_id
@@ -287,6 +291,7 @@ export {
   createVehicleCards,
   hasDeal,
   KM_SQL,
+  kmSqlOf,
   plateSql,
   registerPlate,
   vehicleUse,

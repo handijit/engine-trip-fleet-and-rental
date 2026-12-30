@@ -15,6 +15,8 @@ type MoneyPaper = {
   readonly number: string | null;
   readonly output: string;
 };
+/** The till's questions answered with yes. */
+type Accepted = readonly string[];
 type Payments = {
   readonly needCustomer: (customer: string) => RecordServiceRow;
   /** Takes money of a customer or for a record; answers the till's movement. */
@@ -23,6 +25,7 @@ type Payments = {
     readonly amount: number;
     readonly how: PayMethod;
     readonly ref: SourceRef | null;
+    readonly accept?: Accepted;
   }) => string;
   /** Pays a customer what we owe them; answers the till's movement. */
   readonly pay: (payment: {
@@ -30,6 +33,7 @@ type Payments = {
     readonly amount: number;
     readonly how: "cash" | "wire_transfer";
     readonly note: string;
+    readonly accept?: Accepted;
   }) => string;
   /**
    * Gives back a part of what was taken for these records, from the till or the bank it was taken
@@ -41,6 +45,7 @@ type Payments = {
     readonly customer: string;
     readonly amount: number;
     readonly note: string;
+    readonly accept?: Accepted;
   }) => string[];
   /** The paper of a movement: a down payment's says what it is by law. */
   readonly paperOf: (movement: string) => MoneyPaper;
@@ -84,7 +89,13 @@ const createPayments = (world: TripWorld): Payments => {
       if (why !== null) throw tripError("INVALID", why, "method");
     }
   };
-  const collect: Payments["collect"] = ({ customer, amount, how, ref }) => {
+  const collect: Payments["collect"] = ({
+    customer,
+    amount,
+    how,
+    ref,
+    accept = [],
+  }) => {
     const date = clock.today();
     const cashAccountId = treasury.accountFor({ method: how }).id;
     if (ref === null) {
@@ -99,6 +110,7 @@ const createPayments = (world: TripWorld): Payments => {
         cashAccountId,
         method: how,
         allocate: "oldest",
+        accept,
       }).cash.sourceId;
     }
     const from = deposits.sourceOf(ref);
@@ -117,6 +129,7 @@ const createPayments = (world: TripWorld): Payments => {
         description: subject,
         sourceType: ref.type,
         sourceId: ref.id,
+        accept,
       }).id;
     if (how === "cash") refuseCash(account);
     // Taken for one record, its own debts close first; what is left, the oldest.
@@ -141,6 +154,7 @@ const createPayments = (world: TripWorld): Payments => {
       method: how,
       description: subject,
       allocate: targets,
+      accept,
     });
     ledger.settle(account as AccountId);
     return cash.sourceId;
@@ -155,8 +169,9 @@ const createPayments = (world: TripWorld): Payments => {
     readonly note: string;
     /** The credits it is of, the first first; those of open records last without it. */
     readonly of?: readonly string[];
+    readonly accept: Accepted;
   }): string => {
-    const { customer, amount, how, from, note, of = [] } = payment;
+    const { customer, amount, how, from, note, of = [], accept } = payment;
     // What an open rental or sale holds stays its own as long as other money covers the payment.
     const held = heldFor(world, customer);
     const credits = ledger.openItems({
@@ -181,6 +196,7 @@ const createPayments = (world: TripWorld): Payments => {
       method: how,
       ...(note === "" ? {} : { description: note }),
       allocate: targets,
+      accept,
     }).cash.sourceId;
   };
 
@@ -194,7 +210,7 @@ const createPayments = (world: TripWorld): Payments => {
       );
     },
     needCustomer,
-    pay: ({ customer, amount, how, note }) => {
+    pay: ({ customer, amount, how, note, accept = [] }) => {
       const owed = -ledger.accountSummary(customer as AccountId).balance;
       if (amount > owed)
         throw tripError(
@@ -210,11 +226,12 @@ const createPayments = (world: TripWorld): Payments => {
         how,
         from: treasury.accountFor({ method: how }).id,
         note,
+        accept,
       });
     },
     giverOf: (refs) => {
       const taken = takenRows(world, refs).toReversed();
-      return ({ customer, amount, note }) => {
+      return ({ customer, amount, note, accept = [] }) => {
         let left = amount;
         return taken.flatMap((row) => {
           const part = Math.min(left, row.amount);
@@ -229,6 +246,7 @@ const createPayments = (world: TripWorld): Payments => {
                   from: row.from,
                   note,
                   of: [row.credit],
+                  accept,
                 }),
               ];
         });

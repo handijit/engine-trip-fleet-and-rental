@@ -4,6 +4,7 @@ import {
   RecordPage,
   Reference,
   useNavigation,
+  useTabTitle,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
@@ -25,10 +26,12 @@ import { useState } from "react";
 
 import { CollectFor, PayDialog } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
+import { DiscountDialog } from "../dialogs/discount";
 import { EndingDialog } from "../dialogs/ending";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
 import {
+  amountMeta,
   useLanding,
   act,
   Fact,
@@ -38,34 +41,39 @@ import {
   useOpen,
   wallText,
 } from "../kit";
+import { discountLines, discountOfRow } from "../parts/discount";
+import type { DiscountCells } from "../parts/discount";
 import { useAsked } from "../parts/reads";
 import type { Route } from "../routes";
 import { ReservationDialog } from "./ask";
 
-type Reservation = Readonly<Record<string, unknown>> & {
-  readonly id: string;
-  readonly version: number;
-  readonly code: string;
-  readonly contact_name: string;
-  readonly phone: string;
-  readonly customer: string | null;
-  readonly contact_id_no: string | null;
-  readonly contact_email: string | null;
-  readonly additional_driver: string | null;
-  readonly vehicle: string | null;
-  readonly vehicle_name: string | null;
-  readonly pickup_at: string;
-  readonly return_at: string;
-  readonly pickup_place: string | null;
-  readonly return_place: string | null;
-  readonly channel: string;
-  readonly status: string;
-  readonly quoted_total: number | null;
-  readonly note: string | null;
-  readonly contract: string | null;
-  readonly cancel_reason: string | null;
-  readonly is_open: boolean;
-};
+type Reservation = Readonly<Record<string, unknown>> &
+  DiscountCells & {
+    readonly id: string;
+    readonly version: number;
+    readonly code: string;
+    readonly contact_name: string;
+    readonly phone: string;
+    readonly customer: string | null;
+    readonly contact_id_no: string | null;
+    readonly contact_email: string | null;
+    readonly additional_driver: string | null;
+    readonly vehicle: string | null;
+    readonly vehicle_name: string | null;
+    readonly pickup_at: string;
+    readonly return_at: string;
+    readonly pickup_place: string | null;
+    readonly return_place: string | null;
+    readonly channel: string;
+    readonly status: string;
+    readonly quoted_total: number | null;
+    readonly paid: number;
+    readonly left: number | null;
+    readonly note: string | null;
+    readonly contract: string | null;
+    readonly cancel_reason: string | null;
+    readonly is_open: boolean;
+  };
 /** `rental.reservation.ending`. */
 type Ending = {
   readonly paid: number;
@@ -158,6 +166,7 @@ const EndDialog = ({
 type Dialog =
   | "cancel"
   | "collect"
+  | "discount"
   | "edit"
   | "message"
   | "noShow"
@@ -193,6 +202,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
     };
   }, [id, round]);
   const row = load.data?.row ?? null;
+  useTabTitle(row === null ? null : `Rezervasyon · ${row.contact_name}`);
   const back = -Math.min(0, load.data?.account?.balance ?? 0);
   const shown = useAsked(dialog, load.isLoading);
   const close = (): void => setDialog(null);
@@ -224,6 +234,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
                 row.code,
                 row.vehicle_name,
                 `${wallText(row.pickup_at)} – ${wallText(row.return_at)}`,
+                row.is_open ? amountMeta(row.quoted_total, row.left) : null,
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -273,6 +284,9 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
                   : []),
                 write("collect", "Ön ödeme al"),
                 ...(row.vehicle === null ? [write("plate", "Plaka ata")] : []),
+                ...(row.quoted_total === null
+                  ? []
+                  : [write("discount", "İskonto uygula")]),
                 write("edit", "Düzenle"),
               ]
             : []),
@@ -320,9 +334,23 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
                     <FormGrid>
                       <Fact label="Alış">{wallText(row.pickup_at)}</Fact>
                       <Fact label="Dönüş">{wallText(row.return_at)}</Fact>
+                      {row.quoted_total !== null &&
+                        discountLines(row.quoted_total, discountOfRow(row)).map(
+                          ({ term, description }) => (
+                            <Fact key={term} label={term}>
+                              {description}
+                            </Fact>
+                          )
+                        )}
                       <Fact label="Tutar">
                         {moneyText(row.quoted_total) ?? "Fiyatı yok"}
                       </Fact>
+                      {row.quoted_total !== null && (
+                        <>
+                          <Fact label="Ödenen">{moneyText(row.paid)}</Fact>
+                          <Fact label="Kalan">{moneyText(row.left)}</Fact>
+                        </>
+                      )}
                       <Fact
                         label={row.vehicle === null ? "Araç sınıfı" : "Araç"}
                       >
@@ -399,12 +427,22 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
         <CollectFor
           source={{ type: TRIP_RECORD_TYPES.reservation, id }}
           name={row.contact_name}
-          suggested={row.quoted_total ?? 0}
+          suggested={row.left ?? 0}
           {...(load.data?.ending?.heldUntil == null
             ? {}
             : { methods: NO_CASH })}
           onClose={close}
           onCollected={changed}
+        />
+      ) : shown === "discount" ? (
+        <DiscountDialog
+          record="rental.reservation"
+          id={id}
+          name={row.contact_name}
+          total={(row.quoted_total ?? 0) + row.discount_amount}
+          value={discountOfRow(row).discount}
+          onClose={close}
+          onDone={changed}
         />
       ) : shown === "pay" ? (
         <PayDialog
@@ -440,7 +478,7 @@ const ReservationPage = ({ id }: { readonly id: string }): ReactElement => {
               version: row.version,
             });
             toast.success("Rezervasyon silindi.");
-            land({ view: "rentals", tab: "reservations" });
+            land({ view: "rentals", tab: "reservations" }, "replace");
           }}
         />
       ) : (

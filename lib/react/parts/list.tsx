@@ -1,4 +1,4 @@
-import { ListPage, WriteButton } from "@handijitcom/app-kit/react";
+import { ListPage, useTabState, WriteButton } from "@handijitcom/app-kit/react";
 import type { ListPageProps } from "@handijitcom/app-kit/react";
 import {
   useEngine,
@@ -28,6 +28,11 @@ type TabOf<Row> = {
   readonly sort?: {
     readonly field: string;
     readonly direction: "asc" | "desc";
+  };
+  /** What the rows are narrowed by on the page itself; the tab's own count stays of all. */
+  readonly narrowed?: {
+    readonly filters: Readonly<Record<string, unknown>>;
+    readonly onClear: () => void;
   };
   /** What is counted under the table ("kayıt"). */
   readonly noun: string;
@@ -84,7 +89,7 @@ const TabbedList = ({
 }: {
   readonly title: string;
   readonly tabs: readonly ListTab[];
-  /** The tab on screen; none is the first that has rows. */
+  /** The tab on screen; none is the first one, empty or not. */
   readonly tab: string | undefined;
   readonly onTab: (id: string) => void;
   /** Changes when something was saved: the rows are read again. */
@@ -97,7 +102,7 @@ const TabbedList = ({
   "actions" | "moreActions" | "primaryAction"
 >): ReactElement => {
   const { call } = useEngine();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const counts = useLoad(
     async () =>
@@ -114,22 +119,19 @@ const TabbedList = ({
       ) as Readonly<Record<string, number>>,
     [round]
   );
-  // Opened without a tab, it stands on the first one that has something, and stays there.
-  const [landed, setLanded] = useState<string | null>(null);
-  const isLanding = tab === undefined && counts.error === null;
-  if (isLanding && !counts.isLoading && counts.data !== null) {
-    const { data } = counts;
-    if (landed === null || (data[landed] ?? 0) === 0) {
-      const next = tabs.find(({ id }) => (data[id] ?? 0) > 0) ?? tabs[0];
-      if (next !== undefined && next.id !== landed) setLanded(next.id);
-    }
-  }
-  const current =
-    tabs.find(({ id }) => id === (tab ?? landed)) ?? (tabs[0] as ListTab);
+  const current = tabs.find(({ id }) => id === tab) ?? (tabs[0] as ListTab);
   // A row whose cell was written stays in its place until the tab or the search changes.
   const list = useMoreList<AnyRow>(
     channelOf(current),
-    askedOf(current, search),
+    askedOf(
+      current.narrowed === undefined
+        ? current
+        : {
+            ...current,
+            filters: { ...current.filters, ...current.narrowed.filters },
+          },
+      search
+    ),
     [round],
     { pageSize: LIST_LIMIT }
   );
@@ -207,15 +209,15 @@ const TabbedList = ({
         count: countText(shown, current.noun),
         ...(current.hint === undefined ? {} : { hint: current.hint }),
       }}
-      isLoading={
-        (isLanding && landed === null) ||
-        (shown === null && list.error === null)
-      }
+      isLoading={shown === null && list.error === null}
       error={list.error}
       onRetry={list.reload}
       isEmpty={shown !== null && rows.length === 0}
-      isFiltered={search !== ""}
-      onClearFilter={() => setSearch("")}
+      isFiltered={search !== "" || current.narrowed !== undefined}
+      onClearFilter={() => {
+        setSearch("");
+        current.narrowed?.onClear();
+      }}
       empty={current.empty}
     >
       {current.body === undefined ? (

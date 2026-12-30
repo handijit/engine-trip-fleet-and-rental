@@ -69,5 +69,10 @@ const accountName = (column: string): string =>
   `(SELECT c.name FROM party_account a JOIN party_contact c ON c.id = a.contact_id
     WHERE a.id = ${column})`;
 
+/** The phone on it. */
+const accountPhone = (column: string): string =>
+  `(SELECT NULLIF(c.phone_e164, '') FROM party_account a JOIN party_contact c ON c.id = a.contact_id
+    WHERE a.id = ${column})`;
+
 export type { Payable };
-export { accountName, setPayable };
+export { accountName, accountPhone, setPayable };

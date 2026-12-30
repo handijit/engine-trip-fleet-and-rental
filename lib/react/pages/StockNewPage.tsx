@@ -17,6 +17,7 @@ import {
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { FieldMap } from "@handijitcom/engine-kit";
 import { toast } from "@handijitcom/ui";
+import type { AcceptedAnswers } from "@handijitcom/app-kit/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
@@ -62,7 +63,7 @@ const StockForm = ({
     ),
     consignor: customerBox(),
   };
-  const save = async (): Promise<void> => {
+  const save = async (yes?: AcceptedAnswers): Promise<void> => {
     const known = new Set([
       "is_foreign_plate",
       "appraisal",
@@ -76,6 +77,7 @@ const StockForm = ({
           ...Object.fromEntries(
             Object.entries(values).filter(([name]) => known.has(name))
           ),
+          ...yes,
         } as never)
       );
       toast.success(`${String(row["plate"])} stoğa girdi.`, {
@@ -130,6 +132,7 @@ const StockForm = ({
             : { view: "stock" }
         )
       }
+      hasQuestions
       onSave={save}
       hasMoreProblem={more.some((name) => errors[name] !== undefined)}
       more={drawn(more)}

@@ -9,7 +9,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { dayText } from "../kit";
+import { dayText, useAskedWindow } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import type { Route, StaffTab } from "../routes";
 
@@ -57,21 +57,17 @@ const TABS = [
 ] as const;
 
 /** Personel: who works here; a sale names who made it. */
-const StaffPage = ({
-  tab,
-  isAdding = false,
-}: {
-  readonly tab?: StaffTab;
-  readonly isAdding?: boolean;
-}): ReactElement => {
+const StaffPage = ({ tab }: { readonly tab?: StaffTab }): ReactElement => {
   const { term } = useEngine();
   const navigation = useNavigation<Route>();
-  // Null: closed; a row: its card; "new": an empty one.
-  const [opened, setOpened] = useState<Employee | "new" | null>(
-    isAdding ? "new" : null
-  );
+  const [isAdding, setAdding] = useAskedWindow("isAdding");
+  const [opened, setOpened] = useState<Employee | null>(null);
+  const close = (): void => {
+    setOpened(null);
+    setAdding(false);
+  };
   const [round, setRound] = useState(0);
-  const add = { label: "Yeni personel", onClick: () => setOpened("new") };
+  const add = { label: "Yeni personel", onClick: () => setAdding(true) };
   return (
     <>
       <TabbedList
@@ -110,16 +106,16 @@ const StaffPage = ({
         )}
         testId="staff"
       />
-      {opened !== null && (
+      {(isAdding || opened !== null) && (
         <ProgramRecordDialog
           record="employee"
-          row={opened === "new" ? null : opened}
+          row={opened}
           fields={FORM_FIELDS.staff}
-          title={opened === "new" ? "Yeni personel" : opened.name}
-          onClose={() => setOpened(null)}
+          title={opened?.name ?? "Yeni personel"}
+          onClose={close}
           onSaved={() => {
             toast.success("Personel kaydedildi.");
-            setOpened(null);
+            close();
             setRound(round + 1);
           }}
         />

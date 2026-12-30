@@ -5,6 +5,7 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import { discountName } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   Alert,
   DateField,
@@ -27,7 +28,7 @@ import {
 } from "../kit";
 import { AFTER_RETURN, LookFields, NO_LOOK } from "./look";
 import type { AfterReturn } from "./look";
-import { DroppedTotal, standingTotal } from "./typed-total";
+import { DroppedTotal, standingTotal, typedForText } from "./typed-total";
 import type { TypedTotal } from "./typed-total";
 import type { Line, Rental } from "./types";
 
@@ -56,7 +57,9 @@ const ExtendDialog = ({
         ? call<{
             days: number;
             graceMinutes: number;
-            /** Null: the list has no price for these days. */
+            /** Before the rental's discount. Null: the list has no price for these days. */
+            gross: number | null;
+            /** After it. */
             total: number | null;
             difference: number | null;
           }>("rental.extend.preview", { contract: rental.id, endsAt })
@@ -68,9 +71,17 @@ const ExtendDialog = ({
     endsAt,
     graceMinutes: preview.data?.graceMinutes,
   };
-  const standing = standingTotal(typed, span);
-  const total = standing ?? preview.data?.total ?? null;
-  const isChanged = standing !== null && standing !== preview.data?.total;
+  const listed =
+    preview.data === null || preview.isLoading
+      ? null
+      : { days: preview.data.days, total: preview.data.gross };
+  const standing = standingTotal(typed, span, listed);
+  const total = standing ?? preview.data?.gross ?? null;
+  const isChanged = standing !== null && standing !== preview.data?.gross;
+  const discount =
+    rental.discount === null
+      ? ""
+      : `; ${discountName(rental.discount).toLocaleLowerCase("tr")} bundan düşülür`;
   const isLong = rental.kind === "long_term";
   return (
     <WriteFormDialog
@@ -134,18 +145,20 @@ const ExtendDialog = ({
               {...(preview.data === null
                 ? {}
                 : {
-                    hint: `${String(preview.data.days)} gün; ${
-                      preview.data.difference === null
-                        ? "liste fiyatı yok, tutarı yazın"
-                        : `liste farkı ${moneyText(preview.data.difference) as string}`
-                    }`,
+                    hint:
+                      typedForText(typed, span, listed) ??
+                      `${String(preview.data.days)} gün; ${
+                        preview.data.difference === null
+                          ? "liste fiyatı yok, tutarı yazın"
+                          : `liste farkı ${moneyText(preview.data.difference) as string}`
+                      }${discount}`,
                   })}
             />
           </FormGridItem>
         )}
         {preview.data !== null && (
           <FormGridItem span={12}>
-            <DroppedTotal typed={typed} span={span} price={preview.data} />
+            <DroppedTotal typed={typed} span={span} price={listed} />
           </FormGridItem>
         )}
         {isChanged && (

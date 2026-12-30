@@ -58,6 +58,7 @@ const STOCK = 25;
 const DELIVERED = 8;
 /** The evenings the till was counted, back from yesterday. */
 const COUNTED_DAYS = 90;
+const BANK_AT_FIRST = lira(30_000_000);
 /** The appraisal whose vehicle its owner gives for the one they buy. */
 const TRADEIN = 6;
 const SEARCHES = [
@@ -93,6 +94,8 @@ const GALLERY_SAMPLE: TripSampleScript = (call, context) => {
   const at = <T>(rows: readonly T[], index: number): T =>
     rows[index % rows.length] as T;
 
+  // The vehicles below are paid for by transfer: a gallery has the money for its stock.
+  context.openBank(BANK_AT_FIRST, day(-141));
   plan(-140, "09:00", () => {
     PEOPLE.forEach((name, index) => {
       people.push(

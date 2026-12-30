@@ -60,7 +60,7 @@ describe("money", () => {
     expect(output).toBe("payment");
     expect(rental.detail(id).money.open).toBe(tl(500));
     // More than the record owes is the account's.
-    collect(700);
+    collect(700, { accept: ["over_debt"] });
     expect(rental.balance(firm)).toBe(tl(-200));
     const detail = (of: string) =>
       rental.call("billing.payment.detail", { movement: of });
@@ -102,7 +102,7 @@ describe("money", () => {
         ...(note === undefined ? {} : { note }),
       });
     expect(pay(firm, 100).message).toContain("borcunuz yok");
-    collect(3_000);
+    collect(3_000, { accept: ["over_debt"] });
     expect(pay(firm, 201).message).toContain("aşıyor");
     expect(pay(firm, 150, "İade")).toMatchObject({
       value: { output: "payment" },
@@ -251,6 +251,31 @@ describe("a deposit", () => {
     expect(
       rental.refusal("billing.deposit:save", { id: cash, version: 1 })
     ).toBeDefined();
+  });
+
+  it("taken back from a cut leaves the statement of the days before as it was", () => {
+    const { rental, firm, id, deposit } = given();
+    const { deposit: cash } = deposit({});
+    rental.sign(rental.out(id));
+    rental.call("billing.deposit.capture", {
+      deposit: cash,
+      amount: tl(400),
+      reason: "Hasar",
+      isTold: true,
+    });
+    rental.days(1);
+    const until = "2026-12-23";
+    const statement = (days: Values) =>
+      rental.call<{ opening: number; closing: number }>(
+        "party.account.statement",
+        { customer: firm.id, ...days }
+      );
+    const before = statement({ to: until });
+    rental.days(9);
+    rental.call("billing.deposit.reverse", { deposit: cash, reason: "Yanlış" });
+    expect(statement({ to: until })).toEqual(before);
+    expect(statement({ from: "2026-12-24" }).opening).toBe(before.closing);
+    expect(rental.balance(firm)).toBe(tl(4_000));
   });
 
   it("in cash written wrong goes back after its day was closed", () => {

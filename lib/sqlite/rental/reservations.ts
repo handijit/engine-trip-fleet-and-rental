@@ -22,7 +22,8 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import type { Contracts } from "../contracts";
-import { id, reason } from "../input";
+import { columnsOf, discounted, discountInput, discountOf } from "../discount";
+import { accept, id, reason } from "../input";
 import { money } from "../money";
 import { bookedOf, isReservationRegulated } from "../rental-money";
 import { plateSql } from "../vehicle-card";
@@ -35,6 +36,8 @@ import { TRIP_TABLE } from "../schema";
 const OPEN = "('pending', 'confirmed')";
 const PLATE = `(SELECT ${plateSql("o.code")} FROM trip_vehicle v JOIN asset_object o ON o.id = v.object_id
   WHERE v.id = t.vehicle_id)`;
+const TITLE = `(SELECT TRIM(p.make || ' ' || p.model) FROM trip_vehicle v
+  JOIN vehicle_profile p ON p.object_id = v.object_id AND p.deleted_at IS NULL WHERE v.id = t.vehicle_id)`;
 const CLASS =
   "(SELECT c.name FROM trip_vehicle_class c WHERE c.id = t.class_id)";
 
@@ -50,12 +53,27 @@ const reservationRecord = (world: TripWorld): RecordService => {
       t.vehicle_id AS vehicle, t.pickup_at AS pickup_at, t.return_at AS return_at,
       NULLIF(t.pickup_place, '') AS pickup_place, NULLIF(t.return_place, '') AS return_place,
       t.channel AS channel, t.status AS status, t.quoted_total AS quoted_total,
+      t.quoted_total + t.discount_amount AS quoted_gross, t.discount_kind AS discount_kind,
+      t.discount_value AS discount_value, t.discount_amount AS discount_amount,
       NULLIF(t.note, '') AS note, t.contact_name || ' · ' || t.code AS title,
-      COALESCE(${PLATE}, ${CLASS}) AS vehicle_name, t.contract_id AS contract,
+      COALESCE(${PLATE}, ${CLASS}) AS vehicle_name, ${TITLE} AS vehicle_title, t.contract_id AS contract,
       NULLIF(t.cancel_reason, '') AS cancel_reason, t.cancelled_on AS cancelled_on,
       t.price_json AS price_json, t.status IN ${OPEN} AS is_open,
       t.status IN ${OPEN} AND t.vehicle_id IS NULL AS is_plate_missing`,
     booleans: ["is_open", "is_plate_missing"],
+    read: ({ id: reservation, is_open: isOpen, quoted_total: total }) => {
+      const paid = paidFor(world, reservation);
+      return {
+        paid,
+        // One that ended or became a rental asks for nothing itself.
+        left:
+          total === null
+            ? null
+            : isOpen === true || isOpen === 1
+              ? Math.max(0, (total as number) - paid)
+              : 0,
+      };
+    },
     name: "t.pickup_at",
     sorts: { code: "t.code", return_at: "t.return_at" },
     filters: {
@@ -110,6 +128,10 @@ const reservationRecord = (world: TripWorld): RecordService => {
         endsAt,
         extras: [],
       });
+      const { net, columns } = discounted(
+        quote?.total ?? 0,
+        previous === null ? null : discountOf(columnsOf(previous))
+      );
       const code =
         (previous?.["code"] as string | undefined) ??
         sequences.next("trip.reservation", { prefix: "RZ-", width: 6 }).text;
@@ -130,7 +152,8 @@ const reservationRecord = (world: TripWorld): RecordService => {
         pickup_place: value("pickup_place") ?? "",
         return_place: value("return_place") ?? "",
         channel: value("channel"),
-        quoted_total: quote?.total ?? null,
+        quoted_total: quote === null ? null : net,
+        ...columns,
         price_json: JSON.stringify(
           quote === null
             ? {}
@@ -192,7 +215,14 @@ const reservationOperations = (
       reason: why,
       cut,
       giveBack,
-    }: { reservation: string; reason: string; cut: number; giveBack: boolean }
+      accept: yes,
+    }: {
+      reservation: string;
+      reason: string;
+      cut: number;
+      giveBack: boolean;
+      accept: string[];
+    }
   ): void => {
     const row = needOpen(reservation);
     if (
@@ -236,6 +266,7 @@ const reservationOperations = (
         customer: row["customer"] as string,
         amount: left,
         note: `${row["code"] as string} · iptal iadesi`,
+        accept: yes,
       });
   };
   const ending = z.object({
@@ -244,6 +275,7 @@ const reservationOperations = (
     cut: z.number().int().min(0).default(0),
     /** What is not kept goes back now; else it stays on the customer's account. */
     giveBack: z.boolean().default(false),
+    accept,
   });
 
   return {
@@ -257,6 +289,39 @@ const reservationOperations = (
           if (status !== "pending")
             throw tripError("WRONG_STATUS", "Rezervasyon zaten kesin.");
           reservations.update(reservation, version, { status: "confirmed" });
+        },
+      }),
+      "rental.reservation.discount": operation({
+        input: z.object({ reservation: id, discount: discountInput }),
+        undo: "İskonto değişti",
+        run: ({ reservation, discount }) => {
+          const row = world.record(RESERVATION.id).get(reservation);
+          if (row === null)
+            throw tripError("NOT_FOUND", "Rezervasyon bulunamadı.");
+          if (row["is_open"] !== true)
+            throw tripError(
+              "BLOCKED",
+              row["status"] === "converted"
+                ? "Sözleşmesi yapıldı; iskontoyu kiralamada değiştirin."
+                : "İptal edilen ya da gelinmeyen rezervasyonun iskontosu değişmez.",
+              "discount"
+            );
+          if (row["quoted_gross"] === null)
+            throw tripError(
+              "INVALID",
+              "Rezervasyonun fiyatı yok; Fiyatlar'a bu sınıfın fiyatını yazın.",
+              "discount"
+            );
+          const { net, columns } = discounted(
+            row["quoted_gross"] as number,
+            discount,
+            true
+          );
+          reservations.update(reservation, row.version, {
+            quoted_total: net,
+            ...columns,
+          });
+          return { total: net, discount: columns.discount_amount };
         },
       }),
       // What the dialog of an ending offers: what was paid and what of it may be kept.

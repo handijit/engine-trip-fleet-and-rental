@@ -7,6 +7,7 @@ import {
   TableCard,
   useNavigation,
   useOnScreen,
+  useTabTitle,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import {
@@ -54,6 +55,7 @@ import {
   labelIn,
   moneyText,
   OFFER_DAYS,
+  phoneText,
   plusDays,
   useOpen,
 } from "../kit";
@@ -61,6 +63,7 @@ import { FilesTab } from "../parts/files";
 import type { Drafts } from "../parts/damage";
 import { isBlank, missingOf, RecordFields } from "../parts/fields";
 import type { Errors, Values } from "../parts/fields";
+import { moneyColumn } from "../parts/columns";
 import { listTab, TabbedList } from "../parts/list";
 import type { AppraisalsTab, Route } from "../routes";
 import { todayIso } from "@handijitcom/app-kit";
@@ -72,6 +75,8 @@ type Appraisal = Values & {
   readonly code: string;
   readonly customer: string;
   readonly customer_name: string;
+  readonly phone: string | null;
+  readonly appraised_on: string | null;
   readonly purpose: string;
   readonly plate: string | null;
   readonly vin: string | null;
@@ -107,12 +112,17 @@ const stateBadge = (state: string): ReactElement => (
 );
 
 const columns: readonly DataTableColumn<Appraisal>[] = [
-  { key: "code", label: "No", render: (row) => row.code },
+  {
+    key: "plate",
+    label: "Plaka",
+    isAlwaysVisible: true,
+    render: (row) => row.plate ?? "–",
+  },
   {
     key: "title",
     label: "Araç",
     isAlwaysVisible: true,
-    render: (row) => [row.plate, row.title].filter(Boolean).join(" · "),
+    render: (row) => row.title,
   },
   {
     key: "customer",
@@ -120,34 +130,35 @@ const columns: readonly DataTableColumn<Appraisal>[] = [
     isAlwaysVisible: true,
     render: (row) => row.customer_name,
   },
-  {
-    key: "purpose",
-    label: "Ne için",
-    render: (row) => labelIn(APPRAISAL_PURPOSES, row.purpose),
-  },
-  {
-    key: "valid_until",
-    label: "Geçerli",
-    render: (row) => dayText(row.valid_until),
-  },
+  moneyColumn("asked_price", "İstenen fiyat", (row) => row.asked_price),
+  moneyColumn("offered_price", "Verilen değer", (row) => row.offered_price),
   {
     key: "state",
     label: "Durum",
     render: (row) => stateBadge(row.state),
   },
   {
-    key: "asked_price",
-    label: "İstenen",
-    isMoney: true,
-    render: (row) => moneyText(row.asked_price) ?? "–",
+    key: "purpose",
+    label: "Ne için",
+    render: (row) => labelIn(APPRAISAL_PURPOSES, row.purpose),
+  },
+  { key: "km", label: "Km", render: (row) => kmText(row.km) ?? "–" },
+  {
+    key: "appraised_on",
+    label: "Değerlendirildi",
+    render: (row) => dayText(row.appraised_on) ?? "–",
   },
   {
-    key: "offered_price",
-    label: "Verilen",
-    isMoney: true,
-    isAlwaysVisible: true,
-    render: (row) => moneyText(row.offered_price) ?? "–",
+    key: "valid_until",
+    label: "Geçerli olduğu son gün",
+    render: (row) => dayText(row.valid_until),
   },
+  {
+    key: "phone",
+    label: "Telefon",
+    render: (row) => phoneText(row.phone) ?? "–",
+  },
+  { key: "code", label: "No", render: (row) => row.code },
 ];
 
 const EMPTY_TEXTS: Readonly<Record<AppraisalsTab, string>> = {
@@ -414,6 +425,9 @@ const AppraisalPage = ({
     [id, round]
   );
   const row = load.data;
+  useTabTitle(
+    row === null ? null : `${row.plate ?? row.title} · ${row.customer_name}`
+  );
   if (id === null) return <AppraisalForm row={null} />;
   if (isEditing)
     return (
@@ -596,7 +610,7 @@ const AppraisalPage = ({
           onConfirm={async () => {
             await call("stock.appraisal:remove", { id, version: row.version });
             toast.success("Değerlendirme silindi.");
-            land({ view: "appraisals" });
+            land({ view: "appraisals" }, "replace");
           }}
         />
       )}

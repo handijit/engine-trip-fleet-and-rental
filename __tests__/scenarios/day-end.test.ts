@@ -62,6 +62,7 @@ const given = () => {
       source,
       amount: tl(lira),
       method,
+      accept: ["over_debt"],
     }).id;
   const takeBack = (movement: string) =>
     rental.answer<{ ok: boolean }>("billing.collect.reverse", {

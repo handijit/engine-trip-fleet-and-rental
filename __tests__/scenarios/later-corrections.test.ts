@@ -5,6 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { openItemsOnSql } from "@handijitcom/domain-party";
 import { describe, expect, it, vi } from "vitest";
 
+import { omit } from "@handijitcom/engine-trip-fleet-and-rental";
+
 import { openGallery } from "../support/gallery";
 import { openRental } from "../support/rental";
 import { tl } from "../support/trip";
@@ -40,7 +42,13 @@ const owedOn = (trip: Pick<Trip, "engine">, who: Row, day: string): number =>
   ).owed;
 type Statement = {
   closing: number;
-  rows: { date: string; debit: number; credit: number }[];
+  rows: {
+    date: string;
+    debit: number;
+    credit: number;
+    description: string;
+    label: string;
+  }[];
 };
 const statementOf = (
   { call }: Pick<Trip, "call">,
@@ -60,7 +68,14 @@ const booksOf = (
 ) => ({
   reports: REPORTS.map((id) => reportOf(trip, id, "2026-01-01", day)),
   owed: who.map((one) => owedOn(trip, one, day)),
-  statements: who.map((one) => statementOf(trip, one, { to: day })),
+  // The days of a rental are said as they are now; what it moved is not said again.
+  statements: who.map((one) => {
+    const { rows, ...sums } = statementOf(trip, one, { to: day });
+    return {
+      ...sums,
+      rows: rows.map((row) => omit(row, "description", "label")),
+    };
+  }),
 });
 /** Each account's balance is its statement's and its open items' of today. */
 const agree = (trip: Trip, who: Row[]): void => {

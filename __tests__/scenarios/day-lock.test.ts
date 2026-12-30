@@ -20,6 +20,7 @@ it("keeps a closed day as it was counted: neither an undo nor a write changes it
     customer: seller.id,
     amount: tl(150),
     method: "cash",
+    accept: ["over_debt"],
   });
   trip.add("vehicles.expense", {
     vehicle: clio.id,

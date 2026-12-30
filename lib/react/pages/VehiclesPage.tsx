@@ -7,6 +7,8 @@ import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   BAR_FILTERS,
   FORM_FIELDS,
+  FUELS,
+  GEARS,
   VEHICLE_STATE_TONES,
   VEHICLE_STATES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
@@ -38,6 +40,11 @@ type VehicleRow = {
   readonly state: string;
   readonly status_note: string | null;
   readonly status_until: string | null;
+  readonly renter_name: string | null;
+  readonly back_at: string | null;
+  readonly fuel: string | null;
+  readonly transmission: string | null;
+  readonly color: string | null;
   readonly km: number | null;
   readonly next_document_on: string | null;
   readonly is_document_due: boolean;
@@ -86,6 +93,8 @@ const TABS = Object.keys(LABELS) as VehicleList[];
 
 const columnsOf = (
   tab: VehicleList,
+  isRenting: boolean,
+  className: string,
   actions: (row: VehicleRow) => ReactElement
 ): readonly DataTableColumn<VehicleRow>[] => {
   const today = todayIso();
@@ -99,7 +108,7 @@ const columnsOf = (
     { key: "title", label: "Araç", render: (row) => row.title },
     {
       key: "vehicle_class",
-      label: "Sınıf",
+      label: className,
       render: (row) => row.vehicle_class_name ?? "–",
     },
     {
@@ -114,21 +123,31 @@ const columnsOf = (
     ...(tab === "off"
       ? [
           {
-            key: "why",
-            label: "Neden",
-            readOnly: "page" as const,
-            render: (row: VehicleRow) =>
-              [
-                row.status_note,
-                row.status_until === null
-                  ? null
-                  : `dönüş ${wallText(row.status_until)}`,
-              ]
-                .filter(Boolean)
-                .join(" · ") || "–",
+            key: "status_note",
+            label: "Durum notu",
+            render: (row: VehicleRow) => row.status_note ?? "–",
           },
         ]
       : []),
+    ...(tab === "rented" || (tab === "all" && isRenting)
+      ? [
+          {
+            key: "renter_name",
+            label: "Kiracı",
+            render: (row: VehicleRow) => row.renter_name ?? "–",
+          },
+        ]
+      : []),
+    ...(tab === "available" || (tab !== "off" && !isRenting)
+      ? []
+      : [
+          {
+            key: "back_at",
+            label: "Dönüş",
+            render: (row: VehicleRow) =>
+              row.back_at === null ? "–" : wallText(row.back_at),
+          },
+        ]),
     {
       key: "km",
       label: "Km",
@@ -151,6 +170,17 @@ const columnsOf = (
           formatDay(row.next_document_on)
         ),
     },
+    {
+      key: "fuel",
+      label: "Yakıt",
+      render: (row) => labelIn(FUELS, row.fuel) ?? "–",
+    },
+    {
+      key: "transmission",
+      label: "Vites",
+      render: (row) => labelIn(GEARS, row.transmission) ?? "–",
+    },
+    { key: "color", label: "Renk", render: (row) => row.color ?? "–" },
     ...(tab === "off" || tab === "documents"
       ? [
           {
@@ -215,13 +245,18 @@ const VehiclesPage = ({
               : {}),
             noun: lower("vehicle"),
             placeholder: "Plaka, marka, model, şasi ya da HGS no",
-            columns: columnsOf(id, (row) => (
-              <RowAction
-                row={row}
-                onSend={() => setSending(row)}
-                onBack={() => back(row)}
-              />
-            )),
+            columns: columnsOf(
+              id,
+              has("rental"),
+              term("vehicleClass"),
+              (row) => (
+                <RowAction
+                  row={row}
+                  onSend={() => setSending(row)}
+                  onBack={() => back(row)}
+                />
+              )
+            ),
             onOpen: (row) =>
               navigation.navigate({ view: "vehicle", id: row.id }),
             empty:

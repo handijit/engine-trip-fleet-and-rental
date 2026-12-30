@@ -7,6 +7,8 @@ import { render } from "@testing-library/react";
 
 import { PROGRAM } from "../../host/program";
 import { REF_FILTERS } from "../../lib/react/ref-filters";
+import { barOf } from "../../lib/react/bar";
+import { isWriteRoute, tabIdentity } from "../../lib/react/routes";
 import type { Route } from "../../lib/react/routes";
 import { Screen } from "../../lib/react/screen";
 import type { Trip } from "./trip";
@@ -73,6 +75,9 @@ const show = (
       settings={
         { id: "settings", route: { view: "settings" }, icon: null } as never
       }
+      isWriteRoute={isWriteRoute}
+      tabs={{ identity: tabIdentity }}
+      bar={barOf(trip.program ?? PROGRAM)}
       help={[]}
       helpScreenOf={() => "today" as never}
     >

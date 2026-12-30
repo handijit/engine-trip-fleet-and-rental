@@ -33,13 +33,19 @@ import { TRIP_TABLE } from "../schema";
 
 const ROAD = ROAD_KINDS.map(({ value }) => `'${value}'`).join(", ");
 /** The charges whose debt is not paid yet, read from the open items: few of the many there are. */
-const OWED = `t.id IN (SELECT pm.source_id FROM party_open_item oi
+const OWED_IDS = `SELECT json_group_array(pm.source_id) AS ids FROM party_open_item oi
   CROSS JOIN party_movement pm ON pm.id = oi.movement_id
-  WHERE pm.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND oi.open_amount > 0)`;
+  WHERE pm.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND oi.open_amount > 0`;
+/** Whether a row is one of them. Binds their ids, read once for a list's page and its count. */
+const OWED = "t.id IN (SELECT value FROM json_each(?))";
 /** The same of one row, for the few a page shows: the set above would be read for them whole. */
 const ROW_OWED = `EXISTS (SELECT 1 FROM party_movement pm
   CROSS JOIN party_open_item oi ON oi.movement_id = pm.id
   WHERE pm.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND pm.source_id = t.id AND oi.open_amount > 0)`;
+/** What is still owed of a row that was put on the renter's account. */
+const ROW_OPEN = `COALESCE((SELECT SUM(oi.open_amount) FROM party_movement pm
+  CROSS JOIN party_open_item oi ON oi.movement_id = pm.id
+  WHERE pm.source_type = '${TRIP_RECORD_TYPES.chargeback}' AND pm.source_id = t.id AND oi.open_amount > 0), 0)`;
 const WAITING = "('unmatched', 'matched')";
 /**
  * What makes each state, so that a list of one reads only its rows. `+`: those still owed are read
@@ -100,6 +106,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
       // What only the shown rows need is joined so that the count does not read it.
       joins: `LEFT JOIN trip_vehicle v ON v.id = t.vehicle_id
         LEFT JOIN asset_object o ON o.id = v.object_id
+        LEFT JOIN vehicle_profile p ON p.object_id = v.object_id AND p.deleted_at IS NULL
         LEFT JOIN trip_rental_line l ON l.id = t.line_id
         LEFT JOIN trip_rental_contract k ON k.id = l.contract_id
         LEFT JOIN party_account a ON a.id = k.account_id
@@ -111,7 +118,9 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           t.occurred_at AS occurred_at, t.amount AS amount, NULLIF(t.place, '') AS place,
           NULLIF(t.document_no, '') AS document_no, t.notified_on AS notified_on,
           t.due_on AS due_on, NULLIF(t.note, '') AS note, l.contract_id AS contract,
-          k.code AS contract_code, c.name AS party_name, k.account_id AS customer,
+          k.code AS contract_code, c.name AS party_name, NULLIF(c.phone_e164, '') AS phone,
+          TRIM(p.make || ' ' || p.model) AS vehicle_name,
+          CASE t.status WHEN 'charged' THEN ${ROW_OPEN} WHEN 'disputed' THEN NULLIF(${ROW_OPEN}, 0) END AS "left", k.account_id AS customer,
           NULLIF(t.fee_amount, 0) AS fee_amount, t.amount + t.fee_amount AS total,
           CASE ${Object.entries(states)
             .map(([state, clause]) => `WHEN ${clause} THEN '${state}'`)
@@ -122,16 +131,20 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           ${KIND_LABEL} || ' · ' || ${plateSql("o.code")} AS title`;
       },
       booleans: ["is_matched"],
+      read: ({ left, total }) => ({
+        paid: left === null ? null : (total as number) - (left as number),
+      }),
       name: "t.occurred_at",
       sorts: { due_on: "COALESCE(t.due_on, '9999-12-31')" },
       filters: {
         ...text.filter,
         state: (value) => {
           const states = stateClauses(clock.today());
-          return {
-            sql: `(${(value as string[]).map((state) => states[state]).join(" OR ")})`,
-            params: [],
-          };
+          const sql = `(${(value as string[]).map((state) => states[state]).join(" OR ")})`;
+          const binds = sql.split("?").length - 1;
+          if (binds === 0) return { sql, params: [] };
+          const { ids } = data.db.prepare(OWED_IDS).get() as { ids: string };
+          return { sql, params: Array.from({ length: binds }, () => ids) };
         },
         kind: "t.kind",
         vehicle: "t.vehicle_id",
@@ -220,7 +233,8 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
     const { matched = 0, unmatched = 0 } = waiting();
     const due = data.db
       .prepare(
-        `SELECT t.id AS id, ${KIND_LABEL} AS kind, ${plateSql("o.code")} AS plate, t.due_on AS dueOn
+        `SELECT t.id AS id, ${KIND_LABEL} AS kind, ${plateSql("o.code")} AS plate, t.due_on AS dueOn,
+           t.amount + t.fee_amount AS amount
          FROM trip_chargeback t JOIN trip_vehicle v ON v.id = t.vehicle_id
          JOIN asset_object o ON o.id = v.object_id
          WHERE t.status IN ${WAITING} AND t.kind IN (${ROAD}) AND t.due_on <= ? AND t.deleted_at IS NULL
@@ -231,9 +245,10 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
       kind: string;
       plate: string;
       dueOn: string;
+      amount: number;
     }[];
     const items: TodayItem[] = [
-      ...due.map(({ id: charge, kind, plate, dueOn }) => ({
+      ...due.map(({ id: charge, kind, plate, dueOn, amount }) => ({
         group: "charges",
         id: charge,
         record: charge,
@@ -242,6 +257,7 @@ const chargesModule = (world: TripWorld, charges: Charges): OperationTable => {
           dueOn < today
             ? `Son günü ${dueOn.split("-").reverse().join(".")} geçti`
             : `Son günü ${dueOn.split("-").reverse().join(".")}`,
+        amount,
         due: dueOn,
       })),
       ...(

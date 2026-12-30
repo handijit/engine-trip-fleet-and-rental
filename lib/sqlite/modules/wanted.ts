@@ -18,41 +18,43 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { accountName } from "../account";
+import { accountName, accountPhone } from "../account";
 import { id, reason } from "../input";
 import { money } from "../money";
 import { TRIP_TABLE } from "../schema";
 import { WANTED_TASK } from "../services";
-import { KM_SQL, plateSql } from "../vehicle-card";
+import { kmSqlOf, plateSql } from "../vehicle-card";
 import type { TodayItem } from "../hooks";
 import type { TripWorld } from "../world";
 import { EVERY_ROW } from "../search";
 import { labelOf } from "./stock";
 
-/** What a vehicle has to be for a wanted row `t`, whatever it costs. */
-const FITS = `(t.make_key = '' OR instr(p.search, t.make_key) > 0)
-    AND (t.model_key = '' OR instr(p.search, t.model_key) > 0)
-    AND (t.year_min IS NULL OR p.model_year >= t.year_min)
+/**
+ * What a vehicle of the stock `s`, its card `p`, has to be for a wanted row `t`, whatever it costs.
+ * What tells most at the least cost is asked first, and the fleet's row is looked up only for the
+ * fuel or the gear.
+ */
+const FITS = `(t.year_min IS NULL OR p.model_year >= t.year_min)
     AND (t.year_max IS NULL OR p.model_year <= t.year_max)
-    AND (t.km_max IS NULL OR ${KM_SQL} <= t.km_max)
-    AND (t.fuel = '' OR v.fuel = t.fuel)
-    AND (t.transmission = '' OR v.transmission = t.transmission)
-    AND (t.body = '' OR p.body_type = t.body)`;
+    AND (t.body = '' OR p.body_type = t.body)
+    AND (t.model_key = '' OR instr(p.search, t.model_key) > 0)
+    AND (t.make_key = '' OR instr(p.search, t.make_key) > 0)
+    AND (t.km_max IS NULL OR ${kmSqlOf("s.object_id")} <= t.km_max)
+    AND ((t.fuel = '' AND t.transmission = '') OR EXISTS (SELECT 1 FROM trip_vehicle v
+      WHERE v.object_id = s.object_id AND v.deleted_at IS NULL
+        AND (t.fuel = '' OR v.fuel = t.fuel)
+        AND (t.transmission = '' OR v.transmission = t.transmission)))`;
 /** Whether the customer of a wanted row `t` bought what they looked for, once they asked for it. */
 const WANTED_SOLD = `EXISTS (SELECT 1 FROM trip_deal d
   JOIN trip_stock_vehicle s ON s.id = d.stock_vehicle_id
-  JOIN asset_object o ON o.id = s.object_id
   JOIN vehicle_profile p ON p.object_id = s.object_id AND p.deleted_at IS NULL
-  JOIN trip_vehicle v ON v.object_id = s.object_id AND v.deleted_at IS NULL
   WHERE d.buyer_account_id = t.account_id AND d.stage <> 'cancelled' AND d.deleted_at IS NULL
     AND d.opened_on >= t.asked_on AND ${FITS})`;
 /** The stock's vehicles for sale beside a wanted row `t`, those that are what it looks for. */
 const MATCH = `trip_stock_vehicle s
-  JOIN asset_object o ON o.id = s.object_id
   JOIN vehicle_profile p ON p.object_id = s.object_id AND p.deleted_at IS NULL
-  JOIN trip_vehicle v ON v.object_id = s.object_id AND v.deleted_at IS NULL
   WHERE s.status = 'in_stock' AND s.deleted_at IS NULL
-    AND ${FITS} AND (t.budget_max IS NULL OR s.list_price <= t.budget_max)`;
+    AND (t.budget_max IS NULL OR s.list_price <= t.budget_max) AND ${FITS}`;
 const TASK = `EXISTS (SELECT 1 FROM reminder_task k WHERE k.target_type = '${TRIP_RECORD_TYPES.wanted}'
   AND k.target_id = t.id AND k.status = 'open' AND k.deleted_at IS NULL)`;
 
@@ -116,23 +118,31 @@ const wantedModule = (world: TripWorld): OperationTable => {
   if (!program.isModuleOn("wanted")) return {};
   const store = createStore(data, TRIP_TABLE.wanted);
   const isOpen = (): string => isOpenSql(clock.today());
-  const state = (): string => wantedStateSql(clock.today());
   const toTell = (): string => `(${isOpen()} AND ${TASK} AND ${HAS_MATCH})`;
 
   const record: RecordService = tableRecord(data, {
     table: TRIP_TABLE.wanted,
     select:
       () => `t.account_id AS customer, ${accountName("t.account_id")} AS customer_name,
+      ${accountPhone("t.account_id")} AS phone,
       NULLIF(t.make, '') AS make, NULLIF(t.model, '') AS model, t.year_min AS year_min,
       t.year_max AS year_max, t.km_max AS km_max, t.budget_max AS budget_max,
       NULLIF(t.fuel, '') AS fuel, NULLIF(t.transmission, '') AS transmission,
       NULLIF(t.body, '') AS body, t.expires_on AS expires_on, NULLIF(t.note, '') AS note,
-      t.status AS status, ${state()} AS state, ${toTell()} AS is_to_tell,
+      t.status AS status, ${isOpen()} AS is_waiting, ${TASK} AS has_task,
       CASE WHEN ${isOpen()} THEN ${MATCH_COUNT} ELSE 0 END AS matches,
       CASE WHEN t.status = 'open' AND NOT ${isOpen()} THEN 'Süresi doldu'
         ELSE NULLIF(t.close_reason, '') END AS close_reason`,
-    booleans: ["is_to_tell"],
-    read: (row) => ({ sought: soughtText(row) }),
+    // The stock is looked through once for a row: its count says the rest.
+    read: (row) => {
+      const isWaiting = row["is_waiting"] === 1;
+      const isMatched = (row["matches"] as number) > 0;
+      return {
+        sought: soughtText(row),
+        state: isWaiting ? (isMatched ? "matched" : "open") : "closed",
+        is_to_tell: isWaiting && row["has_task"] === 1 && isMatched,
+      };
+    },
     search: `(t.search || ' ' || (SELECT c.search FROM party_contact c
       JOIN party_account a ON a.contact_id = c.id WHERE a.id = t.account_id))`,
     name: "t.created_at",
@@ -212,8 +222,8 @@ const wantedModule = (world: TripWorld): OperationTable => {
   const vehiclesFor = (wanted: string): MatchRow[] =>
     data.db
       .prepare(
-        `SELECT s.id AS id, ${plateSql("o.code")} AS plate, TRIM(p.make || ' ' || p.model) AS title,
-           p.model_year AS model_year, ${KM_SQL} AS km, s.list_price AS price
+        `SELECT s.id AS id, ${plateSql("(SELECT o.code FROM asset_object o WHERE o.id = s.object_id)")} AS plate, TRIM(p.make || ' ' || p.model) AS title,
+           p.model_year AS model_year, ${kmSqlOf("s.object_id")} AS km, s.list_price AS price
          FROM trip_wanted t, ${MATCH} AND t.id = ? AND ${isOpen()} ORDER BY s.list_price, s.id`
       )
       .all(wanted) as MatchRow[];

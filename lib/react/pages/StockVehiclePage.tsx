@@ -46,6 +46,7 @@ import { ReturnDialog } from "../dialogs/stock";
 import {
   useLanding,
   nextStepOn,
+  useDrawing,
   act,
   dayText,
   Fact,
@@ -196,8 +197,9 @@ const StockVehiclePage = ({
     onSelect: ask(which),
   });
   const deal = row?.status === "reserved" ? (load.data?.deal ?? null) : null;
+  const sketch = useDrawing(tab);
   const step = nextStepOn(
-    tab,
+    sketch.isDrawing,
     !has("deals")
       ? { label: "Masraf ekle", isWrite: true, onClick: ask("expense") }
       : deal !== null
@@ -220,6 +222,7 @@ const StockVehiclePage = ({
                 row.title,
                 kmText(row.km),
                 `${String(row.stock_days)}. gün`,
+                moneyText(row.list_price),
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -328,6 +331,7 @@ const StockVehiclePage = ({
                   vehicle={row.vehicle}
                   round={round}
                   title="Hasar ve boya"
+                  {...sketch}
                   onChanged={changed}
                 />
               ),
@@ -406,7 +410,10 @@ const StockVehiclePage = ({
             },
           }}
           onClose={close}
-          onSaved={(saved) => land({ view: "deal", id: saved, isNew: true })}
+          onSaved={(saved) => {
+            close();
+            land({ view: "deal", id: saved, isNew: true });
+          }}
         />
       ) : shown === "return" ? (
         <ReturnDialog vehicle={row} onClose={close} onSaved={changed} />
@@ -418,7 +425,7 @@ const StockVehiclePage = ({
           onClose={close}
           onConfirm={async () => {
             await call("stock.vehicle:remove", { id, version: row.version });
-            land({ view: "stock" });
+            land({ view: "stock" }, "replace");
             toast.success(`${row.plate} silindi.`);
           }}
         />

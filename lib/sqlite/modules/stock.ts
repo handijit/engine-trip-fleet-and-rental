@@ -191,7 +191,8 @@ const stockRecord = (
   return {
     list: record.list,
     get: record.get,
-    save: ({ id: stockId, version, values }, previous) => {
+    asks: true,
+    save: ({ id: stockId, version, values, accept = [] }, previous) => {
       if (
         previous !== null &&
         !["in_stock", "reserved"].includes(previous["status"] as string)
@@ -322,6 +323,7 @@ const stockRecord = (
           method: paidFrom,
           description: `Araç alışı ${plate}`,
           allocate: [{ movementId: bought.id, amount: bought.amount }],
+          accept,
         });
       if (stockId === null && given("appraisal") !== null)
         appraisals.accept(given("appraisal") as string, objectId);

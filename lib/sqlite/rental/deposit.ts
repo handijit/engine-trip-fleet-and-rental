@@ -3,7 +3,7 @@ import {
   VEHICLE,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 
-import { isUnderRegulation, rentBasis } from "../contracts";
+import { depositBasis, isUnderRegulation } from "../contracts";
 import type { ContractRow, Contracts } from "../contracts";
 import { money } from "../money";
 import type { TripWorld } from "../world";
@@ -26,7 +26,7 @@ const depositAskedOf = (
     .record(VEHICLE.id)
     .get((line as { vehicle_id: string }).vehicle_id);
   return askedDeposit({
-    ...rentBasis(contract),
+    ...depositBasis(contract),
     isRegulated: isUnderRegulation(contract),
     asked: (classOf(world, vehicle?.["vehicle_class"] as string)[
       "deposit_amount"

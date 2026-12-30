@@ -21,13 +21,62 @@ const byAccount = (column: string): string => `${column} IN (
 const byVehicle = (column: string): string =>
   `${column} IN (SELECT sv.id FROM trip_vehicle sv WHERE ${hasWord("sv.search")})`;
 /**
- * A contract `t` with the word in its code, its renter, its vehicle or one it had before a swap. The
- * few renters, vehicles and swaps are found first; the contracts are then told out of one index.
+ * The vehicles with the word that were ever rented, by a step along the lines' index from one to the
+ * next: a dealer's thousands in stock are not looked at.
  */
-const CONTRACT_HAS = `${byVehicle("t.vehicle_id")} OR ${byAccount("t.account_id")} OR ${hasWord("t.search")}
-  OR t.id IN (SELECT sl.contract_id FROM trip_rental_line sw
-    CROSS JOIN trip_rental_line sl ON sl.contract_id = sw.contract_id
-    WHERE sw.swapped_from_id IS NOT NULL AND sl.deleted_at IS NULL AND ${byVehicle("sl.vehicle_id")})`;
+const RENTED_VEHICLES = `WITH RECURSIVE rented (id) AS (
+    SELECT MIN(vehicle_id) FROM trip_rental_line
+    UNION ALL
+    SELECT (SELECT MIN(sl.vehicle_id) FROM trip_rental_line sl WHERE sl.vehicle_id > rented.id)
+    FROM rented WHERE rented.id IS NOT NULL)
+  SELECT sv.id AS id FROM rented CROSS JOIN trip_vehicle sv ON sv.id = rented.id
+  WHERE ${hasWord("sv.search")}`;
+const RENTERS = `SELECT sa.id AS id FROM party_account sa JOIN party_contact sc ON sc.id = sa.contact_id
+  WHERE ${hasWord("sc.search")}`;
+/** The contracts that had a vehicle with the word before or after a swap. */
+const SWAPPED = `SELECT DISTINCT sl.contract_id AS id FROM trip_rental_line sw
+  CROSS JOIN trip_rental_line sl ON sl.contract_id = sw.contract_id
+  CROSS JOIN trip_vehicle sv ON sv.id = sl.vehicle_id
+  WHERE sw.swapped_from_id IS NOT NULL AND sl.deleted_at IS NULL AND ${hasWord("sv.search")}`;
+/** What stands in for the test of one word until it is known where the word is. */
+const WORD = "word(?)";
+
+/**
+ * Contracts `t` with every word in their code, their renter, their vehicle or one they had before a
+ * swap. The few renters, vehicles and swaps of a word are found first, and a place without any is
+ * left out: a hundred thousand contracts are then told out of one index by what is there.
+ */
+const contractsWith = (db: SqlConnection, text: string): Clause => {
+  const places = [
+    ["t.vehicle_id", db.prepare(RENTED_VEHICLES)],
+    ["t.account_id", db.prepare(RENTERS)],
+    ["t.id", db.prepare(SWAPPED)],
+  ] as const;
+  const { sql, params } = searchOver([WORD], text);
+  const bound: string[] = [];
+  let at = 0;
+  const found = sql.replaceAll(WORD, () => {
+    const pattern = params[at++] as string;
+    bound.push(pattern);
+    const tests = [hasWord("t.search")];
+    for (const [column, having] of places) {
+      const ids = (having.all(pattern) as { id: string }[]).map(({ id }) => id);
+      if (ids.length === 0) continue;
+      tests.push(`${column} IN (SELECT value FROM json_each(?))`);
+      bound.push(JSON.stringify(ids));
+    }
+    return `(${tests.join(" OR ")})`;
+  });
+  return { sql: found, params: bound };
+};
+
+/**
+ * A sale `t` of a stock vehicle `s` with the word in its vehicle, its code or its buyer. A vehicle
+ * has hardly more than one sale, so its words are read by the sale; the buyers are found first.
+ */
+const DEAL_HAS = `(SELECT ${hasWord("sv.search")} FROM trip_vehicle sv
+    WHERE sv.object_id = s.object_id AND sv.deleted_at IS NULL)
+  OR ${hasWord("t.search")} OR ${byAccount("t.buyer_account_id")}`;
 
 /**
  * The charges' own texts with the word. A gate's name stands in thousands of rows: each text is
@@ -50,7 +99,7 @@ const newestContracts = (
 ): readonly string[] => {
   const { sql, params } = allOf([
     { sql: "t.deleted_at IS NULL", params: [] },
-    searchOver([CONTRACT_HAS], text),
+    contractsWith(db, text),
   ]);
   return (
     db
@@ -67,15 +116,15 @@ const newestContracts = (
  * each an SQL test of one word, which its every `?` is bound to. The texts are not joined row by
  * row, which a hundred thousand rows feel at every key.
  */
-const searchIn = (
-  parts: readonly string[]
+const searchBy = (
+  clauseOf: (text: string) => Clause
 ): {
   readonly filter: Readonly<Record<string, (value: unknown) => Clause>>;
   readonly list: (list: RecordService["list"]) => RecordService["list"];
 } => ({
   filter: {
     [TEXT]: (value: unknown) =>
-      searchOver(parts, (value as readonly string[]).join(" ")),
+      clauseOf((value as readonly string[]).join(" ")),
   },
   list:
     (list: RecordService["list"]): RecordService["list"] =>
@@ -86,6 +135,11 @@ const searchIn = (
         filters: search === "" ? filters : { ...filters, [TEXT]: [search] },
       }),
 });
+const searchIn = (parts: readonly string[]): ReturnType<typeof searchBy> =>
+  searchBy((text) => searchOver(parts, text));
+/** The search of the contracts' own list. */
+const contractSearch = (db: SqlConnection): ReturnType<typeof searchBy> =>
+  searchBy((text) => contractsWith(db, text));
 
 const VEHICLE_HAS = byVehicle("t.vehicle_id");
 /** The lines of the rentals whose code has the word. */
@@ -160,4 +214,11 @@ const chargeSearch = (db: SqlConnection): ReturnType<typeof searchIn> => {
   };
 };
 
-export { chargeSearch, CONTRACT_HAS, EVERY_ROW, newestContracts, searchIn };
+export {
+  chargeSearch,
+  contractSearch,
+  DEAL_HAS,
+  EVERY_ROW,
+  newestContracts,
+  searchIn,
+};

@@ -1,8 +1,8 @@
-import { formatMoney } from "@handijitcom/app-kit";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
 import {
   BAR_FILTERS,
+  STOCK_OWNERSHIPS,
   STOCK_STATUS_TONES,
   STOCK_STATUSES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
@@ -10,7 +10,8 @@ import { StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
-import { kmText, labelIn, moneyText } from "../kit";
+import { dayText, kmText, labelIn } from "../kit";
+import { moneyColumn } from "../parts/columns";
 import { listTab, TabbedList } from "../parts/list";
 import { Rules } from "../parts/panel";
 import type { Route, StockTab } from "../routes";
@@ -27,6 +28,10 @@ type StockRow = {
   readonly cost: number;
   readonly stock_days: number;
   readonly status: string;
+  readonly ownership: string;
+  readonly acquired_on: string;
+  readonly color: string | null;
+  readonly location: string | null;
   readonly is_aging: boolean;
   readonly is_file_missing: boolean;
 };
@@ -36,7 +41,8 @@ type StockList = Exclude<StockTab, "rules">;
 const ACTIVE = ["in_stock", "reserved"];
 const FILTERS: Readonly<Record<StockList, Readonly<Record<string, unknown>>>> =
   {
-    in_stock: BAR_FILTERS.inStock,
+    in_stock: { status: ["in_stock"] },
+    standing: BAR_FILTERS.inStock,
     reserved: { status: ["reserved"] },
     consignment: { ownership: ["consignment"], status: ACTIVE },
     partnership: { ownership: ["partnership"], status: ACTIVE },
@@ -45,6 +51,7 @@ const FILTERS: Readonly<Record<StockList, Readonly<Record<string, unknown>>>> =
   };
 const LABELS: Readonly<Record<StockList, string>> = {
   in_stock: "Satışta",
+  standing: "Stoktaki",
   reserved: "Kaporalı",
   consignment: "Konsinye",
   partnership: "Ortaklı",
@@ -78,11 +85,15 @@ const COLUMNS: readonly DataTableColumn<StockRow>[] = [
     label: "Araç",
     render: (row) => row.title,
   },
+  moneyColumn("list_price", "Liste fiyatı", (row) => row.list_price),
+  moneyColumn("cost", "Maliyet", (row) => row.cost),
   {
-    key: "km",
-    label: "Km",
-    isNumeric: true,
-    render: (row) => kmText(row.km) ?? "–",
+    key: "status",
+    label: "Durum",
+    render: (row) => {
+      const { label, tone } = stockBadge(row);
+      return <StatusBadge tone={tone}>{label}</StatusBadge>;
+    },
   },
   {
     key: "stock_days",
@@ -91,24 +102,26 @@ const COLUMNS: readonly DataTableColumn<StockRow>[] = [
     render: (row) => row.stock_days,
   },
   {
-    key: "cost",
-    label: "Maliyet",
-    isMoney: true,
-    render: (row) => formatMoney(row.cost as never),
+    key: "km",
+    label: "Km",
+    isNumeric: true,
+    render: (row) => kmText(row.km) ?? "–",
   },
   {
-    key: "list_price",
-    label: "Liste fiyatı",
-    isMoney: true,
-    render: (row) => moneyText(row.list_price) ?? "–",
+    key: "ownership",
+    label: "Sahiplik",
+    render: (row) => labelIn(STOCK_OWNERSHIPS, row.ownership) ?? "–",
   },
   {
-    key: "status",
-    label: "Durum",
-    render: (row) => {
-      const { label, tone } = stockBadge(row);
-      return <StatusBadge tone={tone}>{label}</StatusBadge>;
-    },
+    key: "acquired_on",
+    label: "Alış günü",
+    render: (row) => dayText(row.acquired_on) ?? "–",
+  },
+  { key: "color", label: "Renk", render: (row) => row.color ?? "–" },
+  {
+    key: "location",
+    label: "Sergi yeri",
+    render: (row) => row.location ?? "–",
   },
 ];
 
@@ -145,7 +158,8 @@ const StockPage = ({ tab }: { readonly tab?: StockTab }): ReactElement => {
         feed("csv", "Stok listesini kaydet (Excel, CSV)"),
         feed("xml", "Stok listesini kaydet (XML)"),
       ]}
-      tabs={TABS.map((id) =>
+      // What Bugün and the bottom bar open beside the usual tabs stands while it is open.
+      tabs={TABS.filter((id) => id !== "standing" || tab === id).map((id) =>
         listTab<StockRow>({
           id,
           label: LABELS[id],
@@ -158,7 +172,7 @@ const StockPage = ({ tab }: { readonly tab?: StockTab }): ReactElement => {
           onOpen: (row) =>
             navigation.navigate({ view: "stock-vehicle", id: row.id }),
           empty:
-            id === "in_stock" || id === "all"
+            id === "in_stock" || id === "standing" || id === "all"
               ? {
                   title: `Henüz ${lower("stockVehicle")} yok.`,
                   description:

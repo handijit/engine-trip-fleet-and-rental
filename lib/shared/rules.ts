@@ -29,6 +29,14 @@ export {
 } from "./rules/consumer";
 export type { Cover, CoverKind } from "./rules/cover";
 export { hasDeductible, isCoverAllowed } from "./rules/cover";
+export type { DiscountShown, JobDiscount } from "./rules/discount";
+export { discountName, discountShown } from "./rules/discount";
+export type { Installment } from "./rules/installments";
+export {
+  installmentsOf,
+  installmentsTotal,
+  installmentsWithin,
+} from "./rules/installments";
 export type { DealShare, DealTerms, VehicleAge } from "./rules/deal";
 export {
   distribute,

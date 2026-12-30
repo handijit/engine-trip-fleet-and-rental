@@ -89,13 +89,14 @@ const PAYMENT = defineRecord({
   title: "number",
   list: {
     columns: [
-      { field: "number", sortable: false },
-      { field: "date" },
       { field: "party_name", sortable: false },
-      { field: "movement_kind", sortable: false, priority: 2 },
-      { field: "method", sortable: false, priority: 1 },
-      { field: "description", sortable: false, priority: 3 },
+      { field: "movement_kind", sortable: false },
+      { field: "description", sortable: false },
       { field: "amount", sortable: false },
+      { field: "method", sortable: false },
+      { field: "account_name", sortable: false },
+      { field: "date" },
+      { field: "number", sortable: false },
     ],
     defaultSort: { field: "date", direction: "desc" },
     filters: [
@@ -152,7 +153,8 @@ const DEPOSIT = defineRecord({
       scale: "kurus",
       readOnly: true,
     },
-    left: { kind: "number", label: "Kalan", scale: "kurus", readOnly: true },
+    left: { kind: "number", label: "Tutulan", scale: "kurus", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
     hold_ref: { kind: "text", label: "Provizyon no", readOnly: true },
     hold_expires_on: {
       kind: "date",
@@ -170,14 +172,16 @@ const DEPOSIT = defineRecord({
   title: "reference",
   list: {
     columns: [
-      { field: "taken_on" },
       { field: "party_name", sortable: false },
       { field: "reference", sortable: false },
-      { field: "deposit_kind", sortable: false, priority: 2 },
-      { field: "state", sortable: false },
-      { field: "hold_expires_on", sortable: false, priority: 3 },
       { field: "amount", sortable: false },
-      { field: "left", sortable: false, priority: 1 },
+      { field: "captured", sortable: false },
+      { field: "left", sortable: false },
+      { field: "state", sortable: false },
+      { field: "deposit_kind", sortable: false },
+      { field: "taken_on" },
+      { field: "hold_expires_on", sortable: false },
+      { field: "phone", sortable: false },
     ],
     defaultSort: { field: "taken_on", direction: "desc" },
     filters: [
@@ -195,6 +199,7 @@ const DEPOSIT = defineRecord({
     columns: [
       "taken_on",
       "party_name",
+      "phone",
       "reference",
       "deposit_kind",
       "state",

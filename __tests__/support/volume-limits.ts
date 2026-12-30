@@ -1,6 +1,4 @@
 // What a large file is held to: each a name, the most milliseconds and what is asked.
-import { performance } from "node:perf_hooks";
-
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 import { ALL_RECORDS } from "@handijitcom/engine-trip-fleet-and-rental";
@@ -15,21 +13,28 @@ const say = (text: string): void => {
   process.stdout.write(`${text}\n`);
 };
 
+/**
+ * What a piece of work takes of this thread, in milliseconds. The engine reads its file on the same
+ * thread, so other work of the machine is not counted as the engine's.
+ */
+const workOf = (run: () => unknown): number => {
+  const before = process.threadCpuUsage();
+  run();
+  const { user, system } = process.threadCpuUsage(before);
+  return (user + system) / 1_000;
+};
+
 /** The names of those over their limit. */
 const slowOf = (limits: readonly Limit[]): string[] =>
   limits
     .filter(([name, limit, run]) => {
-      const times = [0, 1, 2].map(() => {
-        const at = performance.now();
-        run();
-        return performance.now() - at;
-      });
-      // The first read also fills the page cache: it is printed, the middle one is held to the limit.
-      const middle = [...times].sort((a, b) => a - b)[1] as number;
+      const times = [0, 1, 2].map(() => workOf(run));
+      // A busy machine only makes a core slower: the least of them is nearest to the work itself.
+      const least = Math.min(...times);
       say(
         `${name}: ${times.map((time) => time.toFixed(1)).join(" / ")} ms (${String(limit)})`
       );
-      return middle > limit;
+      return least > limit;
     })
     .map(([name]) => name);
 
@@ -76,4 +81,4 @@ const everyList = (trip: Trip): Limit[] =>
   );
 
 export type { Limit };
-export { everyList, LIST_MS, say, slowOf };
+export { everyList, LIST_MS, say, slowOf, workOf };

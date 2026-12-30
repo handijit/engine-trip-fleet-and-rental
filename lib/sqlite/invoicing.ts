@@ -46,7 +46,10 @@ const invoiceLine = (
   };
 };
 
-/** What standing invoices already say of a record, drafts among them unless only the issued count. */
+/**
+ * What standing invoices already say of a record, drafts among them unless only the issued count.
+ * The discount of an invoice is of the record's own lines alone, whatever else is charged on it.
+ */
 const invoicedOf = (
   { services: { documents, invoices } }: Pick<TripWorld, "services">,
   origin: SourceRef,
@@ -55,9 +58,16 @@ const invoicedOf = (
   invoices
     .liveInvoices({ origin: origin as RecordRef })
     .filter(({ finalizedAt }) => !isIssuedOnly || finalizedAt !== null)
-    .flatMap(({ id }) => (documents.get(id) as CommercialDocument).lines)
-    .filter((line) => line.origin?.id === origin.id)
-    .reduce((sum, line) => sum + line.payableAmount, 0);
+    .reduce((whole, { id }) => {
+      const { lines, totals } = documents.get(id) as CommercialDocument;
+      const own = lines.filter((line) => line.origin?.id === origin.id);
+      return own.length === 0
+        ? whole
+        : own.reduce(
+            (sum, line) => sum + line.payableAmount + line.allocatedDiscount,
+            whole - totals.documentDiscount
+          );
+    }, 0);
 
 /**
  * Which of the charges stand on a live invoice, by the package's own rule (a cancelled invoice and
@@ -110,13 +120,14 @@ const draftInvoice = (
   { clock, deposits, services }: TripWorld,
   ref: SourceRef
 ): { readonly id: string; readonly version: number } | null => {
-  const { account, lines } = deposits.sourceOf(ref).invoice(ref.id);
+  const { account, lines, discount } = deposits.sourceOf(ref).invoice(ref.id);
   if (lines.length === 0) return null;
   const { id, version } = services.documents.createDraft({
     type: SALES_INVOICE,
     date: clock.today(),
     accountId: account,
     pricesIncludeVat: true,
+    documentDiscount: discount ?? null,
     lines: [...lines],
   });
   return { id, version };

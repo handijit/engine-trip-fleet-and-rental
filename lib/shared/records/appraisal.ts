@@ -87,7 +87,9 @@ const APPRAISAL = defineRecord({
     },
     note: { kind: "text", label: "Not", multiline: true, maxLength: 500 },
     title: { kind: "text", label: "Araç", readOnly: true },
-    customer_name: { kind: "text", label: "Sahibinin adı", readOnly: true },
+    customer_name: { kind: "text", label: "Kimden", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
+    appraised_on: { kind: "date", label: "Değerlendirildi", readOnly: true },
     state: {
       kind: "choice",
       label: "Durum",
@@ -100,14 +102,18 @@ const APPRAISAL = defineRecord({
   title: "title",
   list: {
     columns: [
-      { field: "code", priority: 3 },
-      { field: "title", sortable: false },
       { field: "plate" },
-      { field: "customer_name", sortable: false, priority: 2 },
-      { field: "purpose", sortable: false, priority: 1 },
+      { field: "title", sortable: false },
+      { field: "customer_name", sortable: false },
+      { field: "asked_price", sortable: false },
       { field: "offered_price" },
-      { field: "valid_until" },
       { field: "state", sortable: false },
+      { field: "purpose", sortable: false },
+      { field: "km", sortable: false },
+      { field: "appraised_on", sortable: false },
+      { field: "valid_until" },
+      { field: "phone", sortable: false },
+      { field: "code" },
     ],
     defaultSort: { field: "valid_until", direction: "desc" },
     filters: [
@@ -126,6 +132,7 @@ const APPRAISAL = defineRecord({
     columns: [
       "code",
       "customer_name",
+      "phone",
       "purpose",
       "plate",
       "make",

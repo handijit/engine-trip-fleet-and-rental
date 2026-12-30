@@ -40,17 +40,16 @@ const submit = (dialog: HTMLElement): void => {
   fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
 };
 
-it("a list opened without a tab stands on the first tab that has rows", async () => {
+it("a list opened without a tab stands on its first tab, empty or not", async () => {
   const rental = openRental();
   rental.customer("Demir Ltd.", { kind: "company" });
   show({ ...rental, program: PROGRAM }, { view: "customers" } as Route);
-  await waitFor(() =>
-    expect(
-      screen
-        .getByRole("tab", { name: /^Kurumsal/ })
-        .getAttribute("aria-selected")
-    ).toBe("true")
-  );
+  // The other tab says that it has one; it is not opened by itself.
+  const company = await screen.findByRole("tab", { name: /^Kurumsal.*1/ });
+  const [first] = screen.getAllByRole("tab");
+  expect(first?.getAttribute("aria-selected")).toBe("true");
+  expect(await screen.findByText(/^Bu sekmede .* yok\.$/)).toBeTruthy();
+  fireEvent.click(company);
   expect(await screen.findByText("Demir Ltd.")).toBeTruthy();
 });
 
@@ -183,9 +182,9 @@ it("a phone already on a card is said before the new card is saved, and that car
   await waitFor(() =>
     expect(screen.queryByTestId("record-dialog-customer")).toBeNull()
   );
-  expect(screen.getByRole("combobox", { name: /Alıcı/ }).textContent).toContain(
-    "Ali Kara"
-  );
+  expect(
+    screen.getByRole<HTMLInputElement>("combobox", { name: /Alıcı/ }).value
+  ).toContain("Ali Kara");
   expect(gallery.list("party.account").total).toBe(1);
 });
 
@@ -218,9 +217,9 @@ it("a vehicle taken in part payment is written from inside the sale", async () =
   expect(gallery.list("stock.appraisal").rows).toMatchObject([
     { customer: buyer.id, purpose: "tradein", offered_price: tl(300_000) },
   ]);
-  expect(screen.getByRole("combobox", { name: /Takas/ }).textContent).toContain(
-    "34 TKS 09"
-  );
+  expect(
+    screen.getByRole<HTMLInputElement>("combobox", { name: /Takas/ }).value
+  ).toContain("34 TKS 09");
 });
 
 it("nothing asks for a reason it does not need", async () => {

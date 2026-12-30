@@ -28,10 +28,11 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import { z } from "zod";
 
-import { accountName } from "../account";
+import { accountName, accountPhone } from "../account";
 import { buyerOf, cardOf } from "../card-name";
 import { HELD } from "../deposits";
-import { day, id, kurus, nothing, reason } from "../input";
+import { discounted, discountInput } from "../discount";
+import { accept, day, id, kurus, nothing, reason } from "../input";
 import { draftInvoice, SALES_INVOICE } from "../invoicing";
 import { DEPOSIT_KINDS, PAY_METHODS } from "../money-source";
 import type { DepositRules, SourceRef } from "../money-source";
@@ -119,7 +120,7 @@ const depositRecord = (world: TripWorld): RecordService => {
     table: TRIP_TABLE.deposit,
     select:
       () => `t.account_id AS customer, ${accountName("t.account_id")} AS party_name,
-      t.source_type AS source_type, t.source_id AS source_id,
+      ${accountPhone("t.account_id")} AS phone, t.source_type AS source_type, t.source_id AS source_id,
       t.taken_on AS taken_on, t.kind AS deposit_kind, t.amount AS amount,
       t.captured AS captured,
       CASE WHEN t.status IN ('held','partly_captured') THEN t.amount - t.captured ELSE 0 END AS "left",
@@ -312,6 +313,7 @@ const billingModule = (
       data.db
         .prepare(
           `SELECT t.id AS id, t.source_type AS type, t.source_id AS source, t.hold_expires_on AS ends,
+             t.amount - t.captured AS amount,
              ${accountName("t.account_id")} AS name
            FROM trip_deposit t WHERE t.deleted_at IS NULL AND t.status IN (${HELD.map(() => "?").join(",")})
            ORDER BY t.created_at`
@@ -321,9 +323,10 @@ const billingModule = (
         type: string;
         source: string;
         ends: string | null;
+        amount: number;
         name: string;
       }[]
-    ).flatMap(({ id: deposit, type, source: record, ends, name }) => {
+    ).flatMap(({ id: deposit, type, source: record, ends, name, amount }) => {
       const from = deposits.sourceOf({ type, id: record });
       const back = (from.deposit as DepositRules).backOn(record);
       const isEnding = ends !== null && ends <= addDays(today, HOLD_WARN_DAYS);
@@ -340,6 +343,7 @@ const billingModule = (
               : back < today
                 ? `Teminatın iade süresi geçti (${dayText(back)})`
                 : `Teminat en geç ${dayText(back)} iade edilir`,
+          amount,
           // The day that comes first: the deposit's own, or the card hold's.
           due: [back, ends].filter((day) => day !== null).sort()[0] as string,
         },
@@ -352,16 +356,28 @@ const billingModule = (
     ...bridge(DEPOSIT, depositRecord(world)),
     ...bridge(INVOICE, invoiceRecord as unknown as RecordService),
     ...operationTable(operations, "billing", {
+      // What a discount being typed comes to, before it is saved.
+      "billing.discounted": operation({
+        input: z.object({
+          total: z.number().int().min(0),
+          discount: discountInput,
+        }),
+        run: ({ total, discount }) => {
+          const { net, columns } = discounted(total, discount, true);
+          return { net, amount: columns.discount_amount };
+        },
+      }),
       "billing.collect": operation({
         input: z.object({
           customer: id.nullable().default(null),
           source: source.nullable().default(null),
           amount: kurus,
           method,
+          accept,
         }),
         write: true,
-        run: ({ customer, source: ref, amount, method: how }) =>
-          paperOf(collect({ customer, amount, how, ref })),
+        run: ({ customer, source: ref, amount, method: how, accept: yes }) =>
+          paperOf(collect({ customer, amount, how, ref, accept: yes })),
       }),
       // What we owe: a supplier, a seller, a partner, a customer's money that goes back.
       "billing.pay": operation({
@@ -370,11 +386,14 @@ const billingModule = (
           amount: kurus,
           method: z.enum(["cash", "wire_transfer"]),
           note: z.string().trim().max(200).default(""),
+          accept,
         }),
         write: true,
-        run: ({ customer, amount, method: how, note }) => {
+        run: ({ customer, amount, method: how, note, accept: yes }) => {
           needCustomer(customer);
-          return paperOf(payments.pay({ customer, amount, how, note }));
+          return paperOf(
+            payments.pay({ customer, amount, how, note, accept: yes })
+          );
         },
       }),
       "billing.payment.detail": operation({
@@ -470,16 +489,19 @@ const billingModule = (
         input: z.object({
           deposit: id,
           method: z.enum(["cash", "wire_transfer"]).nullable().default(null),
+          accept,
         }),
         write: true,
-        run: ({ deposit, method: how }) => {
+        run: ({ deposit, method: how, accept: yes }) => {
           if (deposits.need(deposit).kind === "card_hold")
             throw tripError(
               "WRONG_STATUS",
               "Kart provizyonu iade edilmez, serbest bırakılır."
             );
           return {
-            paper: paperOf(deposits.giveBack(deposit, how).movement as string),
+            paper: paperOf(
+              deposits.giveBack(deposit, how, yes).movement as string
+            ),
           };
         },
       }),
@@ -560,12 +582,6 @@ const billingModule = (
           return {
             id: issued.id,
             number: issued.number,
-            /** Said once it is issued: the invoice itself is sent from elsewhere. */
-            isEInvoicePayer:
-              world.program.isModuleOn("rental") &&
-              issued.accountId !== null &&
-              world.record(CUSTOMER.id).get(issued.accountId)?.["e_invoice"] ===
-                true,
           };
         },
       }),
@@ -620,6 +636,13 @@ const billingModule = (
             ...invoiceRow(document),
             origins: originsOf(invoice),
             related: invoices.related(invoice),
+            /** Said on the draft: the invoice itself is sent from elsewhere. */
+            isEInvoicePayer:
+              world.program.isModuleOn("rental") &&
+              document.accountId !== null &&
+              world.record(CUSTOMER.id).get(document.accountId)?.[
+                "e_invoice"
+              ] === true,
           };
         },
       }),
@@ -672,6 +695,7 @@ const billingModule = (
                   )
                   .default([]),
                 note: z.string().nullable().default(null),
+                accept,
               })
             )
             .min(1),

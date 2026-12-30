@@ -87,7 +87,8 @@ it("is given by what came out, and taken back", async () => {
   const [paper] = await screen.findAllByText(code);
   fireEvent.click(paper as HTMLElement);
   await screen.findByRole("button", { name: "Teslim belgesini yazdır" });
-  await screen.findByText("Bekliyor");
+  // Bugün, behind the rental's tab, says it of its own lines too.
+  await within(await screen.findByTestId("rental")).findByText("Bekliyor");
   const open = async (): Promise<HTMLElement> => {
     fireEvent.click(
       screen.getByRole("button", { name: "Teslim belgesini yazdır" })
@@ -121,7 +122,9 @@ it("is given by what came out, and taken back", async () => {
   await waitFor(() => expect(files).toHaveLength(1));
   await close(first);
   expect(givenAs()).toBe("");
-  expect(screen.getByText("Bekliyor")).toBeTruthy();
+  expect(
+    within(screen.getByTestId("rental")).getByText("Bekliyor")
+  ).toBeTruthy();
 
   const second = await open();
   press(second, "Yazdır");
@@ -130,7 +133,7 @@ it("is given by what came out, and taken back", async () => {
   expect(screen.queryByRole("button", { name: "İmzalat" })).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Verilmedi say" }));
-  await screen.findByText("Bekliyor");
+  await within(screen.getByTestId("rental")).findByText("Bekliyor");
   expect(givenAs()).toBe("");
   const third = await open();
   press(third, "PDF kaydet");

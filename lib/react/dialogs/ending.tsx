@@ -1,6 +1,5 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import type { FormRead } from "@handijitcom/app-kit/react";
-import { useFormSave } from "@handijitcom/app-kit/program-react";
+import type { AcceptedAnswers, FormRead } from "@handijitcom/app-kit/react";
 import {
   Alert,
   ChipGroup,
@@ -11,7 +10,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { MoneyField, moneyText, TextField } from "../kit";
+import { MoneyField, moneyText, TextField, useAskedSave } from "../kit";
 
 type Left = "given" | "kept";
 const LEFT: readonly { readonly value: Left; readonly label: string }[] = [
@@ -25,7 +24,7 @@ type Ended = {
   readonly reason: string;
   readonly cut: number;
   readonly giveBack: boolean;
-};
+} & AcceptedAnswers;
 
 /**
  * A record that ends without its vehicle being given, or a delivery written by mistake: why, when
@@ -63,7 +62,7 @@ const EndingDialog = ({
   const [reason, setReason] = useState("");
   const [kept, setKept] = useState<number | null>(null);
   const [left, setLeft] = useState<Left | null>(null);
-  const save = useFormSave([
+  const save = useAskedSave([
     "reason",
     "left",
     ...(cut === undefined ? [] : [cut.field]),
@@ -81,7 +80,13 @@ const EndingDialog = ({
       error={save.error}
       onSubmit={async () => {
         await save.run(
-          () => onEnd({ reason, cut: kept ?? 0, giveBack: left === "given" }),
+          (yes) =>
+            onEnd({
+              reason,
+              cut: kept ?? 0,
+              giveBack: left === "given",
+              ...yes,
+            }),
           rest > 0 && left === null
             ? [{ field: "left", message: "Paranın ne olduğunu seçin." }]
             : []

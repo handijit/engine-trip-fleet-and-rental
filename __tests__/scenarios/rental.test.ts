@@ -186,7 +186,7 @@ describe("a rental from its reservation to its closing (S01)", () => {
     });
     expect(rental.balance(veli)).toBe(0);
     expect(rental.list("rental.contract", { search: code }).rows).toMatchObject(
-      [{ state: "closed", open_amount: 0, party_name: "Veli Kaya" }]
+      [{ state: "closed", left: 0, party_name: "Veli Kaya" }]
     );
   });
 });

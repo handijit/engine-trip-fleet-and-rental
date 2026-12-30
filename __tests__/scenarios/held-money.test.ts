@@ -107,7 +107,7 @@ describe("the kapora of another record", () => {
     const booked = reservation();
     const { code } = rental.get("rental.reservation", booked.id);
     expect(said(pay(booked, 2_000))).toContain(
-      `Demir Ltd. adlı müşteriden, ${String(code)} numaralı rezervasyon (Ekonomi, 10.01.2027 12:00 – 12.01.2027 12:00) için 2.000,00 TL`
+      `adlı müşteriden (0532 155 00 02), ${String(code)} numaralı rezervasyon (Ekonomi, 10.01.2027 12:00 – 12.01.2027 12:00) için 2.000,00 TL`
     );
     // A vehicle already put aside is named itself.
     expect(

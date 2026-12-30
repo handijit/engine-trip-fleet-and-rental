@@ -1,4 +1,8 @@
+import type { JobDiscount } from "@handijitcom/engine-trip-fleet-and-rental";
+
 import type { Named } from "../kit";
+import { discountOfRow } from "../parts/discount";
+import type { DiscountCells } from "../parts/discount";
 import type { RentalStart } from "../routes";
 import { firstRange } from "./ask";
 import type { Driver } from "./drivers";
@@ -26,6 +30,8 @@ type Draft = {
   /** The dates a short rental's typed total is of. */
   readonly totalOf: { readonly startsAt: string; readonly endsAt: string };
   readonly manualReason: string;
+  /** Taken off the whole of the price above. */
+  readonly discount: JobDiscount | null;
   readonly kmLimitMode: "daily" | "total" | "unlimited";
   readonly kmLimit: number | null;
   readonly extraKmPrice: number | null;
@@ -55,6 +61,7 @@ const EMPTY: Draft = {
   total: null,
   totalOf: { startsAt: "", endsAt: "" },
   manualReason: "",
+  discount: null,
   kmLimitMode: "daily",
   kmLimit: null,
   extraKmPrice: null,
@@ -80,7 +87,7 @@ const draftFromStart = (start: RentalStart | undefined): Draft => ({
   vehicle: start?.vehicle ?? null,
 });
 
-type Booking = {
+type Booking = DiscountCells & {
   readonly id: string;
   readonly pickup_at: string;
   readonly return_at: string;
@@ -100,6 +107,7 @@ const draftFromReservation = (booking: Booking): Draft => ({
   vehicle: booking.vehicle,
   pickupPlace: booking.pickup_place ?? "",
   returnPlace: booking.return_place ?? "",
+  discount: discountOfRow(booking).discount,
 });
 
 /** A contract whose vehicle is not given yet, opened again. */
@@ -120,9 +128,10 @@ const draftFromRental = (rental: Rental, vehicleClass: string): Draft => ({
     rental.price.extras.map(({ extra, qty }) => [extra, qty])
   ),
   total:
-    rental.kind === "long_term" || rental.isPriceManual ? rental.total : null,
+    rental.kind === "long_term" || rental.isPriceManual ? rental.gross : null,
   totalOf: { startsAt: rental.startsAt, endsAt: rental.endsAt },
   manualReason: rental.manualReason,
+  discount: rental.discount,
   kmLimitMode: rental.kmLimitMode,
   kmLimit: rental.kmLimit,
   extraKmPrice: rental.extraKmPrice,

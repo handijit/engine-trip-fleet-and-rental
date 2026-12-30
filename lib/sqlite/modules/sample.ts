@@ -1,3 +1,4 @@
+import type { Kurus } from "@handijitcom/decimal";
 import { moduleTables, sampleOps } from "@handijitcom/engine-kit/sqlite";
 import { SAMPLE_CHANNELS } from "@handijitcom/engine-kit";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -81,6 +82,18 @@ const sampleModule = (
       isTillNew: () =>
         data.db.prepare("SELECT 1 FROM treasury_session LIMIT 1").get() ===
         undefined,
+      openBank: (balance, day) => {
+        const { treasury } = services;
+        if (treasury.defaultAccount({ method: "wire_transfer" }) !== null)
+          return;
+        treasury.createAccount({
+          kind: "bank",
+          name: "Banka",
+          allowNegative: true,
+          openingBalance: balance as Kurus,
+          openingDate: day,
+        });
+      },
       withoutPapers: (work) => {
         hooks.papers.isAsked = false;
         try {

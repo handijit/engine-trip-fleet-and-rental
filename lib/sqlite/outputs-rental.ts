@@ -12,10 +12,12 @@ import {
   DRIVER_ROLES,
   FUELS,
   GALLERY_PRIVACY,
+  discountShown,
   GEARS,
   generalTerms,
   ID_KINDS,
   minDailyKm,
+  OUTPUT_NAMES,
   PICKUP_TERMS,
   RENTAL_PRIVACY,
   RESERVATION,
@@ -28,7 +30,14 @@ import type { TermsBasis } from "@handijitcom/engine-trip-fleet-and-rental";
 
 import type { Charges } from "./charges";
 import { rentalCompany } from "./company";
-import { finalSlip, isUnderRegulation, rentBasis } from "./contracts";
+import {
+  finalSlip,
+  grossOf,
+  isUnderRegulation,
+  rentBasis,
+  shownDiscount,
+} from "./contracts";
+import { columnsOf, discountOf } from "./discount";
 import type { ContractRow, Contracts, HandoverRow, LineRow } from "./contracts";
 import { money, unitPriceText } from "./money";
 import { labelOf } from "./modules/stock";
@@ -88,6 +97,10 @@ const registerPrivacyOutput = ({
   outputs.register({
     code: "privacy-notice",
     layouts: { A4: PRIVACY_NOTICE },
+    fileName: (id) => ({
+      of: nameOf(id),
+      document: OUTPUT_NAMES["privacy-notice"] as string,
+    }),
     data: (id, company) => ({
       company,
       ...firmOf(company),
@@ -125,9 +138,30 @@ const registerRentalOutputs = (
     contract.kind === "long_term" && contract.status === "draft"
       ? null
       : contracts.moneyFor(contract);
+  /** The same on a slip, which has no price of its own above it: the subtotal and the discount too. */
+  const ownInFull = (contract: ContractRow) => {
+    const own = ownOf(contract);
+    const discount =
+      contract.kind === "long_term" ? null : shownDiscount(contract);
+    return own === null || discount === null
+      ? own
+      : {
+          ...own,
+          discount: { ...discount, gross: own.total - discount.amount },
+        };
+  };
+  /** The price as a paper adds it up: before the discount. */
+  const pricedAt = (contract: ContractRow) =>
+    rentBasis({ ...contract, total: grossOf(contract) });
   /** A long rental's debt is written month by month: its total is of the months so far. */
   const ownLabelOf = ({ kind }: ContractRow): string =>
     kind === "long_term" ? "Bugüne kadarki toplam" : "Toplam";
+  const newTotal = (contract: ContractRow): string => {
+    const discount = shownDiscount(contract);
+    return discount === null
+      ? money(contract.total)
+      : `ara toplam ${money(discount.gross)}, ${discount.name} ${money(discount.amount)}, toplam ${money(contract.total)}`;
+  };
   const kmLimitText = ({
     km_limit_mode: mode,
     km_limit: limit,
@@ -138,6 +172,8 @@ const registerRentalOutputs = (
   const contractOf = (id: string): ContractRow => contracts.need(id);
   const firstLine = (id: string): LineRow =>
     contracts.linesOf(contractOf(id).id)[0] as LineRow;
+  const plateOf = (vehicleId: string): string =>
+    cards.profile(cards.keysOf(vehicleId).objectId).plate;
   const firstOut = (id: string): HandoverRow | null =>
     contracts.handoverOf(firstLine(id).id, "out");
 
@@ -145,6 +181,11 @@ const registerRentalOutputs = (
     code: "rental-contract",
     layouts: { A4: RENTAL_CONTRACT },
     title: (id) => `Kiralama sözleşmesi ${contractOf(id).code}`,
+    fileName: (id) => ({
+      of: plateOf(firstLine(id).vehicle_id),
+      document: OUTPUT_NAMES["rental-contract"] as string,
+      detail: contractOf(id).code,
+    }),
     // Signed and given to the renter with the vehicle, it no longer changes.
     frozen: (id) => finalSlip(firstOut(id)),
     live: (id) => {
@@ -153,7 +194,7 @@ const registerRentalOutputs = (
         extension:
           contract.extended_from === null
             ? ""
-            : `Süre iki tarafın onayıyla ${momentText(contract.ends_at)} gününe ${contract.ends_at > contract.extended_from ? "uzatıldı" : "kısaltıldı"}. Yeni toplam: ${money(contract.total)}.`,
+            : `Süre iki tarafın onayıyla ${momentText(contract.ends_at)} gününe ${contract.ends_at > contract.extended_from ? "uzatıldı" : "kısaltıldı"}. Yeni toplam: ${newTotal(contract)}.`,
         stamp: contract.status === "cancelled" ? "İPTAL EDİLDİ" : "",
       };
     },
@@ -166,7 +207,7 @@ const registerRentalOutputs = (
       const card = cards.profile(cards.keysOf(vehicleId).objectId);
       const vehicle = record(VEHICLE.id).get(vehicleId) as RecordServiceRow;
       const out = firstOut(id);
-      const { rent, days } = rentBasis(contract);
+      const { rent, days } = pricedAt(contract);
       const held = deposits.ofSource({
         type: TRIP_RECORD_TYPES.contract,
         id,
@@ -231,11 +272,12 @@ const registerRentalOutputs = (
               : `${name}: ${per === "day" ? `${String(days)} gün × ` : ""}${String(qty)} × ${unitPriceText(unitPrice)} = ${money(amount)}`
         ),
         totalLabel: contract.kind === "long_term" ? "Aylık toplam" : "Toplam",
+        discount: shownDiscount(contract),
         total: contract.total,
         // What it may be used for is agreed to where there is one, taken already or not.
         hasDeposit: isRegulated && (held.length > 0 || asked > 0),
         deposit: depositText(asked, held),
-        lateFee: `geciken her gün için ${money(daysOfRent(rent, days, 1))}`,
+        lateFee: `geciken her gün için ${money(daysOfRent(rentBasis(contract).rent, days, 1))}`,
         cover: labelOf(COVER_KINDS, contract.cover_kind),
         deductible: contract.cover_deductible || null,
         accident: contract.personal_accident_cover === 1 ? "var" : "yok",
@@ -261,6 +303,8 @@ const registerRentalOutputs = (
     if (row === undefined) throw tripError("NOT_FOUND", "Tutanak bulunamadı.");
     return row as unknown as HandoverRow;
   };
+  const slipName = (kind: string): string =>
+    `Araç ${kind === "out" ? "teslim" : "iade"} belgesi`;
   outputs.register({
     code: "handover-slip",
     layouts: { A4: HANDOVER_SLIP },
@@ -269,7 +313,16 @@ const registerRentalOutputs = (
       const { code } = contractOf(
         contracts.lines.require(line)["contract_id"] as string
       );
-      return `Araç ${kind === "out" ? "teslim" : "iade"} belgesi ${code}`;
+      return `${slipName(kind)} ${code}`;
+    },
+    fileName: (id) => {
+      const { kind, line_id: slipLine } = slipOf(id);
+      const line = contracts.lines.require(slipLine);
+      return {
+        of: plateOf(line["vehicle_id"] as string),
+        document: slipName(kind),
+        detail: contractOf(line["contract_id"] as string).code,
+      };
     },
     frozen: (id) => finalSlip(slipOf(id)),
     data: (id, company) => {
@@ -337,7 +390,7 @@ const registerRentalOutputs = (
               amount === null ? what : `${what} (${money(amount)})`
             )
             .join("; ") || "yok",
-        own: ownOf(contract),
+        own: ownInFull(contract),
         ownLabel: ownLabelOf(contract),
         held:
           deposits.heldOf({
@@ -363,6 +416,14 @@ const registerRentalOutputs = (
     layouts: { A4: RESERVATION_FORM },
     title: (id) =>
       `Rezervasyon formu ${text(record(RESERVATION.id).get(id)?.["code"])}`,
+    fileName: (id) => {
+      const row = record(RESERVATION.id).get(id);
+      return {
+        of: text(row?.["contact_name"]),
+        document: OUTPUT_NAMES["reservation-confirm"] as string,
+        detail: text(row?.["code"]),
+      };
+    },
     // The paper of a reservation that ended or became a contract stays as it was; one opened again
     // has a new paper.
     frozen: (id) => {
@@ -379,7 +440,9 @@ const registerRentalOutputs = (
         );
       const isRegulated = isReservationRegulated(world, row);
       const vehicleClass = classOf(world, row["vehicle_class"] as string);
-      const { days, rent } = bookedOf(row);
+      const { days } = bookedOf(row);
+      const rent = row["quoted_gross"] as number;
+      const columns = columnsOf(row);
       const limit = (vehicleClass["daily_km_limit"] ??
         setting("rental.dailyKmLimit")) as number;
       const paid = paidFor(world, id);
@@ -410,6 +473,10 @@ const registerRentalOutputs = (
         pickupPlace: row["pickup_place"],
         returnPlace: row["return_place"],
         priceText: `kira ${String(days)} gün = ${money(rent)}`,
+        discount: discountShown(row["quoted_total"] as number, {
+          discount: discountOf(columns),
+          amount: columns.discount_amount,
+        }),
         total: row["quoted_total"],
         paid,
         hasPayment: paid > 0,
@@ -431,10 +498,15 @@ const registerRentalOutputs = (
     code: "pre-information",
     layouts: { A4: PRE_INFORMATION },
     title: (id) => `Ön bilgilendirme formu ${contractOf(id).code}`,
+    fileName: (id) => ({
+      of: plateOf(firstLine(id).vehicle_id),
+      document: OUTPUT_NAMES["pre-information"] as string,
+      detail: contractOf(id).code,
+    }),
     data: (id, company) => {
       const contract = contractOf(id);
       const isRegulated = isUnderRegulation(contract);
-      const { rent, days } = rentBasis(contract);
+      const { rent, days } = pricedAt(contract);
       const { price } = contract;
       const vehicleClass = classOf(world, price.vehicleClass);
       const row = record(CONTRACT.id).get(id) as RecordServiceRow;
@@ -469,6 +541,7 @@ const registerRentalOutputs = (
               `${name}: ${amount === 0 ? "bedelsiz" : money(amount)}`
           ),
         ].join("; "),
+        discount: shownDiscount(contract),
         total: contract.total,
         paid: 0,
         hasPayment: false,
@@ -501,6 +574,14 @@ const registerChargeOutputs = (
     layouts: { A4: DRIVER_NOTICE },
     title: (id) =>
       `Sürücü bildirim yazısı ${charges.need(id).document_no || momentText(charges.need(id).occurred_at)}`,
+    fileName: (id) => {
+      const row = charges.need(id);
+      return {
+        of: cards.profile(cards.keysOf(row.vehicle_id).objectId).plate,
+        document: OUTPUT_NAMES["driver-notice"] as string,
+        detail: row.document_no || row.occurred_at.slice(0, 10),
+      };
+    },
     data: (id, company) => {
       const row = charges.need(id);
       if (row.driver_notice_to === "" || row.line_id === null)

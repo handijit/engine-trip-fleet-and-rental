@@ -25,7 +25,7 @@ import { AskFirst } from "./confirm";
 import { MethodField, usePaper } from "./collect";
 import type { Paper } from "./collect";
 import { EndingDialog } from "./ending";
-import { METHOD_OF, MoneyField, moneyText } from "../kit";
+import { METHOD_OF, MoneyField, moneyText, useAskedSave } from "../kit";
 
 type DepositKind = (typeof DEPOSIT_KIND_OPTIONS)[number]["value"];
 /** A deposit as its list and its rental's page show it. */
@@ -267,7 +267,7 @@ const GiveBackDialog = ({
   const [method, setMethod] = useState<"cash" | "transfer">(
     deposit.deposit_kind === "cash" ? "cash" : "transfer"
   );
-  const save = useFormSave(["method"]);
+  const save = useAskedSave(["method"]);
   if (deposit.deposit_kind === "card_hold")
     return (
       <AskFirst
@@ -293,10 +293,10 @@ const GiveBackDialog = ({
       isSubmitting={save.isSaving}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(async () => {
+        const isDone = await save.run(async (yes) => {
           const { paper } = await call<{ paper: Paper }>(
             "billing.deposit.refund",
-            { deposit: deposit.id, method: METHOD_OF[method] }
+            { deposit: deposit.id, method: METHOD_OF[method], ...yes }
           );
           say("Teminat iade edildi.", paper);
         });

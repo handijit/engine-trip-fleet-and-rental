@@ -45,18 +45,18 @@ const Screen = ({
     case "today":
       return <TodayPage />;
     case "calendar":
-      return (
-        <CalendarPage
-          key={String(route.isAsking ?? false)}
-          {...omit(route, "view")}
-        />
-      );
+      return <CalendarPage />;
     case "rentals":
       return <RentalsPage {...omit(route, "view")} />;
     case "rental-new":
       return (
         <RentalNewPage
-          key={JSON.stringify([route.contract, route.reservation, route.start])}
+          key={JSON.stringify([
+            route.contract,
+            route.reservation,
+            route.start,
+            route.customer,
+          ])}
           {...omit(route, "view")}
         />
       );
@@ -100,37 +100,17 @@ const Screen = ({
         />
       );
     case "deals":
-      return (
-        <DealsPage
-          key={String(route.isAdding ?? false)}
-          {...omit(route, "view")}
-        />
-      );
+      return <DealsPage {...omit(route, "view", "isAdding")} />;
     case "deal":
       return <DealPage key={route.id} {...omit(route, "view")} />;
     case "wanted":
-      return (
-        <WantedPage
-          key={String(route.isAdding ?? false)}
-          {...omit(route, "view")}
-        />
-      );
+      return <WantedPage {...omit(route, "view", "isAdding")} />;
     case "customers":
-      return (
-        <CustomersPage
-          key={String(route.isAdding ?? false)}
-          {...omit(route, "view")}
-        />
-      );
+      return <CustomersPage {...omit(route, "view", "isAdding")} />;
     case "customer":
       return <CustomerPage key={route.id} {...omit(route, "view")} />;
     case "till":
-      return (
-        <TillPage
-          key={String(route.isAdding ?? false)}
-          {...omit(route, "view")}
-        />
-      );
+      return <TillPage {...omit(route, "view", "isAdding")} />;
     case "invoice":
       return <InvoicePage key={route.id} id={route.id} />;
     case "day-end":
@@ -140,12 +120,7 @@ const Screen = ({
     case "prices":
       return <PricesPage {...omit(route, "view")} />;
     case "staff":
-      return (
-        <StaffPage
-          key={String(route.isAdding ?? false)}
-          {...omit(route, "view")}
-        />
-      );
+      return <StaffPage {...omit(route, "view", "isAdding")} />;
     case "reports":
       return <ReportsScreen />;
     case "report":

@@ -59,15 +59,16 @@ it.each([true, false])(
       "billing.invoice.draft",
       { source: rental.contractRef(id) }
     );
+    // The draft says it, before the invoice is issued.
+    expect(
+      rental.call("billing.invoice.detail", { invoice: draft.id })
+    ).toMatchObject({ isEInvoicePayer: isPayer });
     expect(
       rental.call("billing.invoice.issue", {
         invoice: draft.id,
         version: draft.version,
       })
-    ).toMatchObject({
-      number: expect.any(String) as string,
-      isEInvoicePayer: isPayer,
-    });
+    ).toMatchObject({ number: expect.any(String) as string });
   }
 );
 

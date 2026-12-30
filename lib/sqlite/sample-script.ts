@@ -18,6 +18,8 @@ type TripSampleExtra = {
   readonly attach: (one: SampleDocument) => void;
   /** Nobody has opened the till yet: its past evenings are the sample's to write. */
   readonly isTillNew: () => boolean;
+  /** What the bank held on a day, before the sample's transfers; a bank the company has is left as it is. */
+  readonly openBank: (balance: number, day: string) => void;
 };
 type TripSampleScript = SampleScript<TripSampleExtra>;
 

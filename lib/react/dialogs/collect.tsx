@@ -1,10 +1,10 @@
-import { CollectDialog, WriteFormDialog } from "@handijitcom/app-kit/react";
-import type { FormRead, PaymentMethod } from "@handijitcom/app-kit/react";
 import {
-  useEngine,
-  useFormSave,
-  useLoad,
-} from "@handijitcom/app-kit/program-react";
+  CollectDialog,
+  WriteFormDialog,
+  useAcceptQuestion,
+} from "@handijitcom/app-kit/react";
+import type { FormRead, PaymentMethod } from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import type { SourceRef } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   ChipGroup,
@@ -18,7 +18,13 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { CustomerField, METHOD_OF, MoneyField, NO_CASH } from "../kit";
+import {
+  CustomerField,
+  METHOD_OF,
+  MoneyField,
+  NO_CASH,
+  useAskedSave,
+} from "../kit";
 import type { Named } from "../kit";
 import { Unread } from "../parts/reads";
 
@@ -71,7 +77,7 @@ const MethodField = ({
     error={error}
     hint={
       methods === NO_CASH
-        ? "Kiracı tüketici: kira nakit alınmaz, kart ya da havale olur."
+        ? "Kiracı tüketici: kira nakit alınmaz, kredi kartı ya da havale olur."
         : undefined
     }
   >
@@ -135,6 +141,7 @@ const CollectFor = ({
   readonly onCollected: () => void;
 }): ReactElement => {
   const { call } = useEngine();
+  const ask = useAcceptQuestion();
   const say = usePaper();
   // Cash is not offered where it would be refused; the dialog waits for the answer.
   const account = useLoad(
@@ -158,13 +165,19 @@ const CollectFor = ({
       suggested={suggested}
       title={`${verb} · ${name}`}
       {...(ways === null ? {} : { methods: ways })}
-      onCollect={async ({ amount, method }) => {
-        const paper = await call<Paper>("billing.collect", {
-          customer,
-          source,
-          amount,
-          method: METHOD_OF[method],
-        });
+      onCollect={async ({ amount, method, accept = [] }) => {
+        const paper = await ask((yes) =>
+          call<Paper>("billing.collect", {
+            customer,
+            source,
+            amount,
+            method: METHOD_OF[method],
+            // The excess was asked about in the dialog itself.
+            accept: [...accept, ...(yes.accept ?? [])],
+          })
+        );
+        // Gone back to correct it: nothing was written, the dialog stays.
+        if (paper === null) return;
         say(
           `${formatMoney(amount)} ${verb === "Kapora al" ? "kapora alındı" : "tahsil edildi"}.`,
           paper
@@ -194,7 +207,7 @@ const CollectAny = ({
   const { balance = 0, isCashTaken = true } = account.said ?? {};
   const amount = typed === undefined ? (balance > 0 ? balance : null) : typed;
   const method = way === "cash" && !isCashTaken ? "card" : way;
-  const save = useFormSave(["customer", "amount", "method"]);
+  const save = useAskedSave(["customer", "amount", "method"]);
   return (
     <WriteFormDialog
       isOpen
@@ -206,11 +219,12 @@ const CollectAny = ({
       reads={[account.read]}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(async () => {
+        const isDone = await save.run(async (yes) => {
           const paper = await call<Paper>("billing.collect", {
             customer: customer?.id ?? null,
             amount: amount ?? 0,
             method: METHOD_OF[method],
+            ...yes,
           });
           say(`${formatMoney(amount ?? 0)} tahsil edildi.`, paper);
         });
@@ -277,7 +291,7 @@ const PayDialog = ({
   const method =
     way ?? (account.said?.lastMethod === "cash" ? "cash" : "transfer");
   const [note, setNote] = useState("");
-  const save = useFormSave(["customer", "amount", "method", "note"]);
+  const save = useAskedSave(["customer", "amount", "method", "note"]);
   return (
     <WriteFormDialog
       isOpen
@@ -289,12 +303,13 @@ const PayDialog = ({
       reads={[account.read]}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(async () => {
+        const isDone = await save.run(async (yes) => {
           const paper = await call<Paper>("billing.pay", {
             customer: customer?.id ?? "",
             amount: amount ?? 0,
             method: METHOD_OF[method],
             note,
+            ...yes,
           });
           say(`${formatMoney(amount ?? 0)} ödeme yazıldı.`, paper);
         });

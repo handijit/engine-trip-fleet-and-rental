@@ -28,6 +28,10 @@ const TERMS = `<div class="hd-section">GENEL KOŞULLAR</div>
 {{#each term.items as item}}<p class="trip-items">{{item}}</p>{{/each}}
 {{/each}}`;
 
+/** What comes off the price before its total; nothing is written without a discount. */
+const DISCOUNT =
+  "{{#if discount}}ara toplam {{discount.gross | money}}; {{discount.name}} {{discount.amount | money}}; {{/if}}";
+
 /** Kiralama sözleşmesi (Kiralama Yön. md. 10), a copy for each side. */
 const RENTAL_CONTRACT: TemplateDefinition = {
   key: "trip.rental-contract",
@@ -51,7 +55,7 @@ ${FIRM}
 <p><strong>Süre:</strong> {{from}} – {{to}} · Teslim: {{pickupPlace | default:"kiraya verenin adresi"}} · İade: {{returnPlace | default:"kiraya verenin adresi"}}</p>
 {{#if extension}}<p><strong>{{extension}}</strong></p>{{/if}}
 <p><strong>Km sınırı:</strong> {{kmLimit}} · Aşan her km: {{extraKm}}</p>
-<p><strong>Bedel</strong> (KDV dahil): {{rentText}}{{#each extras as extra}}; {{extra}}{{/each}}; <strong>{{totalLabel}} {{total | money}}</strong></p>
+<p><strong>Bedel</strong> (KDV dahil): {{rentText}}{{#each extras as extra}}; {{extra}}{{/each}}; ${DISCOUNT}<strong>{{totalLabel}} {{total | money}}</strong></p>
 <p><strong>Depozito:</strong> {{deposit}}<br>
 <strong>Geç teslim bedeli:</strong> {{lateFee}}<br>
 <strong>Güvence:</strong> {{cover}}, bedelsiz{{#if deductible}} · muafiyet: {{deductible | money}}{{/if}} · güvence dışı haller 9. koşuldadır · ferdi kaza sigortası: {{accident}}<br>
@@ -64,6 +68,7 @@ ${TERMS}
 <p>Sözleşmenin bir nüshasını araç teslim edilmeden aldım.</p>
 ${signs("Kiraya veren", "Kiracı")}
 </div>
+{{> payment}}
 {{> footer}}
 </div>
 {{/each}}`,
@@ -80,7 +85,8 @@ const HANDOVER_SLIP: TemplateDefinition = {
 <div class="hd-sheet trip-contract">
 {{> letterhead}}
 <p>Sözleşme: <strong>{{code}}</strong> · {{copy}}</p>
-<p>Araç: {{vehicle.plate}}, {{vehicle.title}} · Tarih ve saat: {{at}} · Yer: {{place | default:"kiraya verenin adresi"}}<br>
+<p>Kiracı: {{renter.name}}{{#if renter.phone}}, {{renter.phone | phone}}{{/if}}<br>
+Araç: {{vehicle.plate}}, {{vehicle.title}} · Tarih ve saat: {{at}} · Yer: {{place | default:"kiraya verenin adresi"}}<br>
 Km: {{km}} · Enerji: {{level}} · Temizlik: {{clean}}</p>
 {{#if checklist}}<p>Kontrol listesi: {{checklist}}</p>{{/if}}
 {{#if note}}<p>Not: {{note}}</p>{{/if}}
@@ -110,6 +116,7 @@ ${OWN_MONEY}
 <p>Bu belgenin bir nüshasını aldım.</p>
 ${signs("Kiraya veren", "Kiracı ya da sürücü")}
 </div>
+{{> payment}}
 {{> footer}}
 </div>
 {{/each}}`,
@@ -129,8 +136,8 @@ const preContract = (key: string, name: string): TemplateDefinition => ({
 <p><strong>Kiracı:</strong> {{renter.name}}{{#if renter.idNo}}, {{renter.idNo}}{{/if}}{{#if renter.phone}}, {{renter.phone | phone}}{{/if}}{{#if renter.email}}, {{renter.email}}{{/if}}</p>
 {{#if additionalDriver}}<p><strong>Ek sürücü:</strong> {{additionalDriver}}</p>{{/if}}
 <p><strong>Araç sınıfı:</strong> {{class}}{{#if vehicle}} · {{vehicle}}{{/if}} · km sınırı {{kmLimit}}</p>
-<p><strong>Alış:</strong> {{from}}, {{pickupPlace | default:"kiraya verenin adresi"}} · <strong>İade:</strong> {{to}}, {{returnPlace | default:"kiraya verenin adresi"}}</p>
-<p><strong>Bedel:</strong> {{priceText}} · <strong>Toplam (KDV dahil):</strong> {{total | money}}{{#if hasPayment}} · <strong>Ön ödeme:</strong> {{paid | money}}{{/if}} · <strong>Depozito:</strong> {{deposit}}</p>
+<p><strong>Alış:</strong> {{from}}, {{pickupPlace | default:"kiraya verenin adresi"}} · <strong>Dönüş:</strong> {{to}}, {{returnPlace | default:"kiraya verenin adresi"}}</p>
+<p><strong>Bedel:</strong> {{priceText}} · ${DISCOUNT}<strong>Toplam (KDV dahil):</strong> {{total | money}}{{#if hasPayment}} · <strong>Ön ödeme:</strong> {{paid | money}}{{/if}} · <strong>Depozito:</strong> {{deposit}}</p>
 {{#if hasPayment}}<p><strong>Bu formu onayladığınızda {{paid | money}} ön ödeme yapma yükümlülüğü altına girersiniz.</strong></p>{{/if}}
 <ul>
 {{#each notes as note}}<li>{{note}}</li>{{/each}}
@@ -138,6 +145,7 @@ const preContract = (key: string, name: string): TemplateDefinition => ({
 <p>Ek: kira sözleşmesi genel koşulları.</p>
 <div class="hd-signs"><div><div class="hd-sign__title">Kiracı</div><div class="hd-sign__caption">{{renter.name}}</div></div></div>
 ${TERMS}
+{{> payment}}
 {{> footer}}
 </div>`,
 });

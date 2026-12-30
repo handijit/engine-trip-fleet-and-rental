@@ -220,11 +220,11 @@ const rentalModule = (
       // What was paid for a reservation that ended goes back within seven days (md. 11).
       ...paidAndEnded().flatMap((row): TodayItem[] => {
         const customer = row["customer"] as string | null;
-        if (
-          customer === null ||
-          services.party.ledger.accountSummary(customer as never).balance >= 0
-        )
-          return [];
+        if (customer === null) return [];
+        const { balance } = services.party.ledger.accountSummary(
+          customer as never
+        );
+        if (balance >= 0) return [];
         const back = addDays(row["cancelled_on"] as string, 7);
         return [
           {
@@ -233,6 +233,7 @@ const rentalModule = (
             record: customer,
             title: row["title"] as string,
             text: `Ödediği tutar en geç ${dayText(back)} iade edilir`,
+            amount: -balance,
             due: back,
           },
         ];

@@ -175,7 +175,9 @@ describe("a customer renamed on the card", () => {
 
 /** What is asked of each reading channel; the ones left out answer no name of a customer. */
 const NAMELESS = [
+  "billing.discounted",
   "core.document.choices",
+  "party.charge.get",
   "treasury.session.list",
   "vehicles.meter.history",
   "vehicles.damage.read",
@@ -306,6 +308,7 @@ it("leaves no old name in any channel of a sample whose every customer is rename
   expect(reservations.length).toBeGreaterThan(0);
   expect(stale).toEqual([]);
 
+  look("dashboard.bar");
   const unasked = Object.entries(TRIP_OPERATIONS)
     .filter(([, access]) => access === "read")
     .map(([channel]) => channel)

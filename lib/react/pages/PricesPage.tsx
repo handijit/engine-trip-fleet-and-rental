@@ -136,6 +136,16 @@ const PriceList = (): ReactElement => {
     ]);
     return { round, tariff, classes };
   }, [round]);
+  const [isDirty, setDirty] = useState(false);
+  const [shown, setShown] = useState({ data: load.data, count: 0 });
+  // The tab reads again whenever it comes back on view. A list that changed meanwhile, by an import
+  // for one, is drawn as it is now; prices being typed stay, and their save says that it changed.
+  if (
+    load.data !== null &&
+    load.data !== shown.data &&
+    (!isDirty || load.data.round !== shown.data?.round)
+  )
+    setShown({ data: load.data, count: shown.count + 1 });
   return (
     <>
       {load.error !== null && (
@@ -147,13 +157,17 @@ const PriceList = (): ReactElement => {
           {null}
         </PatternState>
       )}
-      {load.data !== null && (
+      {load.data !== null && shown.data !== null && (
         <PriceForm
-          // A list saved or put in force is read again into a form of its own, once it is there.
-          key={load.data.round}
-          tariff={load.data.tariff}
-          classes={load.data.classes}
-          onChanged={() => setRound((value) => value + 1)}
+          key={shown.count}
+          tariff={shown.data.tariff}
+          classes={shown.data.classes}
+          isDirty={isDirty}
+          onDirty={setDirty}
+          onChanged={() => {
+            setDirty(false);
+            setRound((value) => value + 1);
+          }}
         />
       )}
     </>
@@ -163,10 +177,14 @@ const PriceList = (): ReactElement => {
 const PriceForm = ({
   tariff: { current, draft, seasons, history },
   classes,
+  isDirty,
+  onDirty,
   onChanged,
 }: {
   readonly tariff: Tariff;
   readonly classes: readonly VehicleClass[];
+  readonly isDirty: boolean;
+  readonly onDirty: (isDirty: boolean) => void;
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call } = useEngine();
@@ -178,10 +196,9 @@ const PriceForm = ({
   const [from, setFrom] = useState(
     draft?.effectiveFrom ??
       (current !== null && current.effectiveFrom >= today
-        ? nextDay(current.effectiveFrom)
+        ? current.effectiveFrom
         : today)
   );
-  const [isDirty, setDirty] = useState(false);
   const [dialog, setDialog] = useState<"raise" | "discard" | "zero" | null>(
     null
   );
@@ -242,10 +259,7 @@ const PriceForm = ({
           : `Yeni fiyatlar ${formatDay(kept.effectiveFrom)} günü başlar.`
       );
     });
-    if (isDone) {
-      setDirty(false);
-      onChanged();
-    }
+    if (isDone) onChanged();
   };
   /** The prices of 0 TL, by class and column: a vehicle given for nothing is asked about once. */
   const zeros = rows.flatMap((line) =>
@@ -339,7 +353,7 @@ const PriceForm = ({
             priceColumn("weekend", "Hafta sonu farkı", (line) => line.weekend),
           ]}
           onChange={(changes) => {
-            setDirty(true);
+            onDirty(true);
             setRows((kept) =>
               kept.map((line) =>
                 changes
@@ -380,7 +394,7 @@ const PriceForm = ({
                   {...props}
                   value={from}
                   onChange={(event) => {
-                    setDirty(true);
+                    onDirty(true);
                     setFrom(event.target.value);
                   }}
                 />
@@ -438,10 +452,5 @@ const PriceForm = ({
     </>
   );
 };
-
-const nextDay = (day: string): string =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
-    .toISOString()
-    .slice(0, 10);
 
 export { PricesPage };

@@ -38,9 +38,12 @@ import {
   kmText,
   labelIn,
   moneyText,
+  phoneText,
   useOpen,
+  useAskedWindow,
 } from "../kit";
 import type { Named } from "../kit";
+import { moneyColumn } from "../parts/columns";
 import { listTab, TabbedList } from "../parts/list";
 import type { Route, WantedTab } from "../routes";
 import { Unread } from "../parts/reads";
@@ -52,6 +55,7 @@ type Wanted = Readonly<Record<string, unknown>> & {
   readonly version: number;
   readonly customer: string;
   readonly customer_name: string;
+  readonly phone: string | null;
   readonly sought: string;
   readonly budget_max: number | null;
   readonly expires_on: string | null;
@@ -99,16 +103,12 @@ const wantedColumns = (
     isAlwaysVisible: true,
     render: (row) => row.sought,
   },
+  moneyColumn("budget_max", "Bütçe", (row) => row.budget_max),
   {
     key: "matches",
     label: "Eşleşen araç",
     isNumeric: true,
     render: (row) => (row.matches === 0 ? "–" : String(row.matches)),
-  },
-  {
-    key: "expires_on",
-    label: "Son gün",
-    render: (row) => dayText(row.expires_on) ?? "–",
   },
   {
     key: "state",
@@ -123,11 +123,20 @@ const wantedColumns = (
       ),
   },
   {
-    key: "budget_max",
-    label: "Bütçe",
-    isMoney: true,
-    render: (row) => moneyText(row.budget_max) ?? "–",
+    key: "expires_on",
+    label: "Son gün",
+    render: (row) => dayText(row.expires_on) ?? "–",
   },
+  ...(isOfCustomer
+    ? []
+    : [
+        {
+          key: "phone",
+          label: "Telefon",
+          render: (row: Wanted) => phoneText(row.phone) ?? "–",
+        },
+      ]),
+  { key: "note", label: "Not", render: (row) => row.note ?? "–" },
 ];
 
 const isClosed = ({ state }: Wanted): boolean => state === "closed";
@@ -236,7 +245,17 @@ const WantedPanel = ({
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const open = useOpen();
+  const openPage = useOpen();
+  // The panel closes as it leads on: it would stand over the list on the way back.
+  const open = (view: "customer" | "stock-vehicle", id: string | null) => {
+    const go = openPage(view, id);
+    return go === undefined
+      ? undefined
+      : (): void => {
+          onClose();
+          go();
+        };
+  };
   const [step, setStep] = useState<"close" | "edit" | Match | null>(null);
   const load = useLoad(
     () =>
@@ -400,15 +419,9 @@ const EMPTY: Readonly<
 };
 
 /** Arayışlar: what customers wait for, those the stock has first. */
-const WantedPage = ({
-  tab,
-  isAdding: isAsked = false,
-}: {
-  readonly tab?: WantedTab;
-  readonly isAdding?: boolean;
-}): ReactElement => {
+const WantedPage = ({ tab }: { readonly tab?: WantedTab }): ReactElement => {
   const navigation = useNavigation<Route>();
-  const [isAdding, setAdding] = useState(isAsked);
+  const [isAdding, setAdding] = useAskedWindow("isAdding");
   const [opened, setOpened] = useState<Wanted | null>(null);
   const [round, setRound] = useState(0);
   const changed = (): void => {

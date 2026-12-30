@@ -42,6 +42,8 @@ const shellModule = (world: TripWorld): OperationTable => {
           sort: { field: order, direction: "asc" },
           offset: 0,
           limit,
+          // How many there are is not shown: they are not counted.
+          countLimit: limit,
         })
         .rows.map((row) => ({ kind: record.id, id: row.id, ...hit(row) })),
   });

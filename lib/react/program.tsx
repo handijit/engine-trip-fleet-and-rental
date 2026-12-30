@@ -19,11 +19,12 @@ import type { TripProgramDefinition } from "@handijitcom/engine-trip-fleet-and-r
 import { useEffect, useMemo, useState } from "react";
 import type { FC } from "react";
 
+import { barOf } from "./bar";
 import { helpOf } from "./help";
 import { AttachmentsContext } from "./kit";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import { REF_FILTERS } from "./ref-filters";
-import { isWriteRoute } from "./routes";
+import { isWriteRoute, tabIdentity } from "./routes";
 import type { Route } from "./routes";
 import { Screen } from "./screen";
 import { toursOf } from "./tours";
@@ -38,6 +39,7 @@ type TripProgramProps = {
    */
   readonly tours?: readonly GuidedTour<Route>[];
 };
+const TABS = { identity: tabIdentity };
 const NO_TOURS: readonly GuidedTour<Route>[] = [];
 
 /** The page of what the search found (`shell.search`). */
@@ -154,6 +156,7 @@ const TripProgram: FC<TripProgramProps> = ({
     [items, own, program]
   );
   const hasRental = program.isModuleOn("rental");
+  const bar = useMemo(() => barOf(program), [program]);
   const [command, setCommand] = useState<Command | null>(null);
   const shortcuts = useMemo(
     () => [
@@ -187,6 +190,8 @@ const TripProgram: FC<TripProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      tabs={TABS}
+      bar={bar}
       shortcuts={shortcuts}
       isWriteRoute={isWriteRoute}
       search={

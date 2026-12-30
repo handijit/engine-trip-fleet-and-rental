@@ -15,7 +15,9 @@ ${first}{{#if own.paid}}<tr><td>Ödenen</td><td class="num">{{own.paid | money}}
 </table>
 {{/if}}`;
 const OWN_MONEY = ownMoneyBox(
-  `<tr><td>{{ownLabel | default:"Toplam"}}</td><td class="num">{{own.total | money}}</td></tr>
+  `{{#if own.discount}}<tr><td>Ara toplam</td><td class="num">{{own.discount.gross | money}}</td></tr>
+<tr><td>{{own.discount.name}}</td><td class="num">{{own.discount.amount | money}}</td></tr>{{/if}}
+<tr><td>{{ownLabel | default:"Toplam"}}</td><td class="num">{{own.total | money}}</td></tr>
 `
 );
 /** The same under an invoice, whose own totals end with "Genel toplam" just above it. */

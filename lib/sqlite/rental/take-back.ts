@@ -144,27 +144,14 @@ const takeBackOperations = (
     contracts.update(contract.id, { status: "draft", extended_from: null });
   };
 
-  /**
-   * The rent before the closing took something off it: the debt that stood as the vehicle came
-   * back. Null: nothing was taken off.
-   */
-  const rentBeforeCut = (contract: string, slip: string): number | null =>
-    (
-      data.db
-        .prepare(
-          `SELECT m.amount AS amount FROM party_movement m
-           JOIN party_movement r ON r.id = m.reversed_by
-           WHERE m.source_type = '${TRIP_RECORD_TYPES.contract}' AND m.source_id = ?
-             AND m.side = 'debit' AND m.reversal_of IS NULL AND m.id < ? AND r.id > ?
-           ORDER BY m.id DESC LIMIT 1`
-        )
-        .get(contract, slip, slip) as { amount: number } | undefined
-    )?.amount ?? null;
-  const restoreRent = (contract: ContractRow, slip: string): void => {
-    const total = rentBeforeCut(contract.id, slip);
-    if (total === null) return;
+  /** What the closing took off the rent is of it again. */
+  const restoreRent = (contract: ContractRow): void => {
+    const cut = contract.cut_amount;
+    if (cut === 0) return;
+    const total = contract.total + cut;
     const extras = extrasOf(contract);
-    const isManual = total !== contract.price.rental + extras;
+    const isManual =
+      total + contract.discount_amount !== contract.price.rental + extras;
     const reasons = (
       JSON.parse(
         contracts.contracts.require(contract.id)["rent_json"] as string
@@ -177,14 +164,13 @@ const takeBackOperations = (
       : "";
     contracts.update(contract.id, {
       total,
+      cut_amount: 0,
       price_manual: isManual,
       manual_reason: reason,
     });
-    const [first] = contracts.linesOf(contract.id) as [LineRow];
-    const { at } = contracts.handoverOf(first.id, "out") as HandoverRow;
     contracts.setDebt(contract, {
       amount: total,
-      on: at.slice(0, 10),
+      on: contracts.outDay(contract.id),
       extras,
       reason: reason === "" ? null : reason,
     });
@@ -249,7 +235,7 @@ const takeBackOperations = (
     for (const debt of [...contracts.debtsOf(contract), ...askedRefs])
       dropDrafts(world, debt);
     for (const charge of asked) charges.waive(charge, "İade geri alındı");
-    restoreRent(contract, slip.id);
+    restoreRent(contract);
     removeLook(line, slip, "İade geri alındı");
     removeNotice(line.id, "end");
     contracts.lines.update(line.id, line.version, {

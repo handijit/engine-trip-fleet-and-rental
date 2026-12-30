@@ -5,15 +5,24 @@ import {
   customerStatement,
 } from "@handijitcom/domain-party/sqlite";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
-import { CUSTOMER, tripError } from "@handijitcom/engine-trip-fleet-and-rental";
+import {
+  CUSTOMER,
+  tripError,
+  TRIP_RECORD_TYPES,
+} from "@handijitcom/engine-trip-fleet-and-rental";
+import { newId } from "@handijitcom/data";
+import type { Kurus } from "@handijitcom/decimal";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
-import { day, id } from "../input";
+import { accept, day, id, kurus } from "../input";
+import { money } from "../money";
 import { cardOf, createCardFollower } from "../card-name";
+import { plateSql } from "../vehicle-card";
 import { TRIP_TABLE } from "../schema";
-import { STATEMENT_SOURCES } from "../statement";
+import { chargeName, statementSources } from "../statement";
+import { aroundMoney } from "../payments";
 import type { TripWorld } from "../world";
 
 /** The columns `trip_customer` keeps beside a card, by the record's field. */
@@ -56,6 +65,22 @@ const customerRecord = ({
          WHERE account_id = ? AND deleted_at IS ${deleted ? "NOT NULL ORDER BY deleted_at DESC LIMIT 1" : "NULL"}`
       )
       .get(accountId) as { id: string; version: number };
+  // The vehicle of their last rental or purchase, read beside the page's own rows.
+  const lastVehicle = data.db.prepare(
+    `SELECT ${plateSql("o.code")} || ' · ' || TRIM(p.make || ' ' || p.model) AS name
+     FROM (SELECT * FROM (SELECT k.starts_at AS at, v.object_id AS vehicle FROM trip_rental_contract k
+             JOIN trip_vehicle v ON v.id = k.vehicle_id
+             WHERE k.account_id = ?1 AND k.status <> 'cancelled' AND k.deleted_at IS NULL
+             ORDER BY k.starts_at DESC LIMIT 1)
+           UNION ALL
+           SELECT * FROM (SELECT d.opened_on AS at, s.object_id AS vehicle FROM trip_deal d
+             JOIN trip_stock_vehicle s ON s.id = d.stock_vehicle_id
+             WHERE d.buyer_account_id = ?1 AND d.stage <> 'cancelled' AND d.deleted_at IS NULL
+             ORDER BY d.opened_on DESC LIMIT 1))
+       JOIN asset_object o ON o.id = vehicle
+       JOIN vehicle_profile p ON p.object_id = vehicle AND p.deleted_at IS NULL
+     ORDER BY at DESC LIMIT 1`
+  );
   const record = contactRecordService(party, {
     context: data,
     today: clock.today,
@@ -74,6 +99,7 @@ const customerRecord = ({
       version: "s.version",
       select: [
         "s.risky AS risky",
+        "s.account_id AS account_ref",
         `${IS_BUYER} AS is_buyer`,
         `${IS_SELLER} AS is_seller`,
         `${IS_CREDITOR} AS is_creditor`,
@@ -85,6 +111,11 @@ const customerRecord = ({
         is_buyer: row["is_buyer"] === 1,
         is_seller: row["is_seller"] === 1,
         is_creditor: row["is_creditor"] === 1,
+        last_vehicle:
+          (
+            lastVehicle.get(row["account_ref"] as string) as
+              { name: string } | undefined
+          )?.name ?? null,
       }),
       save: ({ accountId }, { values }, previous) => {
         const patch: Record<string, unknown> = {};
@@ -131,6 +162,13 @@ const customerRecord = ({
   };
 };
 
+/** "Borç yaz": how much, since when and for what. */
+const chargeInput = z.object({
+  amount: kurus,
+  date: day,
+  description: z.string().trim().max(300).default(""),
+});
+
 /** `party`: the customers, their account, the risky ones, one customer made of two. */
 const partyModule = (world: TripWorld): OperationTable => {
   const { bridge, clock, data, hooks, operations, services } = world;
@@ -150,6 +188,73 @@ const partyModule = (world: TripWorld): OperationTable => {
         contactId: ContactId;
       }
     ).contactId;
+
+  // --- Borç yaz ----------------------------------------------------------------------------------
+  type Debt = z.infer<typeof chargeInput>;
+  const debtsOf = (charge: string) =>
+    party.ledger.sourceDebts({
+      sourceType: TRIP_RECORD_TYPES.charge,
+      sourceId: charge,
+    });
+  const chargeOf = (charge: string) => {
+    const [debt] = debtsOf(charge);
+    if (debt === undefined)
+      throw tripError("NOT_FOUND", "Borç bulunamadı; silinmiş olabilir.");
+    return debt.movement;
+  };
+  /** What stood before a change, for the screen to write again. */
+  const wasOf = ({
+    accountId,
+    amount,
+    countsFrom,
+    date,
+    description,
+  }: ReturnType<typeof chargeOf>) => ({
+    customer: accountId as string,
+    amount: amount as number,
+    // Corrected on a later day it is written on that day, and is of its own day still.
+    date: (countsFrom ?? date) as string,
+    description,
+  });
+  /** Asks what comes of the money collected for a debt that goes or gets smaller than it. */
+  const askOfPaid = (
+    {
+      amount,
+      openAmount,
+    }: { readonly amount: number; readonly openAmount: number },
+    next: number,
+    yes: readonly string[]
+  ): void => {
+    const over = amount - openAmount - next;
+    if (over > 0 && !yes.includes("collected"))
+      throw tripError(
+        "BLOCKED",
+        `Bu borca ${money(amount - openAmount)} tahsil edilmiş. ${money(over)} müşterinin hesabında kalır; başka borcu varsa ona sayılır. Yine de ${next === 0 ? "silinsin" : "değişsin"} mi?`,
+        "amount",
+        { accept: "collected", over }
+      );
+  };
+  const setCharge = (
+    charge: string,
+    accountId: AccountId,
+    { amount, date, description }: Debt
+  ): void => {
+    if (date > clock.today())
+      throw tripError("INVALID", "Borç ileri bir güne yazılmaz.", "date");
+    aroundMoney(hooks, accountId, () => {
+      party.ledger.setSourceDebt({
+        accountId,
+        sourceType: TRIP_RECORD_TYPES.charge,
+        sourceId: charge,
+        amount: amount as Kurus,
+        date,
+        description,
+        // What was said of the days before stays: another amount is of today.
+        reversedOn: clock.today(),
+      });
+      party.ledger.settle(accountId);
+    });
+  };
 
   return {
     ...customerOps,
@@ -256,6 +361,52 @@ const partyModule = (world: TripWorld): OperationTable => {
           });
         },
       }),
+      // Borç yaz: what a customer owes, by hand. It is of no work: no invoice, no till, no turnover.
+      "party.charge": operation({
+        // `charge`: the one deleted just now, written again as it stood.
+        input: chargeInput.extend({ customer: id, charge: id.optional() }),
+        undo: "Borç yazıldı",
+        run: ({ customer, charge = newId(), ...debt }) => {
+          if (debtsOf(charge).length > 0)
+            throw tripError("CONFLICT", "Bu borç zaten yazılı.");
+          setCharge(charge, need(customer).id as AccountId, debt);
+          return { charge };
+        },
+      }),
+      /** The debt as it stands, whichever of its rows it is opened from. */
+      "party.charge.get": operation({
+        input: z.object({ charge: id }),
+        run: ({ charge }) => wasOf(chargeOf(charge)),
+      }),
+      "party.charge.change": operation({
+        input: chargeInput.extend({ charge: id, accept }),
+        undo: "Borç değişti",
+        run: ({ charge, accept: yes, ...debt }) => {
+          const movement = chargeOf(charge);
+          askOfPaid(movement, debt.amount, yes);
+          setCharge(charge, movement.accountId, debt);
+          return wasOf(movement);
+        },
+      }),
+      "party.charge.reverse": operation({
+        input: z.object({ charge: id, accept }),
+        undo: "Borç silindi",
+        run: ({ charge, accept: yes }) => {
+          const movement = chargeOf(charge);
+          const { accountId } = movement;
+          askOfPaid(movement, 0, yes);
+          aroundMoney(hooks, accountId, () => {
+            party.ledger.removeSourceDebt({
+              accountId,
+              sourceType: TRIP_RECORD_TYPES.charge,
+              sourceId: charge,
+              reversedOn: clock.today(),
+            });
+            party.ledger.settle(accountId);
+          });
+          return wasOf(movement);
+        },
+      }),
       "party.account.state": operation({
         input: z.object({ customer: id }),
         run: ({ customer }) => {
@@ -267,7 +418,12 @@ const partyModule = (world: TripWorld): OperationTable => {
             .openDebts({ accountId, today })
             .map(({ movement, dueOn, overdue }) => ({
               movement: movement.id,
-              label: movement.reference === "" ? "Devir" : movement.reference,
+              label:
+                movement.sourceType === TRIP_RECORD_TYPES.charge
+                  ? chargeName(movement.description)
+                  : movement.reference === ""
+                    ? "Devir"
+                    : movement.reference,
               date: movement.countsFrom ?? movement.date,
               open: movement.openAmount,
               dueOn,
@@ -308,7 +464,7 @@ const partyModule = (world: TripWorld): OperationTable => {
         }),
         run: ({ customer, ...range }) =>
           customerStatement(
-            { ledger: party.ledger, sources: STATEMENT_SOURCES },
+            { ledger: party.ledger, sources: statementSources(world) },
             need(customer).id as AccountId,
             range as { from?: string }
           ),

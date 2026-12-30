@@ -55,7 +55,7 @@ const ITEMS: Readonly<
   },
   till: {
     route: { view: "till" },
-    text: "Tahsilatlar, faturalar ve kasa burada. Akşam Kasa sekmesinden gün sonunu yaparsınız.",
+    text: "Kasaya giren çıkan para ve faturalar burada. Akşam Gün sonu ile kasayı sayarsınız.",
   },
   prices: {
     route: { view: "prices" },

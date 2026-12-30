@@ -8,11 +8,7 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
-import {
-  useEngine,
-  useLoad,
-  useFormSave,
-} from "@handijitcom/app-kit/program-react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import type { DamageMark, VehicleBody } from "@handijitcom/domain-vehicle";
 import { DamageList, DamageSketch } from "@handijitcom/domain-vehicle/react";
 import {
@@ -49,6 +45,7 @@ import {
   refusedFields,
   TextField,
   wallText,
+  useAskedSave,
 } from "../kit";
 import { FilesTab } from "../parts/files";
 import type { Route } from "../routes";
@@ -301,7 +298,7 @@ const ReturnForm = ({
   });
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const [isDirty, setDirty] = useState(false);
-  const save = useFormSave();
+  const save = useAskedSave([]);
   const [isClosed, setClosed] = useState(false);
   // Left once the draft is let go of, so that nothing is asked about what was just saved.
   useEffect(() => {
@@ -362,7 +359,7 @@ const ReturnForm = ({
       ? Math.max(0, compared.issuedRent - (rental.total - (discount ?? 0)))
       : 0;
   const submit = async (): Promise<void> => {
-    const isDone = await save.run(async () => {
+    const isDone = await save.run(async (yes) => {
       try {
         const {
           isClosed: isOver,
@@ -405,6 +402,7 @@ const ReturnForm = ({
             given === 0
               ? null
               : { amount: given, method: METHOD_OF[ending.backBy] },
+          ...yes,
         });
         const notes = [
           given > 0

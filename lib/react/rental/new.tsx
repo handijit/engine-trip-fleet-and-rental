@@ -40,6 +40,7 @@ import { useRef, useState } from "react";
 
 import { AddCustomer } from "../dialogs/customer";
 import type { CustomerCard } from "../dialogs/customer";
+import { DiscountBox, useDiscounted } from "../dialogs/discount";
 import {
   useLanding,
   act,
@@ -59,7 +60,7 @@ import { draftFromRental, draftFromReservation, draftFromStart } from "./draft";
 import type { Booking, Draft } from "./draft";
 import { DriverFields, driverOf, missingOfDriver } from "./drivers";
 import type { Driver, Eligibility } from "./drivers";
-import { DroppedTotal, standingTotal } from "./typed-total";
+import { DroppedTotal, standingTotal, typedForText } from "./typed-total";
 import type { Rental } from "./types";
 
 type ClassPlace = {
@@ -239,8 +240,14 @@ const RentalForm = ({
     isLong || draft.total === null
       ? null
       : { amount: draft.total, ...draft.totalOf };
-  const total = isLong ? draft.total : standingTotal(typed, span);
+  const listed =
+    preview.data === null || preview.isLoading
+      ? null
+      : { days, total: quote?.total ?? null };
+  const total = isLong ? draft.total : standingTotal(typed, span, listed);
   const isChanged = !isLong && total !== null && total !== quote?.total;
+  const price = total ?? (isLong ? null : (quote?.total ?? null));
+  const net = useDiscounted(price, draft.discount);
   const coverKind =
     draft.coverKind ??
     ((card.data?.casco_on ?? "") >= endsAt.slice(0, 10) && endsAt !== ""
@@ -324,6 +331,7 @@ const RentalForm = ({
           extras: chosen,
           total: isLong || isChanged ? total : null,
           manualReason: draft.manualReason,
+          discount: draft.discount,
           specialTerms: draft.specialTerms,
           drivers: drivers.map(({ customer, facts, overrideReason }) => ({
             customer: customer?.id,
@@ -410,7 +418,7 @@ const RentalForm = ({
           ? [
               `${String(days)} gün`,
               deposit === 0 ? null : `Teminat ${moneyText(deposit) as string}`,
-              `${isLong ? "Aylık" : "Toplam"} ${moneyText(total ?? quote?.total ?? 0) as string}`,
+              `${isLong ? "Aylık" : "Toplam"} ${moneyText(net ?? price ?? 0) as string}`,
             ]
               .filter(Boolean)
               .join(" · ")
@@ -595,11 +603,7 @@ const RentalForm = ({
         {/* Beside the dates that let go of it: the total itself is far below. */}
         {typed !== null && total === null && (
           <FormGridItem span={12}>
-            <DroppedTotal
-              typed={typed}
-              span={span}
-              price={{ days, total: quote?.total ?? null }}
-            />
+            <DroppedTotal typed={typed} span={span} price={listed} />
           </FormGridItem>
         )}
         <FormGridItem span={6}>
@@ -824,13 +828,14 @@ const RentalForm = ({
           <MoneyField
             label={isLong ? "Aylık bedel (KDV dahil)" : "Toplam (KDV dahil)"}
             isRequired
-            value={total ?? (isLong ? null : (quote?.total ?? null))}
+            value={price}
             error={errors["total"]}
             hint={
               isLong
                 ? "Her ay bu bedel hesaba yazılır."
                 : quote === null
-                  ? "Fiyat listesinde bu sınıfın fiyatı yok."
+                  ? (typedForText(typed, span, listed) ??
+                    "Fiyat listesinde bu sınıfın fiyatı yok.")
                   : `${String(days)} gün, ${quote.tier}: kira ${formatMoney(quote.rental)}${quote.extras.length > 0 ? `, ekler ${formatMoney(quote.extras.reduce((sum, { amount }) => sum + amount, 0))}` : ""}`
             }
             onChange={(next) =>
@@ -854,18 +859,39 @@ const RentalForm = ({
             />
           ) : null}
         </FormGridItem>
+        <FormGridItem span={6}>
+          <DiscountBox
+            total={price}
+            value={draft.discount}
+            error={errors["discount"]}
+            onChange={(discount) => set({ discount })}
+          />
+        </FormGridItem>
       </FormGrid>
     </NewRecordPage>
   );
 };
 
-/** Yeni kiralama: from nothing, from a place of the plan, from a reservation, or a draft again. */
+/** The renter is known: their name, and a person as the driver. */
+const withCard = (draft: Draft, card: CustomerCard): Draft => {
+  const isPerson = card.kind !== "company";
+  return {
+    ...draft,
+    customer: { id: card.id, name: card.name },
+    isConsumer: isPerson,
+    drivers: isPerson ? [driverOf(card)] : [],
+  };
+};
+
+/** Yeni kiralama: from nothing, from a customer's page, from a place of the plan, from a reservation, or a draft again. */
 const RentalNewPage = ({
   contract,
+  customer,
   reservation,
   start,
 }: {
   readonly contract?: string;
+  readonly customer?: string;
   readonly reservation?: string;
   readonly start?: RentalStart;
 }): ReactElement => {
@@ -883,8 +909,19 @@ const RentalNewPage = ({
       }>("vehicles.vehicle:get", rental.lines.at(-1)?.vehicle);
       return { draft: draftFromRental(rental, vehicleClass), contact: null };
     }
-    if (reservation === undefined)
-      return { draft: draftFromStart(start), contact: null };
+    if (reservation === undefined) {
+      const draft = draftFromStart(start);
+      return {
+        draft:
+          customer === undefined
+            ? draft
+            : withCard(
+                draft,
+                await call<CustomerCard>("party.account:get", customer)
+              ),
+        contact: null,
+      };
+    }
     const booking = await call<
       Booking & {
         contact_name: string;
@@ -907,17 +944,8 @@ const RentalNewPage = ({
       "party.account:get",
       booking.customer
     );
-    const isPerson = card.kind !== "company";
-    return {
-      draft: {
-        ...draft,
-        customer: { id: card.id, name: card.name },
-        isConsumer: isPerson,
-        drivers: isPerson ? [driverOf(card)] : [],
-      },
-      contact: null,
-    };
-  }, [contract, reservation]);
+    return { draft: withCard(draft, card), contact: null };
+  }, [contract, customer, reservation]);
   return (
     <PatternState
       isLoading={load.data === null && load.error === null}

@@ -1083,9 +1083,9 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
   });
 
 /** The faults of so many worlds of 60 steps, the steps that lead somewhere more often than the rest. */
-const worlds = (seeds: number, more: readonly string[]) =>
+const worlds = (seeds: number, more: readonly string[], after = 0) =>
   checkWorlds({
-    seeds: Array.from({ length: seeds }, (_, index) => index + 1),
+    seeds: Array.from({ length: seeds }, (_, index) => after + index + 1),
     length: 60,
     ops: [
       "book",
@@ -1109,13 +1109,24 @@ const worlds = (seeds: number, more: readonly string[]) =>
   });
 
 describe("S13: random worlds keep section 3.4's promises", () => {
-  it("keeps every invariant over 200 seeds", () => {
-    expect(
-      worlds(Number(process.env["SEEDS"] ?? 200), [
-        // The records are opened in the worlds below, where it is asked often.
-        ...Object.keys(STEPS).filter((name) => name !== "look"),
-      ])
-    ).toEqual([]);
+  // 200 seeds in parts: each has its own time.
+  const PART = Number(process.env["SEEDS"] ?? 200) / 4;
+  it.each([0, 1, 2, 3])(
+    "keeps every invariant over 200 seeds, part %i",
+    (part) => {
+      expect(
+        worlds(
+          PART,
+          // The records are opened in the worlds below, where it is asked often.
+          Object.keys(STEPS).filter((name) => name !== "look"),
+          part * PART
+        )
+      ).toEqual([]);
+    },
+    600_000
+  );
+
+  it("did in them everything it is asked to do", () => {
     // A world that only refuses proves nothing: each of these was done somewhere.
     expect([...done].sort()).toEqual([
       "billing.collect",

@@ -1,5 +1,10 @@
 import { todayIso } from "@handijitcom/app-kit";
-import { CalendarBoard, Page, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  CalendarBoard,
+  Page,
+  useNavigation,
+  useTabState,
+} from "@handijitcom/app-kit/react";
 import {
   readAll,
   useEngine,
@@ -8,9 +13,8 @@ import {
 import { VEHICLE_STATUSES } from "@handijitcom/engine-trip-fleet-and-rental";
 import { Button, ChipGroup, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
 
-import { useLanding, labelIn, plusDays } from "../kit";
+import { useAskedWindow, useLanding, labelIn, plusDays } from "../kit";
 import type { RentalStart, Route } from "../routes";
 import { AskDialog } from "./ask";
 
@@ -62,19 +66,15 @@ const toneOf = ({
 const unplaced = (classId: string): string => `class:${classId}`;
 
 /** Takvim: every vehicle in a row, who has it on which day and when it is free. */
-const CalendarPage = ({
-  isAsking: isAsked = false,
-}: {
-  readonly isAsking?: boolean;
-}): ReactElement => {
+const CalendarPage = (): ReactElement => {
   const { call } = useEngine();
   const navigation = useNavigation<Route>();
   const land = useLanding();
   const today = todayIso();
-  const [date, setDate] = useState(today);
-  const [view, setView] = useState<View>("twoWeeks");
-  const [vehicleClass, setClass] = useState<string | null>(null);
-  const [isAsking, setAsking] = useState(isAsked);
+  const [date, setDate] = useTabState("date", today);
+  const [view, setView] = useTabState<View>("view", "twoWeeks");
+  const [vehicleClass, setClass] = useTabState<string | null>("class", null);
+  const [isAsking, setAsking] = useAskedWindow("isAsking");
   const span = spanOf(view, date);
   const classes = useLoad(
     () =>
@@ -222,8 +222,14 @@ const CalendarPage = ({
       {isAsking && (
         <AskDialog
           onClose={() => setAsking(false)}
-          onReserved={(id) => land({ view: "reservation", id })}
-          onRent={rent}
+          onReserved={(id) => {
+            setAsking(false);
+            land({ view: "reservation", id });
+          }}
+          onRent={(start) => {
+            setAsking(false);
+            rent(start);
+          }}
         />
       )}
     </>

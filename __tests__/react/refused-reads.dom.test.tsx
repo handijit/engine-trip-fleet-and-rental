@@ -23,6 +23,8 @@ import { show } from "../support/window";
 
 // The frame around a program's screens: its updates and licence are other packages' screens.
 vi.mock("@handijitcom/electron/renderer", () => ({
+  getTheme: () => Promise.resolve({ preference: "system", resolved: "light" }),
+  onThemeChange: () => () => undefined,
   syncTheme: () => () => undefined,
   updateClient: {},
 }));

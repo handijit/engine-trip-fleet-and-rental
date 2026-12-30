@@ -12,6 +12,8 @@ import {
   DEAL,
   DEAL_STAGES,
   FRESH_REPORT,
+  installmentsTotal,
+  installmentsWithin,
   omit,
   PURCHASE_DOCUMENTS,
   REPORT,
@@ -26,6 +28,7 @@ import {
   tableRecord,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type { Installment } from "@handijitcom/engine-trip-fleet-and-rental";
 import { addDays } from "@handijitcom/date";
 import { z } from "zod";
 
@@ -33,7 +36,16 @@ import { accountName, setPayable } from "../account";
 import type { Appraisals } from "../appraisals";
 import { registerDealMoney } from "../deals";
 import type { Deals } from "../deals";
-import { day, id, km as kmInput, NO_REASON, reason } from "../input";
+import { columnsOf, discounted, discountInput, discountOf } from "../discount";
+import {
+  accept,
+  day,
+  id,
+  km as kmInput,
+  kurus,
+  NO_REASON,
+  reason,
+} from "../input";
 import { draftInvoice } from "../invoicing";
 import { money } from "../money";
 import { payOwnFirst } from "../own-money";
@@ -45,7 +57,7 @@ import type { TakenBack } from "../vehicle-money";
 import type { Payments } from "../payments";
 import type { TripWorld } from "../world";
 import { dayText } from "../day-text";
-import { EVERY_ROW } from "../search";
+import { DEAL_HAS, EVERY_ROW, searchIn } from "../search";
 import { EXPENSES, labelOf, ownAccount } from "./stock";
 
 /** The days before the notary's day when Bugün says so. */
@@ -92,12 +104,16 @@ const dealsModule = (
     );
   };
 
-  const record: RecordService = omit(
+  const text = searchIn([DEAL_HAS]);
+  const found = omit(
     tableRecord(data, {
       table: TRIP_TABLE.deal,
       select: `t.code AS code, t.stock_vehicle_id AS vehicle, t.buyer_account_id AS buyer,
         ${accountName("t.buyer_account_id")} AS buyer_name, t.salesperson_id AS salesperson,
-        t.price AS price, NULLIF(t.below_min_reason, '') AS below_min_reason,
+        (SELECT NULLIF(c.phone_e164, '') FROM party_contact c JOIN party_account a ON a.contact_id = c.id
+          WHERE a.id = t.buyer_account_id) AS buyer_phone, t.opened_on AS opened_on,
+        t.price + t.discount_amount AS price, t.price AS net, t.discount_kind AS discount_kind,
+        t.discount_value AS discount_value, t.discount_amount AS discount_amount, t.installments_json AS installments_json, NULLIF(t.below_min_reason, '') AS below_min_reason,
         t.payment_way AS payment_way, NULLIF(t.credit_bank, '') AS credit_bank,
         t.credit_amount AS credit_amount, NULLIF(t.credit_status, '') AS credit_status,
         t.tradein_appraisal_id AS tradein, t.tradein_value AS tradein_value,
@@ -109,10 +125,6 @@ const dealsModule = (
       joins: `JOIN trip_stock_vehicle s ON s.id = t.stock_vehicle_id
         JOIN asset_object o ON o.id = s.object_id
         JOIN vehicle_profile p ON p.object_id = s.object_id AND p.deleted_at IS NULL`,
-      search: `(t.search || ' ' || p.search || ' ' || (SELECT v.search FROM trip_vehicle v
-          WHERE v.object_id = s.object_id AND v.deleted_at IS NULL)
-        || ' ' || (SELECT c.search FROM party_contact c JOIN party_account a ON a.contact_id = c.id
-          WHERE a.id = t.buyer_account_id))`,
       name: "t.code",
       read: (row) => {
         const { advance, collected, taken } = deals.moneyOf(row as never);
@@ -129,10 +141,12 @@ const dealsModule = (
         };
       },
       sorts: {
-        price: "t.price",
+        price: "t.price + t.discount_amount",
+        net: "t.price",
         notary_on: "COALESCE(t.notary_on, '9')",
       },
       filters: {
+        ...text.filter,
         stage: "t.stage",
         salesperson: "t.salesperson_id",
         buyer: "t.buyer_account_id",
@@ -162,7 +176,10 @@ const dealsModule = (
               : "Bu araç artık stokta değil.",
             "vehicle"
           );
-        const price = value("price") as number;
+        const { net: price, columns } = discounted(
+          value("price") as number,
+          previous === null ? null : discountOf(columnsOf(previous))
+        );
         const least = vehicle["min_price"] as number | null;
         const why = (value("below_min_reason") ?? "") as string;
         if (least !== null && price < least && why === "")
@@ -200,6 +217,10 @@ const dealsModule = (
           buyer_account_id: value("buyer"),
           salesperson_id: value("salesperson"),
           price,
+          ...columns,
+          ...(previous === null
+            ? {}
+            : installmentsKept(previous, price, value("tradein_value"))),
           below_min_reason: least !== null && price < least ? why : "",
           stage: previous?.["stage"] ?? "deposit",
           payment_way: value("payment_way"),
@@ -223,6 +244,7 @@ const dealsModule = (
     }),
     "restore"
   );
+  const record: RecordService = { ...found, list: text.list(found.list) };
 
   const needOpen = (deal: string): RecordServiceRow => {
     const row = deals.need(deal);
@@ -230,6 +252,82 @@ const dealsModule = (
       throw tripError("WRONG_STATUS", "Bu satış zaten kapanmış.");
     return row;
   };
+
+  // --- What is left, in parts --------------------------------------------------------------------
+  const planOf = (deal: Readonly<Record<string, unknown>>): Installment[] =>
+    JSON.parse((deal["installments_json"] ?? "[]") as string) as Installment[];
+  /** The parts once the sale costs so much: what it costs less comes off the last of them. */
+  const installmentsKept = (
+    deal: RecordServiceRow,
+    net: number,
+    tradein: unknown
+  ): { installments_json: string } => ({
+    installments_json: JSON.stringify(
+      installmentsWithin(
+        planOf(deal),
+        Math.max(
+          0,
+          net - ((tradein ?? 0) as number) - deals.moneyOf(deal as never).taken
+        )
+      )
+    ),
+  });
+  /** When a delivered sale's debt is paid: what is in no part of it, on the day of the delivery. */
+  const dueOf = (
+    deal: Readonly<Record<string, unknown>>,
+    date: string
+  ): { dueOn: string } | { dueParts: { dueOn: string; amount: Kurus }[] } => {
+    const plan = planOf(deal);
+    if (plan.length === 0) return { dueOn: date };
+    const rest = (deal["net"] as number) - installmentsTotal(plan);
+    return {
+      dueParts: [
+        ...(rest > 0 ? [{ dueOn: date, amount: rest }] : []),
+        ...plan,
+      ].map(({ dueOn, amount }) => ({
+        // A part whose day went by before the vehicle was given is due with it.
+        dueOn: dueOn < date ? date : dueOn,
+        amount: amount as Kurus,
+      })),
+    };
+  };
+  const partsDue = data.db.prepare(
+    `SELECT t.id AS id FROM trip_deal t WHERE t.installments_json <> '[]' AND t.stage = 'delivered'
+       AND t.deleted_at IS NULL AND EXISTS (SELECT 1 FROM party_movement m
+         JOIN party_open_item o ON o.movement_id = m.id AND o.open_amount > 0
+         WHERE m.source_type = '${TRIP_RECORD_TYPES.deal}' AND m.source_id = t.id AND m.side = 'debit')`
+  );
+  /** The parts of a delivered sale's debt as they stand: the earliest are paid first. */
+  const partsOf = (deal: string) =>
+    ledger
+      .sourceDebts({ sourceType: TRIP_RECORD_TYPES.deal, sourceId: deal })
+      .flatMap(({ parts }) => parts);
+  hooks.today.push((today) => ({
+    items: (partsDue.all() as { id: string }[]).flatMap(
+      ({ id: deal }): TodayItem[] => {
+        const due = partsOf(deal).filter(
+          ({ dueOn, openAmount }) => openAmount > 0 && dueOn <= today
+        );
+        const [first] = due;
+        if (first === undefined) return [];
+        const { buyer_name: buyer, plate } = deals.need(deal);
+        return [
+          {
+            group: "installments",
+            id: deal,
+            record: deal,
+            title: `${plate as string} · ${buyer as string}`,
+            text:
+              first.dueOn < today
+                ? `${due.length === 1 ? "Taksit" : `${String(due.length)} taksit`} gecikti (${dayText(first.dueOn)})`
+                : "Taksit günü bugün",
+            amount: due.reduce((sum, part) => sum + part.openAmount, 0),
+            due: first.dueOn,
+          },
+        ];
+      }
+    ),
+  }));
 
   // --- The delivery ------------------------------------------------------------------------------
   /** Writes who gets what; what is a partner's or the owner's goes to their account. */
@@ -390,9 +488,9 @@ const dealsModule = (
       accountId: buyer,
       sourceType: TRIP_RECORD_TYPES.deal,
       sourceId: dealId,
-      amount: deal["price"] as Kurus,
+      amount: deal["net"] as Kurus,
       date,
-      dueOn: date,
+      ...dueOf(deal, date),
       reference: deal["code"] as string,
     });
     const tradein = takeTradein(deal, date);
@@ -574,6 +672,7 @@ const dealsModule = (
         id: row.id,
         record: row.id,
         title: `${row["plate"] as string} · ${row["buyer_name"] as string}`,
+        amount: row["net"] as number,
       };
       if (row["credit_status"] === "rejected")
         return [{ ...item, text: "Kredisi reddedildi", due: null }];
@@ -636,6 +735,22 @@ const dealsModule = (
             missing: isDelivered ? [] : deals.missing(deal, soldOn),
             canTakeBack: isDelivered && whyStays(deal) === null,
             exemption: deals.exemption(deal, soldOn),
+            /** Until the delivery the plan; then each part with what is open of it. */
+            installments:
+              isDelivered && planOf(deal).length > 0
+                ? partsOf(dealId).map(
+                    ({ dueOn, amount, openAmount, overdue }) => ({
+                      dueOn,
+                      amount,
+                      open: openAmount,
+                      isOverdue: overdue,
+                    })
+                  )
+                : planOf(deal).map((part) => ({
+                    ...part,
+                    open: part.amount,
+                    isOverdue: false,
+                  })),
             invoices: invoices
               .liveInvoices({ origin: refOf(dealId) as never })
               .map((invoice) => ({
@@ -657,7 +772,7 @@ const dealsModule = (
           const nameOf = data.db.prepare(`SELECT ${accountName("?")} AS name`);
           return {
             isWritten: written.length > 0,
-            price: deal["price"],
+            price: deal["net"],
             cost: vehicle["cost"],
             rows: (written.length > 0 ? written : deals.sharesOf(deal)).map(
               ({ account, role, amount }) => {
@@ -710,6 +825,114 @@ const dealsModule = (
           return { stage: labelOf(DEAL_STAGES, stage) };
         },
       }),
+      // İskonto, on the whole sale; what the vehicle was bought for stays as it is.
+      "deals.discount": operation({
+        input: z.object({
+          deal: id,
+          discount: discountInput,
+          /** Why it is sold under the vehicle's least price, when the discount brings it there. */
+          belowMinReason: z.string().trim().max(300).default(""),
+        }),
+        undo: "İskonto değişti",
+        run: ({ deal: dealId, discount, belowMinReason }) => {
+          const deal = deals.need(dealId);
+          if (!isOpen(deal))
+            throw tripError(
+              "BLOCKED",
+              deal["stage"] === "cancelled"
+                ? "İptal edilen satışın iskontosu değişmez."
+                : "Teslim edilen satışın iskontosu değişmez; önce teslimi geri alın.",
+              "discount"
+            );
+          const { net, columns } = discounted(
+            deal["price"] as number,
+            discount,
+            true
+          );
+          const others =
+            ((deal["credit_amount"] ?? 0) as number) +
+            ((deal["tradein_value"] ?? 0) as number);
+          if (others > net)
+            throw tripError(
+              "INVALID",
+              `İskontodan sonra kalan ${money(net)}, kredi ve takas toplamının (${money(others)}) altında.`,
+              "discount"
+            );
+          const least = deals.vehicleOf(deal)["min_price"] as number | null;
+          const isBelow = least !== null && net < least;
+          const why =
+            belowMinReason || ((deal["below_min_reason"] ?? "") as string);
+          if (isBelow && why === "")
+            throw tripError(
+              "INVALID",
+              `İskontodan sonra fiyat, en düşük fiyatın (${money(least)}) altında; nedenini yazın.`,
+              "belowMinReason"
+            );
+          store.update(dealId, deal.version, {
+            price: net,
+            ...columns,
+            below_min_reason: isBelow ? why : "",
+            ...installmentsKept(deal, net, deal["tradein_value"]),
+          });
+          return { total: net, discount: columns.discount_amount };
+        },
+      }),
+      // Kalanı taksitle: the days what is left is paid on, before the delivery or after it.
+      "deals.installments": operation({
+        input: z.object({
+          deal: id,
+          installments: z
+            .array(z.object({ dueOn: day, amount: kurus }))
+            .max(120, "En çok 120 taksit yazılır."),
+        }),
+        undo: "Taksitler değişti",
+        run: ({ deal: dealId, installments }) => {
+          const deal = deals.need(dealId);
+          const isDelivered = deal["stage"] === "delivered";
+          if (deal["stage"] === "cancelled")
+            throw tripError(
+              "WRONG_STATUS",
+              "İptal edilen satışa taksit yazılmaz."
+            );
+          const from = isDelivered
+            ? (deal["delivered_on"] as string)
+            : (deal["opened_on"] as string);
+          installments.forEach(({ dueOn }, index) => {
+            const before = installments[index - 1]?.dueOn;
+            if (dueOn < from || (before !== undefined && dueOn <= before))
+              throw tripError(
+                "INVALID",
+                before === undefined
+                  ? "İlk taksit satıştan önce olamaz."
+                  : "Her taksitin günü öncekinden sonra olmalı.",
+                `installments.${String(index)}.dueOn`
+              );
+          });
+          const left = isDelivered ? openOf(dealId) : deals.leftOf(deal);
+          const whole = installmentsTotal(installments);
+          if (whole > left)
+            throw tripError(
+              "INVALID",
+              `Taksitlerin toplamı (${money(whole)}) satışın kalanını (${money(left)}) aşıyor.`,
+              "installments"
+            );
+          const row = store.update(dealId, deal.version, {
+            installments_json: JSON.stringify(installments),
+          });
+          if (isDelivered)
+            ledger.setSourceDebt({
+              accountId: deal["buyer"] as AccountId,
+              sourceType: TRIP_RECORD_TYPES.deal,
+              sourceId: dealId,
+              amount: deal["net"] as Kurus,
+              date: from,
+              ...dueOf({ ...deal, ...row }, from),
+              reference: deal["code"] as string,
+              reversedOn: clock.today(),
+            });
+          return { left: left - whole };
+        },
+      }),
       "deals.deliver": operation({
         input: z.object({
           deal: id,
@@ -745,9 +968,16 @@ const dealsModule = (
           reportFee: z.number().int().min(0).default(0),
           /** The rest goes back now; else it stays on the buyer's account. */
           giveBack: z.boolean().default(false),
+          accept,
         }),
         write: true,
-        run: ({ deal: dealId, reason: why, reportFee, giveBack }) => {
+        run: ({
+          deal: dealId,
+          reason: why,
+          reportFee,
+          giveBack,
+          accept: yes,
+        }) => {
           const deal = needOpen(dealId);
           const give = payments.giverOf([refOf(dealId)]);
           const { taken: paid } = deals.moneyOf(deal as never);
@@ -782,6 +1012,7 @@ const dealsModule = (
               customer: deal["buyer"] as string,
               amount: back,
               note: `${deal["code"] as string} · iptal iadesi`,
+              accept: yes,
             });
           return { back };
         },

@@ -39,6 +39,19 @@ const takesToday = (trip: Trip, cash: number): void => {
     .map((row) => row["method"]);
   expect(methods.toSorted()).toEqual(["card", "cash", "wire_transfer"]);
 };
+/** Every day's end that left a till or a bank below nothing: an example owes no bank anything. */
+const overdrawn = (trip: Trip): unknown[] =>
+  trip
+    .engine()
+    .data.db.prepare(
+      `SELECT * FROM (
+       SELECT a.name, m.date,
+         SUM(SUM(m.amount)) OVER (PARTITION BY a.id ORDER BY m.date) AS balance
+       FROM treasury_movement m JOIN treasury_account a ON a.id = m.account_id
+       WHERE a.kind IN ('cash', 'bank') GROUP BY a.id, m.date
+     ) WHERE balance < 0 ORDER BY date`
+    )
+    .all();
 /** Every record the sample wrote is gone with it. */
 const clears = (trip: Trip, records: readonly string[]): void => {
   trip.call("sample.clear");
@@ -92,6 +105,7 @@ describe(
       expect(states.filter(Boolean).length).toBeGreaterThan(20);
       expect(states.filter((isCut) => !isCut)).toHaveLength(3);
       takesToday(trip, 480_000);
+      expect(overdrawn(trip)).toEqual([]);
       // Money taken after the sample stays when the sample goes, on the till it was taken in.
       const own = trip.customer("Kendi Müşterim", { opening_balance: 50_000 });
       trip.call("billing.collect", {
@@ -215,6 +229,7 @@ describe(
       expect(files).toHaveLength(33 * 3 - 3 * 2);
       expect(count(trip, "deals.deal", { stage: ["delivered"] })).toBe(8);
       takesToday(trip, 1_500_000);
+      expect(overdrawn(trip)).toEqual([]);
       clears(trip, [
         "stock.vehicle",
         "stock.appraisal",
@@ -229,6 +244,7 @@ describe(
       trip.call("sample.load");
       expect(count(trip, "vehicles.vehicle")).toBe(20);
       expect(count(trip, "deals.deal")).toBe(12);
+      expect(overdrawn(trip)).toEqual([]);
     });
   }
 );

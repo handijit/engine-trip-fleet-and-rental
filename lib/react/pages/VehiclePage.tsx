@@ -1,6 +1,9 @@
-import { formatDateTime, todayIso } from "@handijitcom/app-kit";
+import { formatDateTime, periodOf, todayIso } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import {
   ContentCard,
+  PatternState,
+  PeriodPicker,
   RecordPage,
   TableCard,
   useNavigation,
@@ -47,6 +50,7 @@ import { EndingDialog } from "../dialogs/ending";
 import {
   useLanding,
   nextStepOn,
+  useDrawing,
   act,
   dayText,
   Fact,
@@ -122,19 +126,13 @@ const VehiclePage = ({
   // What the tabs read again after an act.
   const [round, setRound] = useState(0);
   const load = useLoad(async () => {
-    const year = todayIso().slice(0, 4);
-    const [vehicle, plans, profit] = await Promise.all([
+    const [vehicle, plans] = await Promise.all([
       call<Vehicle>("vehicles.vehicle:get", id),
       has("upkeep")
         ? call<readonly Plan[]>("upkeep.plan.list", { vehicle: id })
         : [],
-      call<Profit>("vehicles.profit", {
-        vehicle: id,
-        from: `${year}-01-01`,
-        to: `${year}-12-31`,
-      }),
     ]);
-    return { vehicle, plans, profit };
+    return { vehicle, plans };
   }, [id, round]);
   const vehicle = load.data?.vehicle ?? null;
   const plans = load.data?.plans ?? [];
@@ -157,8 +155,9 @@ const VehiclePage = ({
           km: vehicle.km,
           classId: vehicle.vehicle_class,
         };
+  const sketch = useDrawing(tab);
   const step = nextStepOn(
-    tab,
+    sketch.isDrawing,
     has("rental") &&
       vehicle !== null &&
       ["available", "reserved", "rented"].includes(vehicle.state)
@@ -287,7 +286,7 @@ const VehiclePage = ({
               load.data === null ? null : (
                 <SummaryTab
                   vehicle={load.data.vehicle}
-                  profit={load.data.profit}
+                  round={round}
                   plans={plans}
                   onPapers={ask("papers")}
                 />
@@ -311,7 +310,12 @@ const VehiclePage = ({
             label: "Hasar",
             frame: "cards",
             content: (
-              <DamageTab vehicle={id} round={round} onChanged={changed} />
+              <DamageTab
+                vehicle={id}
+                round={round}
+                {...sketch}
+                onChanged={changed}
+              />
             ),
           },
           ...(has("upkeep")
@@ -494,7 +498,7 @@ const Dialogs = ({
               id: vehicle.id,
               version: vehicle.version,
             });
-            land({ view: "vehicles" });
+            land({ view: "vehicles" }, "replace");
             toast.success(`${vehicle.plate} silindi.`);
           }}
         />
@@ -502,22 +506,64 @@ const Dialogs = ({
   }
 };
 
-/** What the vehicle brought and cost in this year (`vehicles.profit`). */
+/** What the vehicle brought and cost in some days (`vehicles.profit`). */
 type Profit = {
   readonly income: number;
   readonly expense: number;
   readonly net: number;
 };
 
+/** Araç kârlılığı: this year's until another period is chosen. */
+const ProfitCard = ({
+  vehicle,
+  round,
+}: {
+  readonly vehicle: string;
+  readonly round: number;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [period, setPeriod] = useState<Period>(() =>
+    periodOf("year", todayIso())
+  );
+  const profit = useLoad(
+    () => call<Profit>("vehicles.profit", { vehicle, ...period }),
+    [vehicle, period.from, period.to, round]
+  );
+  return (
+    <ContentCard
+      title="Araç kârlılığı"
+      actions={<PeriodPicker value={period} onChange={setPeriod} />}
+      testId="vehicle-profit"
+    >
+      <PatternState
+        isLoading={profit.data === null && profit.error === null}
+        error={profit.error}
+        onRetry={profit.reload}
+      >
+        <FormGrid>
+          <Fact label="Gelir (KDV hariç)">
+            {moneyText(profit.data?.income)}
+          </Fact>
+          <Fact label="Masraf (KDV hariç)">
+            {moneyText(profit.data?.expense)}
+          </Fact>
+          <Fact label="Net">{moneyText(profit.data?.net)}</Fact>
+        </FormGrid>
+      </PatternState>
+    </ContentCard>
+  );
+};
+
 /** Özet: why it is away, the papers' end days, the next maintenance, its profit, the card. */
 const SummaryTab = ({
   vehicle,
-  profit,
+  round,
   plans,
   onPapers,
 }: {
   readonly vehicle: Vehicle;
-  readonly profit: Profit;
+  /** Changes when something was saved. */
+  readonly round: number;
   readonly plans: readonly Plan[];
   readonly onPapers: () => void;
 }): ReactElement => {
@@ -570,13 +616,7 @@ const SummaryTab = ({
           </FormGrid>
         </ContentCard>
       )}
-      <ContentCard title="Bu yılın kârlılığı">
-        <FormGrid>
-          <Fact label="Gelir (KDV hariç)">{moneyText(profit.income)}</Fact>
-          <Fact label="Masraf (KDV hariç)">{moneyText(profit.expense)}</Fact>
-          <Fact label="Net">{moneyText(profit.net)}</Fact>
-        </FormGrid>
-      </ContentCard>
+      <ProfitCard vehicle={vehicle.id} round={round} />
       <ContentCard title="Araç bilgileri">
         <FormGrid>
           <Fact label="Km">{kmText(vehicle.km)}</Fact>

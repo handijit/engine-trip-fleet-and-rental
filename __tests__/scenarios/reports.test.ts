@@ -484,10 +484,16 @@ describe("a figure shown twice", () => {
         CHARGE_KINDS.map(({ label }) => label)
       )
     ).toBeGreaterThan(1);
-    for (const [channel, states] of [
-      ["charges.chargeback", CHARGE_STATES],
-      ["wanted.wanted", WANTED_STATES],
-    ] as const) {
+  }, 60_000);
+
+  it.each([
+    ["charges.chargeback", CHARGE_STATES],
+    ["wanted.wanted", WANTED_STATES],
+  ] as const)(
+    "answer a filter of the list %s with the rows the whole has of it",
+    (channel, states) => {
+      const trip = openTrip({ sector: { sample: SAMPLE } });
+      trip.call("sample.load");
       const { rows } = trip.list(channel, { limit: 200 });
       const found = states.filter(({ value }) => {
         const those = rows.filter(({ state }) => state === value);
@@ -498,6 +504,7 @@ describe("a figure shown twice", () => {
         return those.length > 0;
       });
       expect(found.length).toBeGreaterThan(2);
-    }
-  });
+    },
+    60_000
+  );
 });

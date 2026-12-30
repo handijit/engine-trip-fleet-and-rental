@@ -1,3 +1,5 @@
+import type { JobDiscount } from "@handijitcom/engine-trip-fleet-and-rental";
+
 import type { HeldDeposit } from "../dialogs/deposit";
 
 /** A deposit as the rental's page lists it. */
@@ -80,7 +82,14 @@ type Rental = {
       readonly amount: number;
     }[];
   };
+  /** What is owed for the rent: after the discount and what the return took off. */
   readonly total: number;
+  readonly gross: number;
+  readonly discount: JobDiscount | null;
+  readonly discountAmount: number;
+  readonly cutAmount: number;
+  /** Why the discount can no longer change; null when it can. */
+  readonly discountStays: string | null;
   readonly isPriceManual: boolean;
   readonly manualReason: string;
   readonly lines: readonly Line[];

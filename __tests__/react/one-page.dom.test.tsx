@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { PROGRAM } from "../../host/program";
 import { SAMPLE } from "../../host/sample";
 import type { Route } from "../../lib/react/routes";
+import { pick } from "../support/late";
 import { openRental } from "../support/rental";
 import { openTrip, tl } from "../support/trip";
 import { show } from "../support/window";
@@ -299,7 +300,7 @@ describe("one page", { timeout: 60_000 }, () => {
     });
   });
 
-  it("asks an extension's total again when its days change and the list has no price", async () => {
+  it("keeps an extension's typed total when its days change and the list has no price", async () => {
     const rental = openRental({ program: PROGRAM });
     const man = rental.driver("Ali Demir");
     const { id } = rental.save({
@@ -323,17 +324,14 @@ describe("one page", { timeout: 60_000 }, () => {
     };
     type("5000");
     fireEvent.change(end, { target: { value: "2027-01-01T12:00" } });
-    await screen.findByText(
-      /5 günden 10 güne.*5\.000,00.*silindi.*tutarı yazın/
-    );
-    expect(box(/^Yeni toplam/).value).toBe("");
+    // Nothing would stand in its place: it stays, with the days it was typed for.
+    await screen.findByText("Bu tutar 5 gün için yazılmıştı, şimdi 10 gün.");
+    expect(box(/^Yeni toplam/).value).toBe("5000");
     const extend = (): void => {
       fireEvent.click(screen.getAllByRole("button", { name: "Uzat" }).at(-1)!);
     };
-    extend();
-    await screen.findByText(/^Bu süre için fiyat yok/);
-    expect(rental.detail(id).total).toBe(tl(3_000));
     type("9000");
+    expect(screen.queryByText(/için yazılmıştı/)).toBeNull();
     extend();
     await waitFor(() => {
       expect(rental.detail(id)).toMatchObject({
@@ -423,9 +421,9 @@ describe("one page", { timeout: 60_000 }, () => {
     await screen.findByText("22.12.2026");
     const carried = { name: /^Önceki dönemden devreden/ };
     expect(screen.queryByRole("row", carried)).toBeNull();
-    const [from] = document.querySelectorAll<HTMLInputElement>(
-      ".hd-statement__range input"
-    );
+    await pick(/^Dönem/, /^Tarih seç/);
+    const [from] =
+      document.querySelectorAll<HTMLInputElement>(".hd-period input");
     fireEvent.change(from as HTMLInputElement, {
       target: { value: "2027-02-01" },
     });

@@ -40,10 +40,12 @@ import {
   labelIn,
   MoneyField,
   moneyText,
+  phoneText,
   TextField,
   wallText,
 } from "../kit";
 import type { Page } from "../kit";
+import { leftColumn, moneyColumn } from "../parts/columns";
 import { listTab, TabbedList } from "../parts/list";
 import type { ListTab } from "../parts/list";
 import { Unread } from "../parts/reads";
@@ -59,6 +61,11 @@ type Charge = Readonly<Record<string, unknown>> & {
   readonly amount: number;
   readonly fee_amount: number | null;
   readonly total: number;
+  readonly paid: number | null;
+  /** Owed of one on the renter's account; null of one that is not. */
+  readonly left: number | null;
+  readonly vehicle_name: string | null;
+  readonly phone: string | null;
   readonly place: string | null;
   readonly document_no: string | null;
   readonly notified_on: string | null;
@@ -74,23 +81,16 @@ type Charge = Readonly<Record<string, unknown>> & {
 
 const columns: readonly DataTableColumn<Charge>[] = [
   {
-    key: "occurred_at",
-    label: "Ne zaman",
-    isAlwaysVisible: true,
-    render: (row) => wallText(row.occurred_at),
-  },
-  {
     key: "plate",
-    label: "Araç",
+    label: "Plaka",
     isAlwaysVisible: true,
     render: (row) => row.plate,
   },
   {
-    key: "charge_kind",
-    label: "Tür",
-    render: (row) => labelIn(CHARGE_KINDS, row.charge_kind),
+    key: "vehicle_name",
+    label: "Marka ve model",
+    render: (row) => row.vehicle_name || "–",
   },
-  { key: "place", label: "Yer", render: (row) => row.place ?? "–" },
   {
     key: "party_name",
     label: "Kiracı",
@@ -98,8 +98,18 @@ const columns: readonly DataTableColumn<Charge>[] = [
     render: (row) => row.party_name ?? "–",
   },
   {
+    key: "charge_kind",
+    label: "Tür",
+    render: (row) => labelIn(CHARGE_KINDS, row.charge_kind),
+  },
+  // Until it is charged there is no fee on it: what is typed is the whole of it.
+  moneyColumn("amount", "Toplam", (row) => row.total),
+  moneyColumn("paid", "Ödenen", (row) => row.paid),
+  leftColumn((row) => row.left),
+  {
     key: "state",
     label: "Durum",
+    isAlwaysVisible: true,
     render: (row) => (
       <StatusBadge tone={CHARGE_STATE_TONES[row.state] ?? "neutral"}>
         {labelIn(CHARGE_STATES, row.state)}
@@ -107,17 +117,30 @@ const columns: readonly DataTableColumn<Charge>[] = [
     ),
   },
   {
+    key: "occurred_at",
+    label: "Ne zaman",
+    render: (row) => wallText(row.occurred_at),
+  },
+  {
     key: "due_on",
     label: "Son gün",
     render: (row) => dayText(row.due_on) ?? "–",
   },
+  { key: "place", label: "Yer", render: (row) => row.place ?? "–" },
   {
-    // Until it is charged there is no fee on it: what is typed is the whole of it.
-    key: "amount",
-    label: "Tutar",
-    isMoney: true,
-    isAlwaysVisible: true,
-    render: (row) => formatMoney(row.total),
+    key: "phone",
+    label: "Telefon",
+    render: (row) => phoneText(row.phone) ?? "–",
+  },
+  {
+    key: "document_no",
+    label: "Belge no",
+    render: (row) => row.document_no ?? "–",
+  },
+  {
+    key: "contract_code",
+    label: "Sözleşme no",
+    render: (row) => row.contract_code ?? "–",
   },
 ];
 
@@ -327,7 +350,7 @@ const ChargePanel = ({
       <CollectFor
         source={{ type: TRIP_RECORD_TYPES.chargeback, id }}
         name={name}
-        suggested={charge.total}
+        suggested={charge.left ?? charge.total}
         onClose={back}
         onCollected={onChanged}
       />
@@ -415,9 +438,10 @@ const ChargePanel = ({
             <Button
               type="button"
               variant={UIVariant.SECONDARY}
-              onClick={() =>
-                navigation.navigate({ view: "rental", id: contract })
-              }
+              onClick={() => {
+                onClose();
+                navigation.navigate({ view: "rental", id: contract });
+              }}
             >
               Kiralamayı aç
             </Button>
@@ -562,12 +586,18 @@ const ChargesPage = ({
         : call<Charge>("charges.chargeback:get", charge),
     [charge]
   );
-  // Read for the panel once: closed, it stays closed.
-  const [hasClosed, setHasClosed] = useState(false);
-  const shown = opened ?? (hasClosed ? null : asked.data);
-  const changed = (): void => {
-    setHasClosed(true);
+  const shown = opened ?? asked.data;
+  /** Closed, the route no longer asks for it: its line on Bugün opens it again. */
+  const close = (): void => {
     setOpened(null);
+    if (charge !== undefined)
+      navigation.replace({
+        view: "charges",
+        ...(tab === undefined ? {} : { tab }),
+      });
+  };
+  const changed = (): void => {
+    close();
     setCharging(null);
     setWaiving(null);
     setAdding(false);
@@ -667,21 +697,14 @@ const ChargesPage = ({
         ]}
         testId="charges"
       />
-      {opened === null && !hasClosed && (
-        <Unread
-          title="Ceza ya da geçiş"
-          read={asked}
-          onClose={() => setHasClosed(true)}
-        />
+      {opened === null && (
+        <Unread title="Ceza ya da geçiş" read={asked} onClose={close} />
       )}
       {shown !== null && (
         <ChargePanel
           key={shown.id}
           charge={shown}
-          onClose={() => {
-            setHasClosed(true);
-            setOpened(null);
-          }}
+          onClose={close}
           onChanged={changed}
         />
       )}

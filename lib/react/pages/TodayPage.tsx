@@ -14,6 +14,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import type { ReactElement } from "react";
 
+import { moneyText } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
 
@@ -27,6 +28,8 @@ type Today = {
     readonly record: string;
     readonly title: string;
     readonly text: string;
+    /** Kuruş. */
+    readonly amount?: number;
     readonly state: keyof typeof BADGES;
   }[];
   /** More than the lines answered with when very many wait. */
@@ -70,6 +73,8 @@ const routeOf = (group: string, id: string): Route => {
       return { view: "appraisal", id };
     case "wanted":
       return { view: "wanted", tab: "matched" };
+    case "installments":
+      return { view: "deal", id, tab: "account" };
     case "deals":
       return { view: "deal", id };
     default:
@@ -200,7 +205,7 @@ const TodayPage = (): ReactElement => {
                 }),
                 tile("returningToday", "Bugün dönecek", "info", {
                   view: "rentals",
-                  tab: "open",
+                  tab: "returning",
                 }),
                 tile("overdue", "Geciken", "danger", {
                   view: "rentals",
@@ -214,7 +219,10 @@ const TodayPage = (): ReactElement => {
             : []),
           ...(hasStock
             ? [
-                tile("inStock", "Stoktaki araç", "info", { view: "stock" }),
+                tile("inStock", "Stoktaki araç", "info", {
+                  view: "stock",
+                  tab: "standing",
+                }),
                 tile("aging", "Stok günü eşiği aşan", "danger", {
                   view: "stock",
                 }),
@@ -241,6 +249,9 @@ const TodayPage = (): ReactElement => {
           title: item.title,
           meta: item.text,
           status: BADGES[item.state],
+          ...(item.amount === undefined
+            ? {}
+            : { amount: moneyText(item.amount) as string }),
           onOpen: () => navigation.navigate(routeOf(item.group, item.record)),
         }))}
         nextUpTitle={

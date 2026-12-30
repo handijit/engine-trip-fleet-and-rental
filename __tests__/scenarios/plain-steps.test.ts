@@ -121,6 +121,7 @@ it("an account says how its last payment came", () => {
       customer: who.id,
       amount: tl(100),
       method,
+      accept: ["over_debt"],
     });
     expect(last()).toBe(method);
   }
@@ -147,6 +148,7 @@ describe("a vehicle bought", () => {
       customer: trip.customer("Alan Kişi").id,
       amount: tl(600_000),
       method: "cash",
+      accept: ["over_debt"],
     });
     const car = trip.stock({ seller: seller.id, paid_from: "cash" });
     expect(trip.balance(seller)).toBe(0);

@@ -22,6 +22,8 @@ type TodayItem = {
   readonly record: string;
   readonly title: string;
   readonly text: string;
+  /** What it is about in money, in kuruş: a deposit to give back, an instalment to collect. */
+  readonly amount?: number;
   /** The day or the moment it is waited for (`2026-12-26`, `2026-12-26T14:00`); null: it has none. */
   readonly due: string | null;
   /** What it waited for came by another measure than a day: a vehicle's km. */

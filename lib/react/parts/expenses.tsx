@@ -7,7 +7,6 @@ import {
 import {
   readAll,
   useEngine,
-  useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
@@ -15,13 +14,15 @@ import {
   EXPENSE,
   EXPENSE_KINDS,
   FORM_FIELDS,
+  PAID_FROM,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { Alert, DataTable, toast, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { AskFirst } from "../dialogs/confirm";
-import { labelIn, useOpen } from "../kit";
+import { kmText, labelIn, useOpen, useAskedSave } from "../kit";
+import { moneyColumn } from "./columns";
 import { useExpenseEnd } from "./expense-end";
 import { isBlank, RecordFields } from "./fields";
 import type { Values } from "./fields";
@@ -34,6 +35,7 @@ type ExpenseRow = {
   readonly supplier: string | null;
   readonly supplier_name?: string | null;
   readonly note: string | null;
+  readonly paid_from: string | null;
   readonly km: number | null;
   readonly amount: number;
   readonly total: number;
@@ -59,19 +61,20 @@ const ExpenseDialog = ({
   const { call } = useEngine();
   const [values, setValues] = useState<Values>({ spent_on: todayIso() });
   const [isDirty, setIsDirty] = useState(false);
-  const save = useFormSave(FORM_FIELDS.vehicleExpense);
+  const save = useAskedSave(FORM_FIELDS.vehicleExpense);
   const end = useExpenseEnd({
     kind: (values["expense_kind"] ?? null) as string | null,
     isRequired: true,
     errorOf: (field) =>
       save.fieldError(field === "vat" ? "vat_amount" : "amount"),
     save: async (amount, vat) => {
-      const isDone = await save.run(() =>
+      const isDone = await save.run((yes) =>
         call(`${EXPENSE.channel}:save`, {
           ...values,
           vehicle,
           amount,
           vat_amount: vat,
+          ...yes,
         })
       );
       if (!isDone) return;
@@ -173,15 +176,19 @@ const ExpensesTab = ({
           emptyMessage="Bu araca henüz masraf yazılmadı."
           columns={readOnlyAs("final", [
             {
-              key: "day",
-              label: "Gün",
-              isAlwaysVisible: true,
-              render: (row) => formatDay(row.spent_on),
-            },
-            {
-              key: "kind",
+              key: "expense_kind",
               label: "Tür",
+              isAlwaysVisible: true,
               render: (row) => labelIn(EXPENSE_KINDS, row.expense_kind) ?? "–",
+            },
+            { key: "note", label: "Not", render: (row) => row.note ?? "–" },
+            moneyColumn("total", "Toplam", (row) => row.total),
+            {
+              key: "paid_from",
+              label: "Ödeme",
+              render: (row) =>
+                labelIn(PAID_FROM, row.paid_from) ??
+                (row.supplier === null ? "–" : "Tedarikçinin hesabında"),
             },
             {
               key: "supplier",
@@ -196,19 +203,18 @@ const ExpensesTab = ({
                   />
                 ),
             },
-            { key: "note", label: "Not", render: (row) => row.note ?? "–" },
             {
-              key: "net",
-              label: "KDV hariç",
-              isMoney: true,
-              render: (row) => formatMoney(row.amount as never),
+              key: "spent_on",
+              label: "Gün",
+              render: (row) => formatDay(row.spent_on),
             },
             {
-              key: "total",
-              label: "Toplam",
-              isMoney: true,
-              render: (row) => formatMoney(row.total as never),
+              key: "km",
+              label: "Km",
+              isNumeric: true,
+              render: (row) => kmText(row.km) ?? "–",
             },
+            moneyColumn("amount", "KDV hariç", (row) => row.amount),
             {
               key: "actions",
               srLabel: "İşlemler",

@@ -89,9 +89,10 @@ const WANTED = defineRecord({
       help: "Bu günden sonra arayış kendiliğinden kapanır. Boş bırakılırsa kapatılana kadar açık kalır.",
     },
     note: { kind: "text", label: "Not", multiline: true, maxLength: 500 },
-    customer_name: { kind: "text", label: "Müşteri adı", readOnly: true },
+    customer_name: { kind: "text", label: "Müşteri", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
     sought: { kind: "text", label: "Aranan", readOnly: true },
-    matches: { kind: "integer", label: "Eşleşen", readOnly: true },
+    matches: { kind: "integer", label: "Eşleşen araç", readOnly: true },
     state: {
       kind: "choice",
       label: "Durum",
@@ -111,10 +112,12 @@ const WANTED = defineRecord({
     columns: [
       { field: "customer_name", sortable: false },
       { field: "sought", sortable: false },
-      { field: "budget_max", priority: 1 },
+      { field: "budget_max" },
       { field: "matches", sortable: false },
-      { field: "expires_on", priority: 2 },
       { field: "state", sortable: false },
+      { field: "expires_on" },
+      { field: "phone", sortable: false },
+      { field: "note", sortable: false },
     ],
     defaultSort: { field: "expires_on", direction: "asc" },
     filters: [
@@ -137,6 +140,7 @@ const WANTED = defineRecord({
   export: {
     columns: [
       "customer_name",
+      "phone",
       "make",
       "model",
       "year_min",

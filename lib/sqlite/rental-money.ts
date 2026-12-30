@@ -2,6 +2,7 @@ import type { AccountId } from "@handijitcom/domain-party";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import type { LineInput } from "@handijitcom/domain-commercial-document";
 import type { Row } from "@handijitcom/data";
+import type { Kurus } from "@handijitcom/decimal";
 import {
   CHARGE_KINDS,
   CUSTOMER,
@@ -16,12 +17,19 @@ import {
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { Booked } from "@handijitcom/engine-trip-fleet-and-rental";
 
-import { isUnderRegulation, rentBasis } from "./contracts";
+import {
+  depositBasis,
+  grossOf,
+  isUnderRegulation,
+  rentBasis,
+} from "./contracts";
 import type { ContractRow, Contracts } from "./contracts";
 import { dayText, momentText } from "./day-text";
+import { discountOf } from "./discount";
+import type { Discount } from "./discount";
 import { invoicedCharges, invoicedOf, invoiceLine } from "./invoicing";
 import { money } from "./money";
-import type { MoneySource, PayMethod } from "./money-source";
+import type { InvoicePart, MoneySource, PayMethod } from "./money-source";
 import type { TripWorld } from "./world";
 
 const ACCRUAL = "billingschedule.accrual";
@@ -58,7 +66,11 @@ const bookedOf = (row: RecordServiceRow): Booked => {
     days:
       price.days ??
       rentalDays(row["pickup_at"] as string, row["return_at"] as string, 0),
-    rent: price.rental ?? 0,
+    // What the renter pays for the days: the most a cancellation may keep is counted from it.
+    rent: Math.max(
+      0,
+      (price.rental ?? 0) - ((row["discount_amount"] ?? 0) as number)
+    ),
   };
 };
 
@@ -93,11 +105,15 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
   const { ledger } = services.party;
   const customers = () => world.record(CUSTOMER.id);
 
-  const vehicleText = (vehicle: string): string => {
+  const vehicleOf = (vehicle: string) => {
     const { plate, make, model } = world.cards.profile(
       world.cards.keysOf(vehicle).objectId
     );
-    return [plate, make, model].filter(Boolean).join(" ");
+    return { plate, name: [make, model].filter(Boolean).join(" ") };
+  };
+  const vehicleText = (vehicle: string): string => {
+    const { plate, name } = vehicleOf(vehicle);
+    return [plate, name].filter(Boolean).join(" ");
   };
 
   // --- The reservation ---------------------------------------------------------------------------
@@ -139,6 +155,10 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
     account: accountOf,
     reference: (id) => reservationOf(id)["code"] as string,
     subject: (id) => `${reservationOf(id)["code"] as string} rezervasyonu`,
+    vehicle: (id) => {
+      const vehicle = reservationOf(id)["vehicle"] as string | null;
+      return vehicle === null ? null : vehicleOf(vehicle);
+    },
     advanceFor: (id) => {
       const row = reservationOf(id);
       return forDays(`${row["code"] as string} numaralı rezervasyon`, {
@@ -195,24 +215,31 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
           ];
     });
   };
-  const rentLines = (contract: ContractRow): LineInput[] => {
+  const rentPart = (contract: ContractRow): Omit<InvoicePart, "account"> => {
     const origin = { type: TRIP_RECORD_TYPES.contract, id: contract.id };
     const invoiced = invoicedOf(world, origin);
     const left = contract.total - invoiced;
-    if (contract.status === "cancelled" || left <= 0) return [];
+    if (contract.status === "cancelled" || left <= 0) return { lines: [] };
     // Once a part is invoiced, what an extension added is one line.
     if (invoiced > 0)
-      return [
-        invoiceLine(`Kira farkı · ${contract.code}`, left, origin, {
-          vatRate: world.vatRate(),
-        }),
-      ];
-    const { rent, days } = rentBasis(contract);
+      return {
+        lines: [
+          invoiceLine(`Kira farkı · ${contract.code}`, left, origin, {
+            vatRate: world.vatRate(),
+          }),
+        ],
+      };
+    const { rent, days } = rentBasis({
+      ...contract,
+      total: grossOf(contract),
+    });
+    const cut = contract.cut_amount;
+    const whole = contract.discount_amount + cut;
     const line = contracts.lastLine(contract.id);
     const { plate } = world.cards.profile(
       world.cards.keysOf(line.vehicle_id).objectId
     );
-    return [
+    const lines = [
       ...(rent === 0
         ? []
         : [
@@ -229,22 +256,59 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
           invoiceLine(name, amount, origin, { vatRate })
         ),
     ];
+    return {
+      lines,
+      discount:
+        whole === 0
+          ? null
+          : cut === 0
+            ? discountOf(contract)
+            : { amount: whole as Kurus },
+    };
   };
-  const accrualLines = (id: string): LineInput[] => {
+  /** A month at its price before the discount, and what the discount takes off it. */
+  const accrualPart = (id: string): { lines: LineInput[]; off: number } => {
     const origin = { type: ACCRUAL, id };
-    const { amount, periodStart, periodEnd, reference } =
+    if (invoicedOf(world, origin) > 0) return { lines: [], off: 0 };
+    const { amount, periodStart, periodEnd, reference, sourceId } =
       services.billingSchedule.getAccrual(id as never);
-    return invoicedOf(world, origin) > 0
-      ? []
-      : [
-          invoiceLine(
-            `Araç kiralama · ${reference} · ${dayText(periodStart as string)}–${dayText(periodEnd as string)}`,
-            amount,
-            origin,
-            { vatRate: world.vatRate() }
-          ),
-        ];
+    const { discount_amount: taken, total } = contracts.need(
+      sourceId as string
+    );
+    // A month of fewer days has its part of the discount.
+    const off = total === 0 ? 0 : Math.round((amount * taken) / total);
+    return {
+      lines: [
+        invoiceLine(
+          `Araç kiralama · ${reference} · ${dayText(periodStart as string)}–${dayText(periodEnd as string)}`,
+          amount + off,
+          origin,
+          { vatRate: world.vatRate() }
+        ),
+      ],
+      off,
+    };
   };
+  const monthsPart = (ids: readonly string[]): Omit<InvoicePart, "account"> => {
+    const months = ids.map(accrualPart);
+    const off = months.reduce((sum, month) => sum + month.off, 0);
+    return {
+      lines: months.flatMap(({ lines }) => lines),
+      discount: off === 0 ? null : { amount: off as Kurus },
+    };
+  };
+  /** Charges on the same invoice: the discount is the rental's, so it is written as its amount. */
+  const withCharges = (
+    { lines, discount = null }: Omit<InvoicePart, "account">,
+    charged: readonly LineInput[],
+    taken: number
+  ): Omit<InvoicePart, "account"> => ({
+    lines: [...lines, ...charged],
+    discount:
+      discount !== null && "rate" in discount && charged.length > 0
+        ? { amount: taken as Kurus }
+        : (discount as Discount | null),
+  });
 
   const returnedOn = (contract: ContractRow): string | null =>
     contracts.lastLine(contract.id).returned_at?.slice(0, 10) ?? null;
@@ -252,6 +316,7 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
     account: (id) => contracts.need(id).account_id,
     reference: (id) => contracts.need(id).code,
     subject: (id) => `${contracts.need(id).code} kiralaması`,
+    vehicle: (id) => vehicleOf(contracts.lastLine(id).vehicle_id),
     advanceFor: (id) => {
       const { code, starts_at: from, ends_at: to } = contracts.need(id);
       return forDays(`${code} numaralı kiralama`, {
@@ -281,7 +346,7 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
             "Tüketiciden teminat yalnız kart provizyonuyla alınır (Kiralama Yön. md. 14/3).",
             "kind"
           );
-        const { rent, days } = rentBasis(row);
+        const { rent, days } = depositBasis(row);
         const most = maxDeposit(rent, days);
         if (held + amount > most)
           throw tripError(
@@ -321,15 +386,18 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
       const row = contracts.need(id);
       return {
         account: row.account_id,
-        lines: [
-          ...(row.kind === "short"
-            ? rentLines(row)
-            : contracts
-                .rentDebts(row)
-                .filter(({ type }) => type === ACCRUAL)
-                .flatMap((ref) => accrualLines(ref.id))),
-          ...chargeLines(contracts.chargesOf(id), row.code),
-        ],
+        ...withCharges(
+          row.kind === "short"
+            ? rentPart(row)
+            : monthsPart(
+                contracts
+                  .rentDebts(row)
+                  .filter(({ type }) => type === ACCRUAL)
+                  .map((ref) => ref.id)
+              ),
+          chargeLines(contracts.chargesOf(id), row.code),
+          row.discount_amount
+        ),
       };
     },
   };
@@ -349,6 +417,7 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
       const row = chargeOf(id);
       return `${contracts.need(row.contract).code} · ${chargeLabel(row["kind"] as string)}`;
     },
+    vehicle: (id) => vehicleOf(chargeOf(id)["vehicle_id"] as string),
     isAdvance: () => false,
     checkPayment: (id, method, amount) =>
       contract.checkPayment(chargeOf(id).contract, method, amount),
@@ -371,12 +440,13 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
     account: (id) => contract.account(scheduleContract(id)),
     reference: (id) => contract.reference(scheduleContract(id)),
     subject: (id) => contract.subject(scheduleContract(id)),
+    vehicle: (id) => contract.vehicle(scheduleContract(id)),
     isAdvance: () => false,
     checkPayment: () => undefined,
     debts: (id) => [{ type: ACCRUAL, id }],
     invoice: (id) => ({
       account: contract.account(scheduleContract(id)),
-      lines: accrualLines(id),
+      ...monthsPart([id]),
     }),
   };
 

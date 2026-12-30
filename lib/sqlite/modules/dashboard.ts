@@ -6,7 +6,7 @@ import {
   registerReportFunctions,
 } from "@handijitcom/report/sqlite";
 
-import { barFigures } from "../bar";
+import { readBar } from "../bar";
 import type { TodayFigures, TodayItem, TodayState } from "../hooks";
 import { nothing } from "../input";
 import { REPORT_GROUPS, tripReports } from "../reports";
@@ -49,7 +49,7 @@ const dashboardModule = (world: TripWorld): OperationTable => {
     "dashboard.bar": operation({
       input: nothing,
       run: () =>
-        barFigures(world, () => {
+        readBar(world, () => {
           const { totals } = reports.operations["dashboard.report.page"].run({
             id: "stock",
             request: { filters: { status: "Satışta" } },

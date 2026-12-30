@@ -56,7 +56,8 @@ describe("a line of Bugün", () => {
     expect(new Set(file.map(({ state }) => state))).toEqual(
       new Set(["missing"])
     );
-  });
+    // It loads the sample, as its siblings with this time do.
+  }, 60_000);
 
   it("stands by its day and hour among those as pressing, whichever module it is of", () => {
     const w = openRental();
@@ -110,8 +111,26 @@ describe("a line of Bugün", () => {
   });
 
   it("that opens a whole list is there however many lines wait", () => {
-    const trip = openTrip({ sector: { sample: SAMPLE } });
-    trip.call("sample.load");
+    const trip = openRental();
+    const man = trip.driver("Veli Kaya");
+    const { id } = trip.save({
+      customer: man.id,
+      drivers: [{ customer: man.id }],
+      total: tl(4_000),
+      manualReason: "Anlaşma",
+    });
+    trip.sign(trip.out(id));
+    // One passed while the vehicle was rented, one the day before.
+    trip.call("charges.import", {
+      file: "toll",
+      headers: ["Plaka", "Geçiş Tarihi", "Giriş İstasyonu", "Geçiş Ücreti"],
+      rows: ["23.12.2026 10:00", "21.12.2026 10:00"].map((at) => [
+        trip.get("vehicles.vehicle", trip.clio.id)["plate"],
+        at,
+        "Kurtköy",
+        "12,50",
+      ]),
+    });
     const before = trip.today();
     expect(before.total).toBe(before.items.length);
     for (let count = 0; count < 200; count += 1) trip.stock();

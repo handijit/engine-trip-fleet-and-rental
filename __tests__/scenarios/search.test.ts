@@ -74,3 +74,38 @@ it("finds a renter's rentals by the phone, however it is typed", () => {
   }
   expect(rental.list("rental.contract", { search: "0555 111" }).total).toBe(0);
 });
+
+it("finds a swapped rental by the vehicle it left and the one it has, not by a dealer's of that name", () => {
+  const rental = openRental();
+  rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+  const other = rental.vehicle(rental.economy, {
+    model: "Megane",
+    km: 10_000,
+  });
+  const ali = rental.driver("Ali Demir");
+  const { code, id } = rental.save({
+    customer: ali.id,
+    drivers: [{ customer: ali.id }],
+  });
+  rental.sign(rental.out(id));
+  rental.go("2026-12-23T12:00");
+  const found = (text: string): unknown[] => [
+    rental
+      .list("rental.contract", { search: text })
+      .rows.map((row) => row["code"]),
+    rental
+      .call<{ kind: string; title: string }[]>("shell.search", { text })
+      .filter(({ kind }) => kind === "contract")
+      .map(({ title }) => title.split(" · ")[0]),
+  ];
+  expect(found("megane")).toEqual([[], []]);
+  rental.call("rental.swap", {
+    contract: id,
+    vehicle: other.id,
+    reason: "Motor arızası",
+    from: { km: 40_100, fuel: 6, vehicleStatus: "damaged" },
+    to: { km: 10_000, fuel: 8 },
+  });
+  for (const text of ["megane", "clio", "ali clio", String(other["plate"])])
+    expect(found(text), text).toEqual([[code], [code]]);
+});

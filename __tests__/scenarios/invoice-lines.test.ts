@@ -22,31 +22,36 @@ const amountOf = (text: string): number =>
     ) * 10_000
   ) / 100;
 
-/** The lines of an invoice as the customer reads them. */
-const linesOf = (html: string) =>
-  [
-    ...(
-      /<thead><tr><th>#<\/th>.*?<tbody>(.*?)<\/tbody>/su.exec(html)?.[1] ?? ""
-    ).matchAll(/<tr>(.*?)<\/tr>/gsu),
-  ].map(([, row = ""]) => {
-    const cells = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gsu)].map(
-      ([, cell = ""]) => cell
+/** The lines of an invoice as the customer reads them, each cell by the heading above it. */
+const linesOf = (html: string) => {
+  const [, head = "", body = ""] =
+    /<thead><tr>(<th>#<\/th>.*?)<\/tr><\/thead>\s*<tbody>(.*?)<\/tbody>/su.exec(
+      html
+    ) ?? [];
+  const cellsOf = (row: string): string[] =>
+    [...row.matchAll(/<t([hd])[^>]*>(.*?)<\/t\1>/gsu)].map(
+      ([, , cell = ""]) => cell
     );
-    const [, , name = "", quantity = "", price = "", off = "", , amount = ""] =
-      cells;
+  const headings = cellsOf(head);
+  return [...body.matchAll(/<tr>(.*?)<\/tr>/gsu)].map(([, row = ""]) => {
+    const cells = cellsOf(row);
+    const under = (heading: string): string =>
+      cells[headings.indexOf(heading)] ?? "";
+    const quantity = under("Miktar");
     return {
-      name,
+      name: under("Açıklama"),
       unit: quantity.replace(/^[\d.,]+\s*/u, ""),
       quantity: Number(
         (/^[\d.,]+/u.exec(quantity)?.[0] ?? "")
           .replaceAll(".", "")
           .replace(",", ".")
       ),
-      price: amountOf(price),
-      discount: amountOf(off),
-      amount: amountOf(amount),
+      price: amountOf(under("Birim fiyat")),
+      discount: amountOf(under("İskonto")),
+      amount: amountOf(under("Tutar")),
     };
   });
+};
 
 /** Quantity × unit price − discount is the line's amount, but for the rounding of the price. */
 const expectSums = (html: string): ReturnType<typeof linesOf> => {
@@ -109,9 +114,9 @@ it("a rental's days, extras and charges add up on its invoice", () => {
     source: rental.contractRef(id),
   });
   const [days] = expectSums(rental.print("invoice", invoice).html);
-  // 1.111 TL a day with its VAT of 20 %.
+  // 1.111 TL a day with its VAT in it: VAT stands under the lines alone.
   expect(days).toMatchObject({ unit: "gün", quantity: 4 });
-  expect(days?.price).toBeCloseTo(92_583.33, 1);
+  expect(days?.price).toBe(tl(1_111));
 });
 
 it("an extra is invoiced at its card's rate, the days at the general one", () => {

@@ -84,6 +84,7 @@ const FIELDS: FieldMap = {
     label: "Borçlu olduğumuz",
     readOnly: true,
   },
+  last_vehicle: { kind: "text", label: "Son aracı", readOnly: true },
 };
 
 type CustomerRow = Readonly<Record<string, unknown>>;
@@ -134,10 +135,11 @@ const CUSTOMER = defineRecord({
   list: {
     columns: [
       { field: "name" },
-      { field: "kind", priority: 2 },
-      { field: "phone", priority: 1 },
-      { field: "last_movement", priority: 3 },
+      { field: "last_vehicle", sortable: false },
       { field: "balance" },
+      { field: "phone" },
+      { field: "last_movement" },
+      { field: "kind" },
     ],
     defaultSort: { field: "name", direction: "asc" },
     filters: [

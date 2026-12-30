@@ -2,6 +2,7 @@ import { FORM_FIELDS } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   DuplicateNotice,
   useNavigation,
+  useShellNavigate,
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
@@ -220,7 +221,7 @@ const NewCustomerDialog = ({
   readonly onClose: () => void;
 }): ReactElement => {
   const { call, lower } = useEngine();
-  const navigation = useNavigation<Route>();
+  const shellNavigate = useShellNavigate<Route>();
   const land = useLanding();
   return (
     <ProgramRecordDialog
@@ -251,7 +252,7 @@ const NewCustomerDialog = ({
                 action: {
                   label: "Kaydı aç",
                   onClick: () =>
-                    navigation.navigate({ view: "customer", id: first.id }),
+                    shellNavigate({ view: "customer", id: first.id }),
                 },
               });
           },
@@ -367,7 +368,10 @@ const MergeDialog = ({
               label: row.name,
               ...(row.phone === null ? {} : { detail: formatPhone(row.phone) }),
             }))}
-            onOpen={(id) => navigation.navigate({ view: "customer", id })}
+            onOpen={(id) => {
+              onClose();
+              navigation.navigate({ view: "customer", id });
+            }}
             onUse={(id) => {
               const row = found.data?.find((each) => each.id === id);
               if (row !== undefined) setOther({ id, name: row.name });

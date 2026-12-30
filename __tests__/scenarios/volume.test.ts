@@ -7,10 +7,16 @@ import { newId } from "@handijitcom/data";
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { expect, it } from "vitest";
 
-import { DAY, openTrip } from "../support/trip";
-import type { Row } from "../support/trip";
+import { contract as rentalOf, DAY, insert, openTrip } from "../support/trip";
+import type { Row, Trip } from "../support/trip";
 import { fillTill, neverCounted } from "../support/till-volume";
-import { everyList, LIST_MS, say, slowOf } from "../support/volume-limits";
+import {
+  everyList,
+  LIST_MS,
+  say,
+  slowOf,
+  workOf,
+} from "../support/volume-limits";
 import type { Limit } from "../support/volume-limits";
 
 const VEHICLES = 300;
@@ -31,6 +37,50 @@ const MODELS = [
 const LETTERS = "ABCDEFGHIJKLMNOPRSTU";
 const plateOf = (city: string, index: number): string =>
   `${city} ${LETTERS.charAt(index % 20)}${LETTERS.charAt(Math.floor(index / 20) % 20)} ${String(1_000 + (index % 8_999))}`;
+
+/** Five years of a long rental's months, charged as the engine charges them. */
+const yearsOfMonths = (trip: Trip, renter: Row, vehicle: Row): number => {
+  const [from, to] = ["2021-12-01", "2026-11-30"];
+  const hours = {
+    starts_at: `${from}T10:00`,
+    ends_at: `${to}T18:00`,
+  };
+  const id = rentalOf(trip, renter, vehicle, {
+    ...hours,
+    kind: "long_term",
+    status: "closed",
+    total: 2_000_000,
+  });
+  insert(trip, "trip_rental_line", {
+    ...hours,
+    contract_id: id,
+    vehicle_id: vehicle.id,
+    status: "returned",
+  });
+  const {
+    data: { db },
+    services: { billingSchedule },
+  } = trip.engine();
+  const schedule = billingSchedule.saveSchedule({
+    accountId: renter.id as never,
+    sourceType: "trip.rental_contract",
+    sourceId: id,
+    amount: 2_000_000 as never,
+    rule: { schema: 1, frequency: "monthly", start: from },
+    startsOn: from,
+    endsOn: to,
+    proration: "daily",
+    description: "Uzun dönem",
+  });
+  db.prepare(
+    "UPDATE trip_rental_contract SET billing_schedule_id = ? WHERE id = ?"
+  ).run(schedule.id, id);
+  return billingSchedule.runSchedules({
+    upTo: to,
+    postedOn: to,
+    scheduleIds: [schedule.id],
+  }).created.length;
+};
 
 it.runIf(process.env["VOLUME"] === "1")(
   "answers the search, the lists, the calendar and the reports of a large file in time",
@@ -409,28 +459,29 @@ it.runIf(process.env["VOLUME"] === "1")(
       ],
     ];
     const slow = slowOf(limits);
-    started = performance.now();
-    const tolls = trip.call<{ created: number; matched: number }>(
-      "charges.import",
-      {
-        file: "toll",
-        headers: ["Plaka", "Geçiş tarihi", "Giriş", "Çıkış", "Tutar"],
-        rows: Array.from({ length: TOLLS }, (_, index) => [
-          (vehicles[index % VEHICLES] as Row)["plate"],
-          `${dayAt(-2 - (index % 28))
-            .slice(0, 10)
-            .split("-")
-            .reverse()
-            .join(
-              "."
-            )} ${String(10 + (index % 12))}:${String(index % 60).padStart(2, "0")}:${String(Math.floor(index / 60) % 60).padStart(2, "0")}`,
-          "Kurtköy",
-          "Gebze",
-          "48,50",
-        ]),
-      }
-    );
-    const read10k = performance.now() - started;
+    let tolls = { created: 0, matched: 0 };
+    const read10k = workOf(() => {
+      tolls = trip.call<{ created: number; matched: number }>(
+        "charges.import",
+        {
+          file: "toll",
+          headers: ["Plaka", "Geçiş tarihi", "Giriş", "Çıkış", "Tutar"],
+          rows: Array.from({ length: TOLLS }, (_, index) => [
+            (vehicles[index % VEHICLES] as Row)["plate"],
+            `${dayAt(-2 - (index % 28))
+              .slice(0, 10)
+              .split("-")
+              .reverse()
+              .join(
+                "."
+              )} ${String(10 + (index % 12))}:${String(index % 60).padStart(2, "0")}:${String(Math.floor(index / 60) % 60).padStart(2, "0")}`,
+            "Kurtköy",
+            "Gebze",
+            "48,50",
+          ]),
+        }
+      );
+    });
     say(
       `${JSON.stringify(tolls)} of ${String(TOLLS)}: ${read10k.toFixed(0)} ms`
     );
@@ -489,6 +540,8 @@ it.runIf(process.env["VOLUME"] === "1")(
           request: { filters, grouping: null },
         }),
     ];
+    const longRenter = customers[11] as Row;
+    expect(yearsOfMonths(trip, longRenter, vehicles[11] as Row)).toBe(60);
     slow.push(
       ...slowOf([
         ...everyList(trip),
@@ -500,6 +553,12 @@ it.runIf(process.env["VOLUME"] === "1")(
           read("party.account.statement", {
             customer: (customers[7] as Row).id,
           }),
+        ],
+        // Each month asks for its rental, among all of them.
+        [
+          "the account of a long rental's customer",
+          LIST_MS,
+          read("party.account.statement", { customer: longRenter.id }),
         ],
         ...[
           "billing.payment",

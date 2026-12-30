@@ -1,4 +1,7 @@
-import type { LineInput } from "@handijitcom/domain-commercial-document";
+import type {
+  DocumentDiscount,
+  LineInput,
+} from "@handijitcom/domain-commercial-document";
 import type { SourceRef } from "@handijitcom/engine-trip-fleet-and-rental";
 
 /** How money comes in or goes out: the till, the POS, the bank. */
@@ -32,6 +35,8 @@ type DepositRules = {
 type InvoicePart = {
   readonly account: string;
   readonly lines: readonly LineInput[];
+  /** The record's discount, taken off the lines together. */
+  readonly discount?: DocumentDiscount | null;
 };
 
 /**
@@ -47,6 +52,10 @@ type MoneySource = {
   readonly subject: (id: string) => string;
   /** What a down payment's receipt says it was taken for: the record's number and its vehicle. */
   readonly advanceFor?: (id: string) => string;
+  /** The vehicle its papers name; null: none is put aside for it yet. */
+  readonly vehicle: (
+    id: string
+  ) => { readonly plate: string; readonly name: string } | null;
   /** The records whose down payments are this one's too: a contract's reservation. */
   readonly advancesOf?: (id: string) => readonly SourceRef[];
   /** Whether what is taken now comes before the debt: a down payment. */

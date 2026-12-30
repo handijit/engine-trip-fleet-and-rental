@@ -6,7 +6,10 @@ import {
   createDocTemplateStore,
   createOutputs,
 } from "@handijitcom/doc-template/sqlite";
-import { serviceRecordOps } from "@handijitcom/engine-kit";
+import {
+  BANK_ACCOUNTS_SETTING,
+  serviceRecordOps,
+} from "@handijitcom/engine-kit";
 import type {
   FieldMap,
   RecordDefinition,
@@ -118,7 +121,11 @@ const createWorld = (
   };
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
-    defaults: { ...SETTING_DEFAULTS, [VAT_RATE_SETTING]: program.vatRate },
+    defaults: {
+      ...SETTING_DEFAULTS,
+      [VAT_RATE_SETTING]: program.vatRate,
+      [BANK_ACCOUNTS_SETTING]: [],
+    },
   });
   const setting: TripWorld["setting"] = <T>(key: SettingKey) =>
     settings.read(key) as T;
@@ -132,7 +139,7 @@ const createWorld = (
   const outputs = createOutputs({
     data,
     store: createDocTemplateStore(data),
-    company: () => companyLetterhead(data),
+    company: () => companyLetterhead(data, settings),
     stylesheet,
   });
   return {

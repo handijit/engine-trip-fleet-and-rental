@@ -9,13 +9,13 @@ import {
   BAR_FILTERS,
   CUSTOMER_KINDS,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { formatPhone, StatusBadge } from "@handijitcom/ui";
+import { StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
-import type { ReactElement } from "react";
 import { useState } from "react";
+import type { ReactElement } from "react";
 
 import { NewCustomerDialog } from "../dialogs/customer";
-import { dayText, labelIn } from "../kit";
+import { dayText, labelIn, phoneText, useAskedWindow } from "../kit";
 import { listTab, TabbedList } from "../parts/list";
 import type { ListTab } from "../parts/list";
 import type { CustomersTab, Route } from "../routes";
@@ -28,6 +28,7 @@ type CustomerRow = {
   readonly phone: string | null;
   readonly balance: number | null;
   readonly last_movement: string | null;
+  readonly last_vehicle: string | null;
   readonly risky: boolean;
 };
 /** A row of `party.account.debtors`. */
@@ -44,19 +45,16 @@ const COLUMNS: readonly DataTableColumn<CustomerRow>[] = [
     render: (row) => row.name,
   },
   {
-    key: "kind",
-    label: "Tür",
-    render: (row) => labelIn(CUSTOMER_KINDS, row.kind) ?? "–",
+    key: "last_vehicle",
+    label: "Son aracı",
+    render: (row) => row.last_vehicle ?? "–",
   },
   {
-    key: "phone",
-    label: "Telefon",
-    render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
-  },
-  {
-    key: "last_movement",
-    label: "Son hareket",
-    render: (row) => dayText(row.last_movement) ?? "–",
+    key: "balance",
+    label: "Hesap",
+    isNumeric: true,
+    render: (row) =>
+      (row.balance ?? 0) === 0 ? "–" : formatBalance(row.balance as number),
   },
   {
     key: "risky",
@@ -67,10 +65,19 @@ const COLUMNS: readonly DataTableColumn<CustomerRow>[] = [
       row.risky ? <StatusBadge tone="danger">Riskli</StatusBadge> : "–",
   },
   {
-    key: "balance",
-    label: "Hesap",
-    isNumeric: true,
-    render: (row) => formatBalance(row.balance ?? 0),
+    key: "phone",
+    label: "Telefon",
+    render: (row) => phoneText(row.phone) ?? "–",
+  },
+  {
+    key: "last_movement",
+    label: "Son hareket",
+    render: (row) => dayText(row.last_movement) ?? "–",
+  },
+  {
+    key: "kind",
+    label: "Tür",
+    render: (row) => labelIn(CUSTOMER_KINDS, row.kind) ?? "–",
   },
 ];
 
@@ -120,14 +127,16 @@ const GALLERY: readonly Kind[] = [
 /** Müşteriler: the customers, who owes, whom to be careful with. */
 const CustomersPage = ({
   tab,
-  isAdding: isAsked = false,
 }: {
   readonly tab?: CustomersTab;
-  readonly isAdding?: boolean;
 }): ReactElement => {
   const { has, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
-  const [isAdding, setAdding] = useState(isAsked);
+  const [isAdding, setAdding] = useAskedWindow("isAdding");
+  // A gallery's tabs fill the window in a large text: this one is added when the bar opens it, and
+  // stays then, or the others would move under the pointer.
+  const [hasCreditors, setHasCreditors] = useState(!has("deals"));
+  if (tab === "creditors" && !hasCreditors) setHasCreditors(true);
   const add = {
     label: `Yeni ${lower("customer")}`,
     onClick: () => setAdding(true),
@@ -197,12 +206,16 @@ const CustomersPage = ({
                 "Borcu olanlar burada, en eski borç önde listelenir.",
             },
           }),
-          people({
-            id: "creditors",
-            label: "Borçlu olduklarımız",
-            filters: BAR_FILTERS.creditors,
-            text: "Ödeyeceğiniz ya da geri vereceğiniz para olanlar burada, en yüksek tutar önde listelenir.",
-          }),
+          ...(hasCreditors
+            ? [
+                people({
+                  id: "creditors",
+                  label: "Borcumuz olanlar",
+                  filters: BAR_FILTERS.creditors,
+                  text: "Ödeyeceğiniz ya da geri vereceğiniz para olanlar burada, en yüksek tutar önde listelenir.",
+                }),
+              ]
+            : []),
           ...(has("rental")
             ? [
                 people({

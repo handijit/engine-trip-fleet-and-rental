@@ -61,7 +61,8 @@ type Deposits = {
   /** Gives back what is left: the hold let go at the POS, or the money itself. */
   readonly giveBack: (
     id: string,
-    method: "cash" | "wire_transfer" | null
+    method: "cash" | "wire_transfer" | null,
+    accept?: readonly string[]
   ) => { readonly movement: string | null };
   /** Takes the last step back: a return, a cut, or the taking itself. */
   readonly undoLast: (id: string, why: string) => void;
@@ -267,7 +268,8 @@ const createDeposits = ({
 
   const giveBack = (
     id: string,
-    method: "cash" | "wire_transfer" | null
+    method: "cash" | "wire_transfer" | null,
+    accept: readonly string[]
   ): { movement: string | null } => {
     const row = needHeld(id);
     let movement: string | null = null;
@@ -276,6 +278,7 @@ const createDeposits = ({
         row.treasury_deposit_id as DepositId,
         {
           date: clock.today(),
+          accept,
           ...(method === null
             ? {}
             : { method, accountId: treasury.accountFor({ method }).id }),
@@ -335,8 +338,13 @@ const createDeposits = ({
       const credit = ledger.findBySource(
         TRIP_RECORD_TYPES.depositCapture,
         last.id
-      ) as { id: MovementId };
-      ledger.reverse(credit.id, { reason: why });
+      ) as { id: MovementId; date: string };
+      // Today, as the money's own row: the days before keep what they were told by.
+      const today = clock.today();
+      ledger.reverse(credit.id, {
+        reason: why,
+        date: today < credit.date ? credit.date : today,
+      });
     }
     change(
       row,
@@ -350,7 +358,8 @@ const createDeposits = ({
 
   return {
     capture: (id, ...cut) => follow(id, () => capture(id, ...cut)),
-    giveBack: (id, method) => follow(id, () => giveBack(id, method)),
+    giveBack: (id, method, accept = []) =>
+      follow(id, () => giveBack(id, method, accept)),
     need,
     ofSource,
     owed,

@@ -18,7 +18,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { addDays } from "@handijitcom/date";
 import { z } from "zod";
 
-import { accountName } from "./account";
+import { accountName, accountPhone } from "./account";
 import { damageMark, id } from "./input";
 import { TRIP_TABLE } from "./schema";
 import { plateSql } from "./vehicle-card";
@@ -105,7 +105,7 @@ const appraisalRecord = (world: TripWorld): RecordService => {
   return tableRecord(data, {
     table: TRIP_TABLE.appraisal,
     select: () => `t.code AS code, t.account_id AS customer,
-      ${accountName("t.account_id")} AS customer_name, t.purpose AS purpose,
+      ${accountName("t.account_id")} AS customer_name, ${accountPhone("t.account_id")} AS phone, t.purpose AS purpose,
       NULLIF(${plateSql("t.plate_key")}, '') AS plate, NULLIF(t.vin, '') AS vin, t.make AS make,
       t.model AS model, t.model_year AS model_year, t.km AS km, NULLIF(t.body, '') AS body,
       NULLIF(t.findings_json, '[]') AS findings, t.findings_json AS findings_json, t.asked_price AS asked_price,
@@ -114,6 +114,9 @@ const appraisalRecord = (world: TripWorld): RecordService => {
       t.status AS status, ${state()} AS state, ${DEAL} AS deal,
       (SELECT s.id FROM trip_stock_vehicle s WHERE s.appraisal_id = t.id AND s.deleted_at IS NULL)
         AS stock_vehicle`,
+    // Found by what its box says: the plate as it is written too ("34 abc 123"), and whose it is.
+    search: `(t.search || ' ' || ${plateSql("t.plate_key")} || ' ' || COALESCE((SELECT c.search
+      FROM party_contact c JOIN party_account a ON a.contact_id = c.id WHERE a.id = t.account_id), ''))`,
     name: "t.created_at",
     sorts: {
       code: "t.code",
@@ -208,6 +211,9 @@ const appraisalOperations = (
           row["valid_until"] === today
             ? "Verilen değer bugün geçerliliğini yitiriyor"
             : `Verilen değer ${(row["valid_until"] as string).split("-").reverse().join(".")} gününe kadar geçerli`,
+        ...(row["offered_price"] === null
+          ? {}
+          : { amount: row["offered_price"] as number }),
         due: row["valid_until"] as string,
       })),
   }));

@@ -4,6 +4,7 @@ import type { Row } from "@handijitcom/data";
 import type { Kurus } from "@handijitcom/decimal";
 import type { AccountId } from "@handijitcom/domain-party";
 import {
+  discountShown,
   isShortConsumer,
   lateReturn,
   rentalDays,
@@ -12,11 +13,15 @@ import {
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type {
   CoverKind,
+  DiscountShown,
   Eligibility,
   LateReturn,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import { addDays } from "@handijitcom/date";
 
+import { discountOf } from "./discount";
+import type { DiscountColumns } from "./discount";
+import { money } from "./money";
 import type { SourceRef } from "./money-source";
 import { creditsFor, ownMoney, payOwnFirst } from "./own-money";
 import type { OwnMoney } from "./own-money";
@@ -59,14 +64,17 @@ type ContractRow = {
   readonly extra_km_price: number | null;
   readonly fuel_policy: "full_to_full" | "prepaid" | "same_level";
   readonly price: ContractPrice;
+  /** What the renter owes for it, after its discount and what the return took off. */
   readonly total: number;
+  /** What the return took off; null: a contract of the first version, whose account says it. */
+  readonly cut_amount: number;
   readonly price_manual: number;
   readonly manual_reason: string;
   readonly special_terms: string;
   readonly billing_schedule_id: string | null;
   readonly settled_at: string | null;
   readonly closed_at: string | null;
-};
+} & DiscountColumns;
 
 type LineRow = {
   readonly id: string;
@@ -161,6 +169,25 @@ const rentBasis = ({
         days: price.days,
       };
 
+/** The price before the discount and before what the return took off. */
+const grossOf = ({
+  total,
+  discount_amount: discount,
+  cut_amount: cut,
+}: ContractRow): number => total + discount + cut;
+
+/** The basis of the deposit, which no discount lowers. */
+const depositBasis = (contract: ContractRow): ReturnType<typeof rentBasis> =>
+  rentBasis({ ...contract, total: contract.total + contract.discount_amount });
+
+/** What a paper writes of the contract's discount, what the return took off in it. */
+const shownDiscount = (contract: ContractRow): DiscountShown | null =>
+  discountShown(
+    contract.total,
+    { discount: discountOf(contract), amount: contract.discount_amount },
+    contract.cut_amount
+  );
+
 type Contracts = {
   readonly contracts: Store;
   readonly drivers: Store;
@@ -215,6 +242,8 @@ type Contracts = {
       readonly isTakenBack?: boolean;
     }
   ) => void;
+  /** The day the vehicle of a delivered rental left: its debt is of it. */
+  readonly outDay: (contract: string) => string;
   /** Names the card a reservation's money is written to. */
   readonly linkCustomer: (reservation: string, account: string) => void;
   /** Days a return is late by, over the contract's own planned time. */
@@ -366,9 +395,11 @@ const createContracts = ({
     { amount, on: asked, extras, reason = "", isTakenBack = false }
   ) => {
     const today = clock.today();
+    const now = need(contract.id);
     const days = JSON.parse(
       contracts.require(contract.id)["rent_json"] as string
     ) as RentDay[];
+    const discount = amount === now.total ? shownDiscount(now) : null;
     const back = days.findLast((day) => day.isTakenBack === true)?.on ?? "";
     const on = asked < back ? back : asked;
     const { change } = ledger.setSourceDebt({
@@ -380,6 +411,11 @@ const createContracts = ({
       dueOn: on,
       reference: contract.code,
       reversedOn: today,
+      ...(discount === null
+        ? {}
+        : {
+            description: `Ara toplam ${money(discount.gross)}, ${discount.name} ${money(discount.amount)}`,
+          }),
     });
     if (change === "none") return;
     const before = days.reduce((sum, day) => sum + day.extras, 0);
@@ -402,6 +438,10 @@ const createContracts = ({
   };
 
   return {
+    outDay: (contract) => {
+      const [first] = linesOf(contract) as [LineRow];
+      return (handoverOf(first.id, "out") as HandoverRow).at.slice(0, 10);
+    },
     contracts,
     drivers,
     handovers,
@@ -498,9 +538,12 @@ export type {
 };
 export {
   createContracts,
+  depositBasis,
   eligibilityText,
   extrasOf,
   finalSlip,
+  grossOf,
   isUnderRegulation,
   rentBasis,
+  shownDiscount,
 };

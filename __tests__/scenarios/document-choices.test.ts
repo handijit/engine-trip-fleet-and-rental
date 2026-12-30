@@ -24,6 +24,7 @@ it("prints what the company chose, never less than the law wants", () => {
       customer: renter.id,
       amount: tl(100),
       method: "card",
+      accept: ["over_debt"],
     }).id;
   const issued = paid();
   const page = (output: string, record: string) => {

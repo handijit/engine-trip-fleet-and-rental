@@ -179,7 +179,8 @@ describe("a new rental", { timeout: 60_000 }, () => {
     await pick(/^Ad soyad/, /Veli Can/);
     expect(screen.queryByText(/10000000146/)).toBeNull();
     expect(
-      screen.getByRole("combobox", { name: /^Ad soyad/ }).textContent
+      screen.getByRole<HTMLInputElement>("combobox", { name: /^Ad soyad/ })
+        .value
     ).not.toContain("Veli Can");
     rental.late.mend("party.account:get");
     await pick(/^Ad soyad/, /Veli Can/);

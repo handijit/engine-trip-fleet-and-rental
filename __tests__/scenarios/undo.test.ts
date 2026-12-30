@@ -126,6 +126,7 @@ const CASES: Readonly<Record<string, Undo>> = {
             customer: rental.renter.id,
             amount: tl(500),
             method: "wire_transfer",
+            accept: ["over_debt"],
           }).id;
         },
         back: () => reversePayment(rental, movement),
@@ -342,6 +343,27 @@ const CASES: Readonly<Record<string, Undo>> = {
         },
         back: () => {
           trip.call("party.account:restore", { id: row.id, version: gone });
+        },
+      };
+    },
+  },
+  "a debt written by hand": {
+    channel: "party.charge.reverse",
+    open: () => {
+      const { trip } = openRental();
+      const customer = trip.customer("Ayşe Kaya");
+      let charge = "";
+      return {
+        read: () => trip.balance(customer),
+        run: () => {
+          ({ charge } = trip.call<{ charge: string }>("party.charge", {
+            customer: customer.id,
+            amount: tl(750),
+            date: DAY,
+          }));
+        },
+        back: () => {
+          trip.call("party.charge.reverse", { charge });
         },
       };
     },

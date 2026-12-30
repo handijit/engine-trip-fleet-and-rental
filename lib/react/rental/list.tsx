@@ -7,12 +7,13 @@ import {
   RESERVATION_STATUS_TONES,
   RESERVATION_STATUSES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
-import { formatMoney, StatusBadge } from "@handijitcom/ui";
+import { StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useLanding, labelIn, moneyText, wallText } from "../kit";
+import { useLanding, labelIn, phoneText, wallText } from "../kit";
+import { discountColumn, leftColumn, moneyColumn } from "../parts/columns";
 import { listTab, TabbedList } from "../parts/list";
 import type { ListTab } from "../parts/list";
 import { Rules } from "../parts/panel";
@@ -24,23 +25,32 @@ type ContractRow = {
   readonly id: string;
   readonly code: string;
   readonly party_name: string;
+  readonly phone: string | null;
   readonly plate: string | null;
   readonly vehicle_name: string | null;
   readonly starts_at: string;
   readonly ends_at: string;
   readonly state: string;
-  readonly total: number;
-  readonly open_amount: number;
+  readonly discount_amount: number;
+  readonly billed: number;
+  readonly paid: number;
+  readonly left: number;
 };
 type ReservationRow = {
   readonly id: string;
   readonly code: string;
   readonly contact_name: string;
+  readonly phone: string | null;
   readonly vehicle_name: string | null;
+  readonly vehicle_title: string | null;
+  readonly pickup_place: string | null;
   readonly pickup_at: string;
   readonly return_at: string;
   readonly status: string;
+  readonly discount_amount: number;
   readonly quoted_total: number | null;
+  readonly paid: number;
+  readonly left: number | null;
 };
 
 const stateBadge = (state: string): ReactElement => (
@@ -52,12 +62,22 @@ const stateBadge = (state: string): ReactElement => (
 const contractColumns = (
   known: "customer" | "vehicle" | null = null
 ): readonly DataTableColumn<ContractRow>[] => [
-  {
-    key: "code",
-    label: "Sözleşme no",
-    isAlwaysVisible: known !== null,
-    render: (row) => row.code,
-  },
+  ...(known === "vehicle"
+    ? []
+    : [
+        {
+          key: "plate",
+          label: "Plaka",
+          isAlwaysVisible: true,
+          render: (row: ContractRow) => row.plate ?? "–",
+        },
+        {
+          key: "vehicle_name",
+          label: "Marka ve model",
+          isAlwaysVisible: true,
+          render: (row: ContractRow) => row.vehicle_name || "–",
+        },
+      ]),
   ...(known === "customer"
     ? []
     : [
@@ -68,43 +88,33 @@ const contractColumns = (
           render: (row: ContractRow) => row.party_name,
         },
       ]),
-  ...(known === "vehicle"
-    ? []
-    : [
-        {
-          key: "plate",
-          label: "Araç",
-          isAlwaysVisible: true,
-          render: (row: ContractRow) =>
-            [row.plate, row.vehicle_name].filter(Boolean).join(" · ") || "–",
-        },
-      ]),
-  { key: "starts_at", label: "Alış", render: (row) => wallText(row.starts_at) },
-  { key: "ends_at", label: "Dönüş", render: (row) => wallText(row.ends_at) },
+  discountColumn((row) => row.discount_amount),
+  moneyColumn("billed", "Tutar", (row) => row.billed),
+  moneyColumn("paid", "Ödenen", (row) => row.paid),
+  leftColumn((row) => row.left),
   {
     key: "state",
     label: "Durum",
     isAlwaysVisible: true,
     render: (row) => stateBadge(row.state),
   },
-  {
-    key: "total",
-    label: "Tutar",
-    isMoney: true,
-    render: (row) => formatMoney(row.total),
-  },
-  {
-    key: "open_amount",
-    label: "Borç",
-    isMoney: true,
-    render: (row) => (row.open_amount > 0 ? formatMoney(row.open_amount) : "–"),
-  },
+  { key: "starts_at", label: "Alış", render: (row) => wallText(row.starts_at) },
+  { key: "ends_at", label: "Dönüş", render: (row) => wallText(row.ends_at) },
+  ...(known === "customer"
+    ? []
+    : [
+        {
+          key: "phone",
+          label: "Telefon",
+          render: (row: ContractRow) => phoneText(row.phone) ?? "–",
+        },
+      ]),
+  { key: "code", label: "Sözleşme no", render: (row) => row.code },
 ];
 const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
-  { key: "code", label: "No", render: (row) => row.code },
   {
     key: "contact_name",
-    label: "Kiracı",
+    label: "Ad soyad",
     readOnly: "page",
     isAlwaysVisible: true,
     render: (row) => row.contact_name,
@@ -115,12 +125,15 @@ const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
     isAlwaysVisible: true,
     render: (row) => row.vehicle_name ?? "–",
   },
-  { key: "pickup_at", label: "Alış", render: (row) => wallText(row.pickup_at) },
   {
-    key: "return_at",
-    label: "Dönüş",
-    render: (row) => wallText(row.return_at),
+    key: "vehicle_title",
+    label: "Marka ve model",
+    render: (row) => row.vehicle_title ?? "–",
   },
+  discountColumn((row) => row.discount_amount),
+  moneyColumn("quoted_total", "Tutar", (row) => row.quoted_total),
+  moneyColumn("paid", "Ödenen", (row) => row.paid),
+  leftColumn((row) => row.left),
   {
     key: "status",
     label: "Durum",
@@ -131,12 +144,23 @@ const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
       </StatusBadge>
     ),
   },
+  { key: "pickup_at", label: "Alış", render: (row) => wallText(row.pickup_at) },
   {
-    key: "quoted_total",
-    label: "Tutar",
-    isMoney: true,
-    render: (row) => moneyText(row.quoted_total) ?? "–",
+    key: "return_at",
+    label: "Dönüş",
+    render: (row) => wallText(row.return_at),
   },
+  {
+    key: "phone",
+    label: "Telefon",
+    render: (row) => phoneText(row.phone) ?? "–",
+  },
+  {
+    key: "pickup_place",
+    label: "Teslim yeri",
+    render: (row) => row.pickup_place ?? "–",
+  },
+  { key: "code", label: "No", render: (row) => row.code },
 ];
 
 /** Each tab of rentals: what it lists and what an empty one says. */
@@ -180,7 +204,7 @@ const RENTALS: readonly {
     label: "Bugün dönecek",
     filters: BAR_FILTERS.returning,
     empty: "Bugün dönecek araç yok.",
-    text: "Dönüş günü bugün olan kiralamalar burada görünür.",
+    text: "Bugün dönecek olup saati geçmemiş kiralamalar burada görünür.",
   },
   {
     id: "papers",
@@ -212,6 +236,11 @@ const RentalsPage = ({ tab }: { readonly tab?: RentalsTab }): ReactElement => {
   const [dialog, setDialog] = useState<"ask" | "reserve" | null>(null);
   const openReservation = (id: string): void =>
     land({ view: "reservation", id });
+  // The page is kept as it is left: the window would stand there, filled in, on the way back.
+  const openReserved = (id: string): void => {
+    setDialog(null);
+    openReservation(id);
+  };
   const reserve = {
     label: "Rezervasyon yap",
     onClick: () => setDialog("reserve"),
@@ -283,14 +312,17 @@ const RentalsPage = ({ tab }: { readonly tab?: RentalsTab }): ReactElement => {
       {dialog === "reserve" && (
         <ReservationDialog
           onClose={() => setDialog(null)}
-          onSaved={openReservation}
+          onSaved={openReserved}
         />
       )}
       {dialog === "ask" && (
         <AskDialog
           onClose={() => setDialog(null)}
-          onReserved={openReservation}
-          onRent={(start) => navigation.navigate({ view: "rental-new", start })}
+          onReserved={openReserved}
+          onRent={(start) => {
+            setDialog(null);
+            navigation.navigate({ view: "rental-new", start });
+          }}
         />
       )}
     </>

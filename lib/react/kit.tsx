@@ -8,17 +8,30 @@ import {
 import {
   useOpen as useOpenRoute,
   useLanding as useLandingRoute,
+  useAcceptQuestion,
+  useNavigation,
 } from "@handijitcom/app-kit/react";
-import type { PaymentMethod, PhotoItem } from "@handijitcom/app-kit/react";
+import type {
+  AcceptedAnswers,
+  PaymentMethod,
+  PhotoItem,
+} from "@handijitcom/app-kit/react";
 import {
   sayError,
   useEngine,
   useLoad,
+  useFormSave,
+} from "@handijitcom/app-kit/program-react";
+import type {
+  FieldProblem,
+  FormSave,
 } from "@handijitcom/app-kit/program-react";
 import type { AttachmentApi } from "@handijitcom/domain-attachment";
+import { omit } from "@handijitcom/engine-trip-fleet-and-rental";
 import {
   DateField,
   Combobox,
+  formatPhone,
   Field,
   FormGridItem,
   Input,
@@ -88,6 +101,26 @@ const attachPhotos = async (
 const useLanding = (): ReturnType<typeof useLandingRoute<Route>> =>
   useLandingRoute<Route>();
 
+/**
+ * A window the route opens too: `isAdding` of Ctrl+N, `isAsking` of F2. Closed, the route no longer
+ * asks for it, so the same key opens it again. Close it before the screen goes on to another page.
+ */
+const useAskedWindow = (
+  name: "isAdding" | "isAsking"
+): [boolean, (isOpen: boolean) => void] => {
+  const { replace, route } = useNavigation<Route>();
+  const [isOpened, setOpened] = useState(false);
+  const isAsked = (route as { readonly [key in typeof name]?: boolean })[name];
+  return [
+    isOpened || isAsked === true,
+    (isOpen) => {
+      setOpened(isOpen);
+      if (!isOpen && isAsked === true)
+        replace(omit(route as Record<string, unknown>, name) as Route);
+    },
+  ];
+};
+
 /** What opens a record's page, for a `Reference`; nothing without an id. */
 const useOpen = (): ReturnType<typeof useOpenRoute<Route>> =>
   useOpenRoute<Route>();
@@ -128,19 +161,51 @@ const paperDay = (day: string | null): ReactElement | string | null =>
   ) : (
     dayText(day)
   );
+const phoneText = (phone: string | null | undefined): string | null =>
+  phone === null || phone === undefined ? null : formatPhone(phone);
 const moneyText = (kurus: number | null | undefined): string | null =>
   kurus === null || kurus === undefined ? null : formatMoney(kurus as never);
 
-/** The tabs whose own act is the view's main one: a sketch being drawn is saved there. */
-const OWN_ACT_TABS: readonly string[] = ["damage"];
+/** A record's amount in its header, with what is still to be paid of it; nothing without one. */
+const amountMeta = (
+  total: number | null | undefined,
+  left: number | null | undefined
+): string | null =>
+  total === null || total === undefined || total === 0
+    ? null
+    : [
+        moneyText(total),
+        (left ?? 0) > 0 ? `kalan ${moneyText(left) as string}` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
+
+/**
+ * Whether the damage sketch of a record's page is being drawn. The page keeps it, since its header
+ * then leaves the main button to the sketch's save; another tab ends it.
+ */
+const useDrawing = (
+  tab: string
+): {
+  readonly isDrawing: boolean;
+  readonly onDrawing: (isDrawing: boolean) => void;
+} => {
+  const [isDrawing, onDrawing] = useState(false);
+  const isHere = tab === "damage";
+  if (isDrawing && !isHere) onDrawing(false);
+  return { isDrawing: isDrawing && isHere, onDrawing };
+};
 type Step = {
   readonly label: string;
   readonly isWrite: boolean;
   readonly onClick: () => void | Promise<void>;
 };
-/** A record's next step: its main button, or first in its menu where the tab has a main act. */
+/**
+ * A record's next step: its main button, or first in its menu while the tab's own form has the main
+ * act. Looking at a tab changes no button: the header would grow or shrink over the tabs.
+ */
 const nextStepOn = (
-  tab: string,
+  hasOwnAct: boolean,
   step: Step
 ): {
   readonly button?: { readonly nextStep: Step };
@@ -149,7 +214,7 @@ const nextStepOn = (
     readonly onSelect: () => void | Promise<void>;
   })[];
 } =>
-  OWN_ACT_TABS.includes(tab)
+  hasOwnAct
     ? {
         menu: [
           {
@@ -454,6 +519,36 @@ const TextField = ({
   </Field>
 );
 
+/**
+ * A form's save that main may answer with a question (`details.accept`): "Evet, yine de" runs it
+ * again with the yes, which `work` spreads over what it sends; "Düzelt" is a save not done.
+ */
+const useAskedSave = (
+  fields: readonly string[]
+): Omit<FormSave, "run"> & {
+  readonly run: (
+    work: (yes: AcceptedAnswers) => Promise<unknown>,
+    problems?: readonly FieldProblem[]
+  ) => Promise<boolean>;
+} => {
+  const save = useFormSave(fields);
+  const ask = useAcceptQuestion();
+  return {
+    ...save,
+    run: async (work, problems) => {
+      let isWritten = false;
+      const isDone = await save.run(async () => {
+        isWritten =
+          (await ask(async (yes) => {
+            await work(yes);
+            return true;
+          })) ?? false;
+      }, problems);
+      return isDone && isWritten;
+    },
+  };
+};
+
 /** The fields a refusal names, by the first of each; null when it names none. */
 const refusedFields = (
   cause: unknown
@@ -493,8 +588,11 @@ const countText = (page: Page<unknown> | null, noun: string): string => {
 
 export type { Named, Option, Page };
 export {
+  amountMeta,
+  useAskedSave,
   DayField,
   nextStepOn,
+  useDrawing,
   act,
   attachPhotos,
   AttachmentsContext,
@@ -510,6 +608,7 @@ export {
   METHOD_OF,
   MoneyField,
   moneyText,
+  phoneText,
   NO_CASH,
   paperDay,
   OFFER_DAYS,
@@ -518,6 +617,7 @@ export {
   saveCell,
   TextField,
   useAttachments,
+  useAskedWindow,
   useLanding,
   useOpen,
   wallText,

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PROGRAM } from "../../host/program";
 import type { Route } from "../../lib/react/routes";
+import { pick } from "../support/late";
 import { openRental } from "../support/rental";
 import { tl } from "../support/trip";
 import { show } from "../support/window";
@@ -29,8 +30,9 @@ afterEach(cleanup);
 
 /** A rental of three years ago with its receipt and invoice, and today's quiet. */
 const longAgo = () => {
-  const rental = openRental();
-  rental.go("2023-12-22T12:00");
+  // The file's clock never goes back: its first day is the oldest one.
+  const clock = { now: Date.parse("2023-12-22T12:00:00+03:00") };
+  const rental = openRental({ now: () => clock.now++ });
   const renter = rental.driver("Eski Müşteri");
   const { id, code } = rental.save({
     customer: renter.id,
@@ -46,10 +48,10 @@ const longAgo = () => {
     amount: tl(1_000),
     method: "wire_transfer",
   });
-  rental.go("2023-12-26T11:00");
+  clock.now = Date.parse("2023-12-26T11:00:00+03:00");
   rental.sign(rental.back(id));
   rental.call("billing.invoice.draft", { source: rental.contractRef(id) });
-  rental.go("2026-12-28T10:00");
+  clock.now = Date.parse("2026-12-28T10:00:00+03:00");
   return { rental, renter, code };
 };
 
@@ -75,16 +77,19 @@ describe("a record of three years ago", { timeout: 60_000 }, () => {
         if (channel === "party.account.statement") asked.push(input);
       }
     );
-    expect((await screen.findAllByText("22.12.2023")).length).toBeGreaterThan(
-      1
-    );
+    const days = (): (string | null)[] =>
+      [...document.querySelectorAll("tbody tr td:first-child")].map(
+        (cell) => cell.textContent
+      );
+    await waitFor(() => {
+      expect(days()).toContain("22.12.2023");
+    });
     expect(asked).toEqual([{ customer: renter.id }]);
     expect(screen.queryByText(/devreden/i)).toBeNull();
 
+    await pick(/^Dönem/, /^Tarih seç/);
     const [from] = [
-      ...document.querySelectorAll<HTMLInputElement>(
-        ".hd-statement__range input"
-      ),
+      ...document.querySelectorAll<HTMLInputElement>(".hd-period input"),
     ];
     fireEvent.change(from as HTMLInputElement, {
       target: { value: "2026-12-01" },

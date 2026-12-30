@@ -1,4 +1,4 @@
-import { formatDay, formatMoney } from "@handijitcom/app-kit";
+import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
 import {
   ContentCard,
   RecordPage,
@@ -29,9 +29,11 @@ import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
+import { DiscountDialog } from "../dialogs/discount";
 import { EndingDialog } from "../dialogs/ending";
 import { PaymentDialog } from "../dialogs/payment";
 import {
+  amountMeta,
   useLanding,
   act,
   dayText,
@@ -40,6 +42,7 @@ import {
   labelIn,
   useOpen,
 } from "../kit";
+import { discountLines, discountOfRow } from "../parts/discount";
 import { FilesTab, MissingPapers } from "../parts/files";
 import { useAsked } from "../parts/reads";
 import type { Route } from "../routes";
@@ -52,6 +55,7 @@ import {
   EditDealDialog,
 } from "./deal-dialogs";
 import { readOnlyAs } from "../parts/record-table";
+import { Installments, InstallmentsDialog } from "./installments";
 
 /** `deals.distribution.preview`. */
 type Distribution = {
@@ -78,9 +82,24 @@ type Dialog =
   | "collectAll"
   | "credit"
   | "deliver"
+  | "discount"
   | "edit"
+  | "installments"
   | "reopen"
   | { readonly payment: string };
+
+/** What a sale in parts asks for now: the parts whose day has come, else the next one. */
+const dueNow = (parts: DealDetail["installments"]): number | null => {
+  const open = parts.filter((part) => part.open > 0);
+  const late = open.filter(({ dueOn }) => dueOn <= todayIso());
+  const [next] = open;
+  return next === undefined
+    ? null
+    : (late.length === 0 ? [next] : late).reduce(
+        (sum, part) => sum + part.open,
+        0
+      );
+};
 
 /** Satış: one sale from its down payment to the delivery, with one next step at a time. */
 const DealPage = ({
@@ -115,6 +134,8 @@ const DealPage = ({
   };
   const isOpen =
     deal !== null && !["delivered", "cancelled"].includes(deal.stage);
+  /** What is still to be paid of it. */
+  const toPay = isOpen ? (deal?.left ?? 0) : (data?.money.open ?? 0);
   const invoice = (): Promise<void> =>
     act(async () => {
       const draft =
@@ -172,7 +193,37 @@ const DealPage = ({
                 ...(step?.label === "Teslim et"
                   ? []
                   : [write("deliver", "Teslim et")]),
+                write("discount", "İskonto uygula"),
                 write("edit", "Düzenle"),
+              ]
+            : []),
+          // Written once and changed after; what is left is not asked in parts when nothing is.
+          ...(deal.stage !== "cancelled" && toPay > 0
+            ? [
+                write(
+                  "installments",
+                  data.installments.length === 0
+                    ? "Kalanı taksitle"
+                    : "Taksitleri değiştir"
+                ),
+              ]
+            : []),
+          ...(isOpen && data.installments.length > 0
+            ? [
+                {
+                  id: "no-installments",
+                  label: "Taksitleri kaldır",
+                  isWrite: true,
+                  onSelect: () =>
+                    act(async () => {
+                      await call("deals.installments", {
+                        deal: id,
+                        installments: [],
+                      });
+                      toast.success("Taksitler kaldırıldı.");
+                      changed();
+                    }),
+                },
               ]
             : []),
           paper("sale-protocol", "Ön protokolü yazdır"),
@@ -215,7 +266,14 @@ const DealPage = ({
                 label: labelIn(DEAL_STAGES, deal.stage) ?? "",
                 tone: DEAL_STAGE_TONES[deal.stage] ?? "neutral",
               },
-              meta: [deal.code, deal.title, formatMoney(deal.price as never)]
+              meta: [
+                deal.code,
+                deal.title,
+                amountMeta(
+                  deal.net,
+                  deal.stage === "cancelled" ? 0 : deal.left
+                ),
+              ]
                 .filter(Boolean)
                 .join(" · "),
             })}
@@ -294,11 +352,9 @@ const DealPage = ({
           name={deal.buyer_name}
           verb={data.money.advance === 0 && isOpen ? "Kapora al" : "Tahsil et"}
           suggested={
-            isOpen
-              ? data.money.advance === 0
-                ? 0
-                : deal.left
-              : data.money.open
+            isOpen && data.money.advance === 0
+              ? 0
+              : (dueNow(data.installments) ?? toPay)
           }
           onClose={close}
           onCollected={changed}
@@ -311,8 +367,26 @@ const DealPage = ({
           onClose={close}
           onCollected={changed}
         />
+      ) : shown === "installments" ? (
+        <InstallmentsDialog
+          deal={deal}
+          left={toPay}
+          parts={data.installments}
+          onClose={close}
+          onDone={changed}
+        />
       ) : shown === "credit" ? (
         <CreditDialog deal={deal} onClose={close} onDone={changed} />
+      ) : shown === "discount" ? (
+        <DiscountDialog
+          record="deals.deal"
+          id={id}
+          name={deal.buyer_name}
+          total={deal.price}
+          value={discountOfRow(deal).discount}
+          onClose={close}
+          onDone={changed}
+        />
       ) : shown === "deliver" ? (
         <DeliverDialog
           deal={deal}
@@ -402,9 +476,9 @@ const SummaryTab = ({
           onAdded={onChanged}
         />
       )}
-      {vehicle.ownership !== "consignment" && deal.price < vehicle.cost && (
+      {vehicle.ownership !== "consignment" && deal.net < vehicle.cost && (
         <Alert tone="warning">
-          {`Satış fiyatı aracın maliyetinin ${formatMoney((vehicle.cost - deal.price) as never)} altında.`}
+          {`Satış fiyatı aracın maliyetinin ${formatMoney((vehicle.cost - deal.net) as never)} altında.`}
         </Alert>
       )}
       {deal.stage === "cancelled" && taken > 0 && (
@@ -428,7 +502,14 @@ const SummaryTab = ({
               onOpen={open("customer", deal.buyer)}
             />
           </Fact>
-          <Fact label="Satış fiyatı">{formatMoney(deal.price as never)}</Fact>
+          {discountLines(deal.net, discountOfRow(deal)).map(
+            ({ term, description }) => (
+              <Fact key={term} label={term}>
+                {description}
+              </Fact>
+            )
+          )}
+          <Fact label="Satış fiyatı">{formatMoney(deal.net as never)}</Fact>
           <Fact label="Ödeme yolu">
             {labelIn(DEAL_PAYMENT_WAYS, deal.payment_way)}
           </Fact>
@@ -486,7 +567,7 @@ const SummaryTab = ({
 
 /** Tahsilat: what the buyer pays with, what came and what is left. */
 const MoneyTab = ({
-  detail: { deal, invoices, money },
+  detail: { deal, installments, invoices, money },
   onPayment,
 }: {
   readonly detail: DealDetail;
@@ -498,9 +579,10 @@ const MoneyTab = ({
       <ContentCard title="Hesap" testId="deal-money">
         <TotalsList
           items={[
+            ...discountLines(deal.net, discountOfRow(deal)),
             {
               term: "Satış fiyatı",
-              description: formatMoney(deal.price as never),
+              description: formatMoney(deal.net as never),
             },
             ...(
               [
@@ -528,6 +610,7 @@ const MoneyTab = ({
           </Alert>
         )}
       </ContentCard>
+      <Installments parts={installments} />
       <TableCard title="Alınan ödemeler">
         <DataTable<DealDetail["money"]["payments"][number]>
           label="Alınan ödemeler"

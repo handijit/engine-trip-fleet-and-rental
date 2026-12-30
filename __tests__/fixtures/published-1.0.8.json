@@ -1,0 +1,145 @@
+{
+  "contracts": [
+    {
+      "id": "01a2be4c-362e-7699-bf87-f36c229f36b3",
+      "code": "KS-000001",
+      "total": 380000,
+      "open": 0,
+      "version": 1
+    },
+    {
+      "id": "01a2be4c-366d-709c-ab35-adea31f57015",
+      "code": "KS-000002",
+      "total": 333333,
+      "open": 233333,
+      "version": 3
+    },
+    {
+      "id": "01a2be4c-37ad-766c-a0a8-8f48d878f417",
+      "code": "KS-000003",
+      "total": 302223,
+      "open": 302223,
+      "version": 7
+    },
+    {
+      "id": "01a2be4c-37e5-71e8-9ca7-12835eefc7aa",
+      "code": "KS-000004",
+      "total": 380000,
+      "open": 210000,
+      "version": 5
+    },
+    {
+      "id": "01a2be4c-37f7-7503-a99e-6d272b97be3e",
+      "code": "KS-000005",
+      "total": 2000000,
+      "open": 2000000,
+      "version": 2
+    }
+  ],
+  "reservations": [
+    {
+      "id": "01a2be4c-3ad2-74c9-baea-a596d2ff33a9",
+      "code": "RZ-000001",
+      "quoted_total": 475000
+    }
+  ],
+  "deals": [
+    {
+      "id": "01a2be4c-3c33-71c2-8c55-72c85479a023",
+      "code": "SD-000002",
+      "price": 92500055,
+      "paid": 5000000,
+      "left": 87500055
+    },
+    {
+      "id": "01a2be4c-3c18-7180-818d-af50b32202f7",
+      "code": "SD-000001",
+      "price": 90000000,
+      "paid": 5000000,
+      "left": 85000000
+    }
+  ],
+  "invoices": [
+    {
+      "id": "01a2be4c-3cc0-77b1-8243-3e548baf6c05",
+      "payable": 92500055
+    },
+    {
+      "id": "01a2be4c-3be6-7065-80e4-7995cf0072d8",
+      "payable": 410000
+    },
+    {
+      "id": "01a2be4c-3b1d-74a9-847f-69767fd49edc",
+      "payable": 302223
+    },
+    {
+      "id": "01a2be4c-39cb-721b-93a3-b6907f055c24",
+      "payable": 2000000
+    }
+  ],
+  "customers": [
+    {
+      "id": "01a2be4c-3c10-7712-b789-2e9472f2252e",
+      "name": "Alıcı 34 ABC 123",
+      "balance": -5000000
+    },
+    {
+      "id": "01a2be4c-3c2c-7160-8787-30050a512a02",
+      "name": "Alıcı 34 ABC 124",
+      "balance": 87500055
+    },
+    {
+      "id": "01a2be4c-352e-7090-a0d5-2aef65c33338",
+      "name": "Bekleyen Kiracı",
+      "balance": 0
+    },
+    {
+      "id": "01a2be4c-3681-7458-8045-48f765b0e1e3",
+      "name": "Erken Dönen",
+      "balance": 302223
+    },
+    {
+      "id": "01a2be4c-37bb-77c0-9a03-fe776f16ea56",
+      "name": "Ödeyen Kiracı",
+      "balance": 210000
+    },
+    {
+      "id": "01a2be4c-363c-751b-8dc1-fe8f102232c8",
+      "name": "Pazarlıklı Kiracı",
+      "balance": 233333
+    },
+    {
+      "id": "01a2be4c-3ada-72ac-bcf1-d5aae6e556e9",
+      "name": "Rezerve Eden",
+      "balance": -50000
+    },
+    {
+      "id": "01a2be4c-37ec-7318-9a08-e5eb01ff056a",
+      "name": "Uzun Dönem",
+      "balance": 2000000
+    }
+  ],
+  "shares": {
+    "isWritten": true,
+    "price": 92500055,
+    "cost": 80000000,
+    "rows": [
+      {
+        "role": "gallery",
+        "amount": 12500055,
+        "customer": null,
+        "name": null
+      }
+    ]
+  },
+  "ids": {
+    "drafted": "01a2be4c-362e-7699-bf87-f36c229f36b3",
+    "manual": "01a2be4c-366d-709c-ab35-adea31f57015",
+    "cut": "01a2be4c-37ad-766c-a0a8-8f48d878f417",
+    "paid": "01a2be4c-37e5-71e8-9ca7-12835eefc7aa",
+    "long": "01a2be4c-37f7-7503-a99e-6d272b97be3e",
+    "open": "01a2be4c-3c18-7180-818d-af50b32202f7",
+    "sold": "01a2be4c-3c33-71c2-8c55-72c85479a023",
+    "reservation": "01a2be4c-3ad2-74c9-baea-a596d2ff33a9"
+  }
+}

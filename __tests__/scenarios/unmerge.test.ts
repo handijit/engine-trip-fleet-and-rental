@@ -24,6 +24,7 @@ const twoCustomers = () => {
       source,
       amount: tl(lira),
       method: "wire_transfer",
+      accept: ["over_debt"],
     });
 
   /** Rented, fined, sold to and bought from: something of the card in every table. */
@@ -209,6 +210,7 @@ describe("a merge taken back", { timeout: 60_000 }, () => {
       customer: keep.id,
       amount: tl(10),
       method: "cash",
+      accept: ["over_debt"],
     });
     const after = rows();
     const refused = answer<{ ok: boolean; message: string }>(

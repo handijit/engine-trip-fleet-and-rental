@@ -1,4 +1,10 @@
-import { formatDay, formatMoney, todayIso } from "@handijitcom/app-kit";
+import {
+  EVERY_DAY,
+  formatDay,
+  formatMoney,
+  todayIso,
+} from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import {
   AccountState,
   ContentCard,
@@ -7,9 +13,10 @@ import {
   TableCard,
   useAccountStatus,
   useNavigation,
+  useShellNavigate,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
+import type { StatementRow } from "@handijitcom/app-kit/react";
 import {
   PhoneWithMessage,
   ProgramRecordDialog,
@@ -36,11 +43,13 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { HandDebt, NewCharge } from "../dialogs/charge";
 import { CollectFor, PayDialog } from "../dialogs/collect";
 import { AskFirst } from "../dialogs/confirm";
 import { MergeDialog, useUnmerge } from "../dialogs/customer";
 import type { Merged } from "../dialogs/customer";
 import { Message } from "../dialogs/message";
+import { PaymentDialog } from "../dialogs/payment";
 import type { Deal } from "../gallery/deal";
 import { NewDealDialog } from "../gallery/deal-dialogs";
 import { dealColumns, isDealClosed } from "../gallery/deals";
@@ -51,11 +60,20 @@ import {
   WantedPanel,
 } from "../gallery/wanted";
 import type { Wanted } from "../gallery/wanted";
-import { useLanding, act, dayText, Fact, labelIn } from "../kit";
+import {
+  useLanding,
+  act,
+  dayText,
+  Fact,
+  labelIn,
+  phoneText,
+  useOpen,
+} from "../kit";
 import type { Named } from "../kit";
 import { FilesTab } from "../parts/files";
 import { useAsked } from "../parts/reads";
 import { Related } from "../parts/related";
+import { ReservationDialog } from "../rental/ask";
 import { contractColumns } from "../rental/list";
 import type { ContractRow } from "../rental/list";
 import type { Route } from "../routes";
@@ -98,18 +116,40 @@ type Account = {
   readonly dueDate: string | null;
   readonly debts: readonly Debt[];
 };
-type StatementLine = Omit<StatementRow, "document"> & {
+/** One movement as `party.account.statement` answers it. */
+type StatementLine = Omit<StatementRow, "about" | "document"> & {
+  /** What the movement is of, and that record's id. */
+  readonly document: string;
+  readonly documentId: string | null;
+  readonly number?: string;
   readonly label: string;
+  readonly about?: { readonly label: string } | null;
 };
 
-/** The statement opens with every movement; the user narrows it by a day, an empty box is no bound. */
-const EVERY_DAY: StatementRange = { from: "", to: "" };
-const boundsOf = ({ from, to }: StatementRange) => ({
-  ...(from === "" ? {} : { from }),
-  ...(to === "" ? {} : { to }),
+/** The page a movement's record has, by what the movement is of. */
+const PAGE_OF: Readonly<Record<string, PageView>> = {
+  accrual: "rental",
+  chargeback: "rental",
+  contract: "rental",
+  deal: "deal",
+  dealShare: "deal",
+  purchase: "stock-vehicle",
+  reservation: "reservation",
+};
+type PageView = Parameters<ReturnType<typeof useOpen>>[0];
+/** The movements with no page of their own: what they are is read in a dialog. */
+type Opened =
+  | { readonly kind: "charge"; readonly charge: string }
+  | { readonly kind: "money"; readonly movement: string };
+
+/** The days as the engine takes them: an open end is left out. */
+const boundsOf = ({ from, to }: Period) => ({
+  ...(from === null ? {} : { from }),
+  ...(to === null ? {} : { to }),
 });
 
 type Dialog =
+  | "charge"
   | "collect"
   | "deal"
   | "driver"
@@ -118,6 +158,7 @@ type Dialog =
   | "message"
   | "pay"
   | "remove"
+  | "reserve"
   | "risky"
   | "unmerge"
   | "wanted";
@@ -132,6 +173,7 @@ const CustomerPage = ({
 }): ReactElement => {
   const { call, has, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const shellNavigate = useShellNavigate<Route>();
   const land = useLanding();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [wanted, setWanted] = useState<Wanted | null>(null);
@@ -162,6 +204,8 @@ const CustomerPage = ({
     setRound((value) => value + 1);
   };
   const debt = Math.max(0, balance.balance);
+  const rent = (): void =>
+    navigation.navigate({ view: "rental-new", customer: id });
   return (
     <>
       <RecordPage
@@ -195,11 +239,43 @@ const CustomerPage = ({
             isWrite: true,
             onSelect: () => setDialog("edit"),
           },
+          ...(has("rental")
+            ? [
+                {
+                  id: "rent",
+                  label: "Yeni kiralama",
+                  isWrite: true,
+                  onSelect: rent,
+                },
+                {
+                  id: "reserve",
+                  label: "Rezervasyon yap",
+                  isWrite: true,
+                  onSelect: () => setDialog("reserve"),
+                },
+              ]
+            : []),
+          ...(has("deals")
+            ? [
+                {
+                  id: "deal",
+                  label: "Satış aç",
+                  isWrite: true,
+                  onSelect: () => setDialog("deal"),
+                },
+              ]
+            : []),
           {
             id: "pay",
             label: "Ödeme yap",
             isWrite: true,
             onSelect: () => setDialog("pay"),
+          },
+          {
+            id: "charge",
+            label: "Borç yaz",
+            isWrite: true,
+            onSelect: () => setDialog("charge"),
           },
           {
             id: "driver",
@@ -290,6 +366,7 @@ const CustomerPage = ({
                       columns={contractColumns("customer")}
                       noun="kiralama"
                       empty="Henüz kiralaması yok."
+                      add={{ label: "Yeni kiralama", onClick: rent }}
                       onOpen={(row) =>
                         navigation.navigate({ view: "rental", id: row.id })
                       }
@@ -358,7 +435,8 @@ const CustomerPage = ({
             content: (
               <AccountTab
                 key={round}
-                customer={id}
+                customer={named}
+                onChanged={changed}
                 isSupplier={SUPPLIER_KINDS.includes(customer?.kind ?? "")}
                 debts={load.data?.account.debts ?? []}
               />
@@ -421,6 +499,13 @@ const CustomerPage = ({
           onClose={close}
           onPaid={changed}
         />
+      ) : shown === "charge" ? (
+        <NewCharge
+          customer={id}
+          name={customer.name}
+          onClose={close}
+          onDone={changed}
+        />
       ) : shown === "message" ? (
         <Message
           to={{ name: customer.name, phone: customer.phone, asks: [] }}
@@ -428,11 +513,27 @@ const CustomerPage = ({
         />
       ) : shown === "wanted" ? (
         <WantedDialog customer={named} onClose={close} onSaved={changed} />
+      ) : shown === "reserve" ? (
+        <ReservationDialog
+          initial={{
+            customer: id,
+            contact_name: named.name,
+            phone: phoneText(customer?.phone),
+          }}
+          onClose={close}
+          onSaved={(reservation) => {
+            close();
+            land({ view: "reservation", id: reservation });
+          }}
+        />
       ) : shown === "deal" ? (
         <NewDealDialog
           start={{ buyer: named }}
           onClose={close}
-          onSaved={(deal) => land({ view: "deal", id: deal, isNew: true })}
+          onSaved={(deal) => {
+            close();
+            land({ view: "deal", id: deal, isNew: true });
+          }}
         />
       ) : shown === "unmerge" && merged !== null ? (
         <AskFirst
@@ -480,7 +581,7 @@ const CustomerPage = ({
               "party.account:remove",
               { id, version: customer.version }
             );
-            land({ view: "customers" });
+            land({ view: "customers" }, "replace");
             toast.success(`${customer.name} silindi.`, {
               action: {
                 label: "Geri al",
@@ -490,7 +591,7 @@ const CustomerPage = ({
                       id,
                       version: gone.version,
                     });
-                    navigation.navigate({ view: "customer", id });
+                    shellNavigate({ view: "customer", id });
                   }),
               },
             });
@@ -614,25 +715,41 @@ const AccountTab = ({
   customer,
   isSupplier,
   debts,
+  onChanged,
 }: {
-  readonly customer: string;
+  readonly customer: Named;
+  /** A movement was corrected or taken back. */
+  readonly onChanged: () => void;
   /** The company owes this account: the statement says what was paid and what is left to pay. */
   readonly isSupplier: boolean;
   readonly debts: readonly Debt[];
 }): ReactElement => {
   const { call, print, excel } = useEngine();
-  const [range, setRange] = useState<StatementRange>(EVERY_DAY);
+  const open = useOpen();
+  const [range, setRange] = useState<Period>(EVERY_DAY);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const close = (): void => setOpened(null);
+  const openerOf = (line: StatementLine): (() => void) | undefined => {
+    const { document, documentId } = line;
+    if (documentId === null) return undefined;
+    if (document === "charge")
+      return () => setOpened({ kind: "charge", charge: documentId });
+    if (document === "collection" || document === "payment")
+      return () => setOpened({ kind: "money", movement: documentId });
+    const view = PAGE_OF[document];
+    return view === undefined ? undefined : open(view, documentId);
+  };
   const statement = useLoad(
     () =>
       call<{ opening: number; rows: readonly StatementLine[] }>(
         "party.account.statement",
-        { customer, ...boundsOf(range) }
+        { customer: customer.id, ...boundsOf(range) }
       ),
-    [customer, range.from, range.to]
+    [customer.id, range.from, range.to]
   );
   const item = {
     output: "account-statement",
-    record: customer,
+    record: customer.id,
     params: boundsOf(range),
   };
   return (
@@ -679,10 +796,18 @@ const AccountTab = ({
       )}
       <StatementTable
         isSupplier={isSupplier}
-        rows={(statement.data?.rows ?? []).map((line) => ({
-          ...line,
-          document: { label: line.label },
-        }))}
+        aboutLabel="Plaka"
+        rows={(statement.data?.rows ?? []).map((line) => {
+          const onOpen = openerOf(line);
+          return {
+            ...line,
+            about: line.about ?? null,
+            document: {
+              label: line.type === undefined ? line.label : (line.number ?? ""),
+              ...(onOpen === undefined ? {} : { onOpen }),
+            },
+          };
+        })}
         opening={statement.data?.opening ?? 0}
         range={range}
         onRangeChange={setRange}
@@ -692,11 +817,25 @@ const AccountTab = ({
         error={statement.error}
         onRetry={statement.reload}
         emptyText={
-          range.from === "" && range.to === ""
+          range.from === null && range.to === null
             ? "Henüz hareket yok."
             : "Bu tarihler arasında hareket yok."
         }
       />
+      {opened === null ? null : opened.kind === "money" ? (
+        <PaymentDialog
+          movement={opened.movement}
+          onClose={close}
+          onChanged={onChanged}
+        />
+      ) : (
+        <HandDebt
+          charge={opened.charge}
+          name={customer.name}
+          onClose={close}
+          onDone={onChanged}
+        />
+      )}
     </>
   );
 };

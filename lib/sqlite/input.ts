@@ -32,6 +32,12 @@ const damageMark = z.object({
   note: z.string().max(500).optional(),
 });
 
+/**
+ * The questions answered with yes ("Kasada bu kadar para yok, yine de yazılsın mı?"): the words the
+ * till's refusals carried in `details.accept`, handed to it as they came.
+ */
+const accept = z.array(z.string().min(1).max(60)).max(10).default([]);
+
 /** An operation that asks for nothing. */
 const nothing = z.object({}).optional();
 /** Why something was done, asked for and never required. */
@@ -44,6 +50,7 @@ const reason = z
   .transform((given) => (given === "" ? NO_REASON : given));
 
 export {
+  accept,
   damageMark,
   day,
   id,

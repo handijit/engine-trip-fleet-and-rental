@@ -22,6 +22,10 @@ const SALE_PROTOCOL: TemplateDefinition = {
 <p><strong>Alıcı adayı:</strong> {{buyer.name}}, {{buyer.idNo | default:"........................"}}, {{buyer.address | default:"........................"}}, {{buyer.phone | phone | default:"........................"}}</p>
 <p><strong>Araç:</strong> {{vehicle.plate}}, {{vehicle.title}}, şasi {{vehicle.vin | default:"........................"}}, {{vehicle.km | default:"........................"}}</p>
 <div class="hd-boxes hd-boxes--3">
+{{#if discount}}
+${field("Satış fiyatı", "{{discount.gross | money}}")}
+${field("{{discount.name}}", "{{discount.amount | money}}")}
+{{/if}}
 ${field("Satış bedeli", "{{price | money}}", " hd-field--key")}
 ${field("Ödeme yolu", "{{paymentWay}}")}
 ${field("Takas", '{{tradein | default:"Yok"}}')}
@@ -42,6 +46,7 @@ ${field("Öngörülen noter günü", '{{notaryOn | day | default:"..............
 {{/if}}
 </ol>
 ${signs("İşletme", "Alıcı adayı")}
+{{> payment}}
 {{> footer}}`,
 };
 
@@ -55,12 +60,15 @@ const DELIVERY_SLIP: TemplateDefinition = {
 <p>{{vehicle.plate}} plakalı araç, {{notaryOn | day}} tarihli noter satışından sonra {{deliveredOn | day}} günü {{km | default:"–"}} km'de alıcıya teslim edilmiştir.</p>
 <p>Teslim edilenler: {{handed | default:"–"}}.</p>
 <div class="hd-boxes">
-${field("Araç", "{{vehicle.title}}", WIDE)}
+${field("Plaka", "{{vehicle.plate}}", " hd-field--key")}
+${field("Marka, model ve yıl", "{{vehicle.title}}", FULL)}
 ${field("Şasi no", '{{vehicle.vin | default:"–"}}', WIDE)}
-${field("Alıcı", "{{buyer.name}}", FULL)}
+${field("Alıcı", "{{buyer.name}}", WIDE)}
+{{#if buyer.phone}}${field("Telefon", "{{buyer.phone | phone}}")}{{/if}}
 </div>
 ${OWN_MONEY}
 ${signs("Teslim eden", "Teslim alan")}
+{{> payment}}
 {{> footer}}`,
 };
 
@@ -78,6 +86,7 @@ ${field("Marka, model ve yıl", "{{vehicle.title}}", WIDE)}
 ${field("Km", '{{vehicle.km | default:"–"}}')}
 ${field("Şasi no", '{{vehicle.vin | default:"–"}}', WIDE)}
 ${field("Araç sahibi", "{{buyer.name}}", WIDE)}
+{{#if buyer.phone}}${field("Telefon", "{{buyer.phone | phone}}")}{{/if}}
 </div>
 <div class="hd-section">02 · HASAR VE BOYA</div>
 <div class="hd-keep"><img alt="Hasar krokisi" style="display:block;width:100%;max-height:85mm" src="{{sketch | image}}"></div>
@@ -105,7 +114,8 @@ const PROFIT_STATEMENT: TemplateDefinition = {
   kind: "report",
   paper: "A4",
   source: `{{> letterhead}}
-<p>Dosya: <strong>{{code}}</strong> · {{vehicle.plate}} · {{vehicle.title}}{{#if deliveredOn}} · Teslim: {{deliveredOn | day}}{{else}} · Teslim edilmedi; tutarlar bugünkü maliyete göredir{{/if}}</p>
+<p>Dosya: <strong>{{code}}</strong> · {{vehicle.plate}} · {{vehicle.title}}{{#if deliveredOn}} · Teslim: {{deliveredOn | day}}{{else}} · Teslim edilmedi; tutarlar bugünkü maliyete göredir{{/if}}<br>
+Alıcı: {{buyer.name}}</p>
 <table class="hd-table">
 <tbody>
 {{#each lines as line}}

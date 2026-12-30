@@ -257,11 +257,15 @@ const STOCK_VEHICLE = defineRecord({
     columns: [
       { field: "plate" },
       { field: "title" },
-      { field: "km", sortable: false, priority: 3 },
       { field: "list_price" },
-      { field: "cost", sortable: false, priority: 2 },
-      { field: "stock_days", priority: 1 },
+      { field: "cost", sortable: false },
       { field: "status" },
+      { field: "stock_days" },
+      { field: "km", sortable: false },
+      { field: "ownership", sortable: false },
+      { field: "acquired_on", sortable: false },
+      { field: "color", sortable: false },
+      { field: "location", sortable: false },
     ],
     defaultSort: { field: "stock_days", direction: "desc" },
     filters: [

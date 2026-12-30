@@ -1,4 +1,8 @@
-import { RecordPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  RecordPage,
+  useNavigation,
+  useTabTitle,
+} from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
   useEngine,
@@ -22,9 +26,17 @@ import {
   GiveBackDialog,
   UndoDepositDialog,
 } from "../dialogs/deposit";
+import { DiscountDialog } from "../dialogs/discount";
 import { EndingDialog } from "../dialogs/ending";
 import { Message } from "../dialogs/message";
-import { useLanding, act, labelIn, NO_CASH, wallText } from "../kit";
+import {
+  amountMeta,
+  useLanding,
+  act,
+  labelIn,
+  NO_CASH,
+  wallText,
+} from "../kit";
 import { FilesTab } from "../parts/files";
 import { useAsked } from "../parts/reads";
 import type { Route } from "../routes";
@@ -77,6 +89,7 @@ type Dialog =
   | "cancel"
   | "collect"
   | "deposit"
+  | "discount"
   | "extend"
   | "message"
   | "reopen"
@@ -110,6 +123,13 @@ const RentalPage = ({
     [id, round, kept]
   );
   const rental = load.data;
+  useTabTitle(
+    rental === null
+      ? null
+      : [rental.lines[0]?.plate, rental.customer.name]
+          .filter(Boolean)
+          .join(" · ")
+  );
   const shown = useAsked(dialog, load.isLoading);
   const close = (): void => {
     setDialog(null);
@@ -155,6 +175,7 @@ const RentalPage = ({
   const step = rental === null ? null : stepOf(rental);
   const actionsOf = ({
     customer,
+    discountStays,
     lines,
     money,
     status,
@@ -163,6 +184,9 @@ const RentalPage = ({
     return [
       ...(isLive
         ? [write("collect", "Tahsil et", () => setDialog("collect"))]
+        : []),
+      ...(discountStays === null
+        ? [write("discount", "İskonto uygula", () => setDialog("discount"))]
         : []),
       ...(status === "open"
         ? [
@@ -289,6 +313,9 @@ const RentalPage = ({
               meta: [
                 line === undefined ? null : line.plate,
                 `${wallText(rental.startsAt).slice(0, 10)} – ${wallText(rental.endsAt).slice(0, 10)}`,
+                rental.status === "cancelled"
+                  ? null
+                  : amountMeta(rental.money.own.total, rental.money.own.left),
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -411,6 +438,16 @@ const RentalPage = ({
           isCardOnly={rental.isRegulated}
           onClose={close}
           onTaken={changed}
+        />
+      ) : shown === "discount" ? (
+        <DiscountDialog
+          record="rental.contract"
+          id={id}
+          name={rental.customer.name}
+          total={rental.gross}
+          value={rental.discount}
+          onClose={close}
+          onDone={changed}
         />
       ) : shown === "extend" ? (
         <ExtendDialog rental={rental} onClose={close} onDone={changed} />

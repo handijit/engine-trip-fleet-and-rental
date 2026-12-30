@@ -1,3 +1,4 @@
+import { periodFileDetail } from "@handijitcom/app-kit";
 import {
   accountStatementData,
   accountStatementFile,
@@ -10,6 +11,7 @@ import type { ObjectId } from "@handijitcom/domain-asset";
 import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   CUSTOMER,
+  OUTPUT_NAMES,
   SUPPLIER_KINDS,
   FUELS,
   GEARS,
@@ -34,7 +36,7 @@ import {
   registerPrivacyOutput,
   registerRentalOutputs,
 } from "./outputs-rental";
-import { STATEMENT_SOURCES } from "./statement";
+import { statementSources } from "./statement";
 import {
   CONSIGNMENT_SLIP,
   PLATE_LABEL,
@@ -80,7 +82,10 @@ const registerOutputs = (
       const customer = need(CUSTOMER.id, id, "Müşteri bulunamadı.");
       return {
         statement: customerStatement(
-          { ledger: services.party.ledger, sources: STATEMENT_SOURCES },
+          {
+            ledger: services.party.ledger,
+            sources: statementSources(world),
+          },
           id as AccountId,
           {
             ...(typeof from === "string" ? { from } : {}),
@@ -90,6 +95,8 @@ const registerOutputs = (
         customer: {
           name: customer["name"] as string,
           phone: customer["phone"] as string | null,
+          taxNumber: (customer["tax_number"] ?? null) as string | null,
+          address: (customer["address"] ?? null) as string | null,
         },
         isSupplier: SUPPLIER_KINDS.includes(customer["kind"] as string),
         today: clock.today(),
@@ -98,13 +105,33 @@ const registerOutputs = (
     outputs.register({
       code: "account-statement",
       layouts: {
-        A4: accountStatementTemplate({ supplierLabel: "Hesap sahibi" }),
+        A4: accountStatementTemplate({
+          supplierLabel: "Hesap sahibi",
+          aboutLabel: "Plaka",
+        }),
       },
+      fileName: (id, { from, to }) => ({
+        of: text(need(CUSTOMER.id, id, "Müşteri bulunamadı.")["name"]),
+        document: OUTPUT_NAMES["account-statement"] as string,
+        // Its days; every day's statement has the day it was taken on.
+        detail: periodFileDetail(
+          {
+            from: (from ?? null) as string | null,
+            to: (to ?? null) as string | null,
+          },
+          clock.today()
+        ),
+      }),
       data: (id, company, params) => ({
         company,
         ...accountStatementData(statementOf(id, params)),
       }),
-      excel: (id, params) => accountStatementFile(statementOf(id, params)),
+      excel: (id, params) => ({
+        tables: accountStatementFile({
+          ...statementOf(id, params),
+          aboutLabel: "Plaka",
+        }).tables,
+      }),
     });
   }
 
@@ -124,6 +151,10 @@ const registerOutputs = (
       code: "vehicle-card",
       layouts: { A4: VEHICLE_CARD },
       title: (id) => `Araç kartı ${text(vehicleOf(id)["plate"])}`,
+      fileName: (id) => ({
+        of: text(vehicleOf(id)["plate"]),
+        document: OUTPUT_NAMES["vehicle-card"] as string,
+      }),
       data: (id, company) => {
         const row = vehicleOf(id);
         const { bodyType } = world.cards.profile(row["object_id"] as string);
@@ -167,6 +198,10 @@ const registerOutputs = (
       code: "plate-label",
       layouts: { "60x40": PLATE_LABEL, "40x30": SMALL_PLATE_LABEL },
       title: (_id, _params, { plate }) => `Plaka etiketi ${text(plate)}`,
+      fileName: (_id, _params, { plate }) => ({
+        of: text(plate),
+        document: OUTPUT_NAMES["plate-label"] as string,
+      }),
       data: (id) => {
         const row =
           world.record(VEHICLE.id).get(id) ??
@@ -190,6 +225,10 @@ const registerOutputs = (
       code: "price-card",
       layouts: { A5: PRICE_CARD },
       title: (id) => `Taşıt tanıtım kartı ${text(stockOf(id)["plate"])}`,
+      fileName: (id) => ({
+        of: text(stockOf(id)["plate"]),
+        document: OUTPUT_NAMES["price-card"] as string,
+      }),
       data: (id, company) => {
         const row = stockOf(id);
         if (row["list_price"] === null)
@@ -226,6 +265,10 @@ const registerOutputs = (
       code: "consignment-slip",
       layouts: { A4: CONSIGNMENT_SLIP },
       title: (id) => `Taşıt teslim belgesi ${text(stockOf(id)["plate"])}`,
+      fileName: (id) => ({
+        of: text(stockOf(id)["plate"]),
+        document: OUTPUT_NAMES["consignment-slip"] as string,
+      }),
       // Its record no longer changes once the vehicle has left: nor does its paper. A vehicle that
       // came back from a sale and leaves again has a new one.
       frozen: (id) => {

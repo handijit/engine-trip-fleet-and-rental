@@ -6,17 +6,13 @@ import {
   STOCK_STATUSES,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { SqlConnection } from "@handijitcom/data/sqlite";
-import type {
-  FilterValues,
-  ReportDefinition,
-  ReportGroup,
-} from "@handijitcom/report";
+import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
 import type { MaintenanceDue } from "./hooks";
 import { depositStateSql } from "./modules/billing";
 import { COST, daysSql, EXPENSES } from "./modules/stock";
 import { MATCH_COUNT, WANTED_SOLD, wantedStateSql } from "./modules/wanted";
-import { CARD, choices, TITLE, words } from "./report-parts";
+import { CARD, choices, TITLE, words, oncePerRequest } from "./report-parts";
 import { sales, wanted } from "./reports-gallery";
 import { charges, deposits, occupancy, rentalIncome } from "./reports-rental";
 import { plateSql } from "./vehicle-card";
@@ -112,15 +108,12 @@ type Period = { readonly from: string | null; readonly to: string | null };
  * reading per request, whose values the plan hands to every one of its reads.
  */
 const profitability = (db: SqlConnection): ReportDefinition => {
-  const read = new WeakMap<FilterValues, string>();
-  const monthsOf = (values: FilterValues): string => {
-    const known = read.get(values);
-    if (known !== undefined) return known;
+  const monthsOf = oncePerRequest((values) => {
     const { from, to } = (values["period"] ?? {
       from: null,
       to: null,
     }) as Period;
-    const rows = JSON.stringify(
+    return JSON.stringify(
       db
         .prepare(MONTHLY_MONEY)
         .all(
@@ -130,9 +123,7 @@ const profitability = (db: SqlConnection): ReportDefinition => {
           ]).flat()
         )
     );
-    read.set(values, rows);
-    return rows;
-  };
+  });
   return {
     id: "vehicle-profit",
     group: "vehicles",
@@ -322,7 +313,7 @@ const tripReports = ({
   profitability(data.db),
   documents(today, (days) => hooks.maintenance.flatMap((due) => due(days))),
   expenses(),
-  charges(today),
+  charges(today, data.db),
   wanted({
     state: () => wantedStateSql(today()),
     matches: MATCH_COUNT,

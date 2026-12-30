@@ -2,24 +2,36 @@
 import { expect, it } from "vitest";
 
 import {
+  barFiguresOf,
   defineTripProgram,
   MODULE_LIST,
 } from "@handijitcom/engine-trip-fleet-and-rental";
 import type { BarFigure } from "@handijitcom/engine-trip-fleet-and-rental";
 
+import { PROGRAM } from "../../host/program";
+import { SAMPLE } from "../../host/sample";
 import { openGallery } from "../support/gallery";
 import { openRental } from "../support/rental";
 import { openTrip, tl } from "../support/trip";
 import type { Trip } from "../support/trip";
 
-const barOf = ({ call }: Pick<Trip, "call">): Record<string, BarFigure> =>
-  Object.fromEntries(
-    call<BarFigure[]>("dashboard.bar").map((figure) => [figure.id, figure])
+/** The figures the page draws, each with what the data process counts for it. */
+const barOf = ({
+  call,
+}: Pick<Trip, "call">): Record<
+  string,
+  BarFigure & { readonly value: number | undefined }
+> => {
+  const values = call<Record<string, number>>("dashboard.bar");
+  return Object.fromEntries(
+    barFiguresOf(PROGRAM.isModuleOn).map((figure) => [
+      figure.id,
+      { ...figure, value: values[figure.id] },
+    ])
   );
-const valuesOf = (trip: Pick<Trip, "call">): Record<string, number> =>
-  Object.fromEntries(
-    Object.values(barOf(trip)).map(({ id, value }) => [id, value])
-  );
+};
+const valuesOf = ({ call }: Pick<Trip, "call">): Record<string, number> =>
+  call("dashboard.bar");
 const owedIn = ({ call }: Pick<Trip, "call">): number =>
   call<{ rows: { balance: number }[] }>("party.account.debtors", {
     limit: 500,
@@ -62,6 +74,20 @@ it("counts the vehicles and rentals of its lists, and the money of the accounts"
   // The day turns: the same rental comes back today.
   rental.go("2026-12-26T08:00");
   expect(valuesOf(rental)).toMatchObject({ rented: 1, returning: 1 });
+  // Its hour has passed: it is late, on Bugün and in the bar alike.
+  rental.go("2026-12-26T23:00");
+  expect(valuesOf(rental)).toMatchObject({ rented: 1, returning: 0 });
+});
+
+it("says one number of one thing, on Bugün and in the bar", () => {
+  const trip = openTrip({ sector: { sample: SAMPLE } });
+  trip.call("sample.load");
+  const { figures } = trip.today();
+  expect(figures["inStock"]).toBeGreaterThan(0);
+  expect(valuesOf(trip)).toMatchObject({
+    inStock: figures["inStock"],
+    returning: figures["returningToday"],
+  });
 });
 
 it("counts a gallery's stock, and leaves out what its program has no list for", () => {
@@ -72,7 +98,7 @@ it("counts a gallery's stock, and leaves out what its program has no list for", 
   expect(bar["inStock"]).toMatchObject({
     value: 2,
     kind: "count",
-    route: { view: "stock", tab: "in_stock" },
+    route: { view: "stock", tab: "standing" },
   });
   expect(bar["receivable"]?.value).toBe(owedIn(g));
 });
@@ -128,12 +154,14 @@ it("lists whom we owe, the most first, and the bar has their sum", () => {
       (module) => !["stock", "wanted", "deals"].includes(module)
     ),
   });
-  expect(Object.keys(barOf(openTrip({ program })))).toEqual([
+  const ids = [
     "rented",
     "available",
     "returning",
     "receivable",
     "cash",
     "bank",
-  ]);
+  ];
+  expect(Object.keys(valuesOf(openTrip({ program })))).toEqual(ids);
+  expect(barFiguresOf(program.isModuleOn).map(({ id }) => id)).toEqual(ids);
 });

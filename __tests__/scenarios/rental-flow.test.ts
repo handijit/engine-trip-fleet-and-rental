@@ -326,6 +326,8 @@ describe("a rental that changes on its way (S05)", () => {
       days: 6,
       graceMinutes: 120,
       tier: "4–6 gün",
+      gross: tl(6_000),
+      discount: null,
       total: tl(6_000),
       difference: tl(2_400),
     });
@@ -640,6 +642,8 @@ describe("a contract before its handover", () => {
       days: 6,
       graceMinutes: 120,
       tier: null,
+      gross: null,
+      discount: null,
       total: null,
       difference: null,
     });

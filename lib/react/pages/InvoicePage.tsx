@@ -23,6 +23,7 @@ type Invoice = SalesInvoiceRow & {
   readonly customer: string;
   readonly reference: string | null;
   readonly origins: readonly SourceRef[];
+  readonly isEInvoicePayer: boolean;
 };
 
 /** Whether a sales invoice stands: issued, and neither cancelled nor rejected. */
@@ -111,7 +112,14 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
       const [row, more] = await Promise.all([
         call<Invoice>("billing.invoice:get", invoice),
         call<
-          Pick<Invoice, "open_amount" | "origins" | "reference" | "related">
+          Pick<
+            Invoice,
+            | "isEInvoicePayer"
+            | "open_amount"
+            | "origins"
+            | "reference"
+            | "related"
+          >
         >("billing.invoice.detail", { invoice }),
       ]);
       return {
@@ -120,24 +128,13 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
         open_amount: more.open_amount ?? null,
         origins: more.origins,
         reference: more.reference,
+        isEInvoicePayer: more.isEInvoicePayer,
       };
     },
     print: (record: string) => print({ output: "invoice", record }),
     // The page asks GİB's code of the lines without VAT first, when one has none.
-    issue: async (
-      { party_name: name, version }: Invoice,
-      exemption: string | null
-    ) => {
-      const issued = await call<{ readonly isEInvoicePayer: boolean }>(
-        "billing.invoice.issue",
-        { invoice: id, version, exemption }
-      );
-      if (issued.isEInvoicePayer)
-        toast.info(
-          `${name ?? "Bu müşteri"} e-Fatura mükellefi: faturayı e-Fatura olarak gönderin.`
-        );
-      return issued;
-    },
+    issue: ({ version }: Invoice, exemption: string | null) =>
+      call("billing.invoice.issue", { invoice: id, version, exemption }),
     exempt: (
       { version }: Invoice,
       exemption: string,
@@ -193,6 +190,11 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
         id={id}
         onBack={() => navigation.navigate({ view: "till", tab: "invoices" })}
         {...port}
+        note={({ isEInvoicePayer, party_name: name }) =>
+          isEInvoicePayer
+            ? `${name ?? "Bu müşteri"} e-Fatura mükellefi: faturayı e-Fatura olarak gönderin.`
+            : null
+        }
         origin={({ origins, reference }) => {
           const route = routeOf(origins);
           return reference === null
@@ -237,6 +239,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                 "billing.invoice.return",
                 { invoice: invoice.id }
               );
+              onClose();
               land({ view: "invoice", id: draft });
             }}
           />
@@ -270,7 +273,8 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                         routeOf(invoice.origins) ?? {
                           view: "till",
                           tab: "invoices",
-                        }
+                        },
+                        "replace"
                       );
                     }),
                 },

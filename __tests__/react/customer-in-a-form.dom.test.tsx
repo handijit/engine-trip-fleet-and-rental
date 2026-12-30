@@ -64,7 +64,7 @@ it.each([
     // The form it was opened from stands, with the new customer in it.
     expect(
       await screen.findByRole("combobox", { name: /Alıcı|Müşteri/ })
-    ).toHaveProperty("textContent", expect.stringContaining("Yeni Alıcı"));
+    ).toHaveProperty("value", expect.stringContaining("Yeni Alıcı"));
     expect(gallery.list("party.account", { search: "Yeni Alıcı" }).total).toBe(
       1
     );

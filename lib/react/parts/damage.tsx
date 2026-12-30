@@ -204,15 +204,18 @@ const DamageTab = ({
   vehicle,
   round,
   title = "Hasar",
+  isDrawing,
+  onDrawing,
   onChanged,
 }: {
   readonly vehicle: string;
   readonly round: number;
   readonly title?: string;
+  readonly isDrawing: boolean;
+  readonly onDrawing: (isDrawing: boolean) => void;
   readonly onChanged: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const [isEditing, setEditing] = useState(false);
   const [repairing, setRepairing] = useState<DamageMark | null>(null);
   const load = useLoad(
     () =>
@@ -227,17 +230,17 @@ const DamageTab = ({
   const repaired = marks.filter(({ closedBy }) => closedBy === "repair");
   const body = load.data?.body ?? null;
   const done = (): void => {
-    setEditing(false);
+    onDrawing(false);
     setRepairing(null);
     onChanged();
   };
-  if (isEditing && load.data !== null)
+  if (isDrawing && load.data !== null)
     return (
       <DamageForm
         vehicle={vehicle}
         title={title}
         damage={{ body, marks: open }}
-        onClose={() => setEditing(false)}
+        onClose={() => onDrawing(false)}
         onSaved={done}
       />
     );
@@ -250,7 +253,7 @@ const DamageTab = ({
             type="button"
             variant={UIVariant.SECONDARY}
             reads={[load]}
-            onClick={() => setEditing(true)}
+            onClick={() => onDrawing(true)}
           >
             Krokiyi düzenle
           </WriteButton>

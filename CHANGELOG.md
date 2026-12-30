@@ -8,11 +8,45 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
-- Müşteriler has "Borçlu olduklarımız" (the record's `creditor` filter), and a gallery's bar "Borç" with its sum and
-  "Stok değeri", the stock report's "Bağlı sermaye".
-- Issuing the invoice of a customer marked "e-Fatura mükellefi" says so (`isEInvoicePayer`); it stops nothing.
+- Every screen opens in a tab of its own over the page and stays as it was left; a record's tab is named by it ("34 ABC
+  123 · Ahmet"), a new rental's by what it starts from. A record that is deleted gives its tab back to its list.
+- The bottom bar: how many vehicles are rented and free and how many come back today, the stock and its value, what is
+  owed to us and by us, the till and the bank, each opening its list (`barFiguresOf`, `dashboard.bar`).
+- What waits on Bugün says its amount at the end of the row: a deposit to give back, an instalment, a charge, a sale.
+- A discount of a whole reservation, rental or sale (`rental.reservation.discount`, `rental.contract.discount`,
+  `deals.discount`): an amount or a percent, taken over from the reservation by its contract, off what is owed at once
+  and written by every paper, list and Excel file with the price before it. It is refused with its reason once the
+  invoice is issued, the record cancelled or a sale delivered; a long rental's is a percent, given before the delivery.
+  The deposit asked and a vehicle's purchase price do not change with it. It is typed in the "İskonto" cell of the
+  lists, in the new rental's form and by "İskonto uygula" on the record's page, "250" or "%10"; what is left is said
+  before it is saved (`billing.discounted`).
+- "Kalanı taksitle" on a sale (`deals.installments`): so many parts from a day, filled and typed over; the one whose day
+  has come stands on Bugün. A discount given later comes off the last ones. No bond is printed.
+- "Borç yaz" (`party.charge`, `party.charge.change`, `party.charge.reverse`): a debt of a customer written by hand. It is
+  collected as any other, stands in the statement as "Borç", and touches no till, invoice or turnover. Opened from the
+  statement it is corrected or deleted; "Geri al" of the notice writes a deleted one again.
+- A row of the statement says what the movement is, its number, the plate it is about and what was done, on the screen,
+  the paper and in Excel, and opens its record; money opens its receipt, to print or take back.
+- "Rezervasyon yap" finds the registered customers while the name or the phone is typed and takes their details; what
+  is typed and not taken is a new caller's.
+- "Rezervasyon yap" on a customer's page, with their name and phone in it.
+- The handover's paper names the renter with their phone, a sale's delivery slip and an appraisal the phone, a down
+  payment's receipt the payer's phone, the profit statement the buyer.
+- What may be a slip of the hand is asked about before the till writes it: more taken than is owed, money going out that
+  the till or the bank does not hold, a count a thousand lira off. The operations that move money take the yes as
+  `accept`; an answer of "Düzelt" writes nothing.
+- "Ödeme için": the bank accounts of Ayarlar › Firma stand on the rental contract, the pre-information and reservation
+  forms, the handover's and the sale's delivery slips and the preliminary protocol.
+- Every output names its file by whose it is, what it is and its number or days (`fileName`).
+- Müşteriler has "Borcumuz olanlar" (the record's `creditor` filter; a gallery opens it from its bar), and a
+  gallery's bar "Borç" with its sum and "Stok değeri", the stock report's "Bağlı sermaye".
+- An invoice's draft says that its customer is an "e-Fatura mükellefi" before it is issued (`isEInvoicePayer` of
+  `billing.invoice.detail`); it stops nothing.
+- A receipt and an invoice name the customer's phone and, when they are of one vehicle, its plate, make and model.
+- A deposit given back out of a till that holds less is asked about like any other money going out.
 - `dashboard.bar`: the figures of the shell's bottom bar, each counted by the list its tab opens (`BarFigure`,
-  `BAR_FILTERS`); "Bugün dönecek" is a tab of Kiralamalar while it is open.
+  `BAR_FILTERS`); "Bugün dönecek" is a tab of Kiralamalar and "Stoktaki" of Stok araçlar while it is open. Bugün says
+  the same numbers and opens the same lists.
 - "Teslimi geri al" and "İadeyi geri al" on a rental (`rental.handover.reverse`): it stands as before the step, its
   debt goes off today so that the days before keep their figures, and the money taken stays with the rental. Refused
   with its reason once something was built on it: an invoice, a charge, a cut deposit, a repaired damage, another
@@ -35,6 +69,22 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- A vehicle's profit card, "Araç kârlılığı", is of this year until another period is chosen, and the statement's days
+  are chosen by the same picker.
+- An invoice writes its discount under its lines, not in them, and has no VAT column: VAT stands in the breakdown.
+- The tables say all that tells a job apart: whose and what first, then the amounts with what is left standing out, then
+  the days, the phone and the numbers. A table wider than its window scrolls with its first column in place. A list's
+  columns on the screen are those of its record, by name and in order.
+- The money that came and went is one tab, "Kasa", narrowed by Hepsi / Giren / Çıkan and with "Gün sonu" beside it. The
+  routes `collections` and `payments` open it so narrowed.
+- A total typed by hand stays when the days change and the list has no price for them; under it stands how many days it
+  was typed for.
+- "Ön ödeme al" of a reservation and "Tahsil et" of a fine propose what is left, not the whole.
+- The schema has a second step: the discount's columns, a sale's parts, and the indexes a file first written by
+  1.0.3–1.0.6 or a large file was made without. Every amount of an older file stays as it was.
+- A column has one name on the screen and in the list's Excel file: a rental's "Alış", "Dönüş" and "Borç", a sought
+  vehicle's "Eşleşen araç" and "Müşteri", a deposit's "Tutulan", a sale's "Alıcı", an appraisal's "Kimden". The
+  reservation form says "Dönüş" where it said "İade".
 - A rental vehicle's "Sahiplik" and a stock vehicle's "Fotoğraf klasörü" are asked no more; what was written stays, and a
   folder written before is still read on the vehicle's page.
 - The moment of a handover and of a return stands in the form with the program's clock in it (`now` in the rental's
@@ -56,14 +106,39 @@ All notable changes to this package are documented here. The format follows
 - No more is taken for a sale before its delivery than what is left of its price.
 - The price of km over the limit stands beside the rent, and says that nothing is asked for them when it is empty; the
   return warns when it asks for them all the same.
-- A list opened without a tab stands on the first tab that has rows.
+- A list opened without a tab stands on its first tab, whatever is in the others.
 - Where a consumer's rent may not be taken in cash, the form says why. An expense with neither a payment nor a supplier says
   that it is only added to the vehicle's cost.
 - "Ödeme yap" proposes the way the last payment came. A price list with 0 TL in it is asked about once.
 - A sale under what the vehicle cost says by how much. A sale without a deposit is "Satış açıldı".
+- The size budgets are what was measured and about one percent: `sqlite` 169.2 kB for the steps taken back, discounts,
+  the searches of large files, instalments, debts written by hand, the bar and the statement's full rows; `react`
+  131.6 kB for their screens, the tabs and the cells typed in place; the root entry 36.4 kB.
 
 ### Fixed
 
+- A window closes on every way out of it: "Müsaitlik sor", "Rezervasyon yap", a charge's panel, a wanted vehicle's and
+  "Aynı kişiyi birleştir". It no longer waits over the page in the tab behind, where a filled form could be saved a
+  second time.
+- A gallery's "Borcumuz olanlar" stays among the customers' tabs once the bar has opened it: the others do not move when
+  one of them is pressed.
+- An account's running balance is seen whole in a 1280 px window (app-kit 8.36.5).
+- A file of hundreds of thousands of tolls and fines, tens of thousands of vehicles and years of rentals is searched,
+  listed and reported in time: the top bar's search, the charges to be collected and those collected, their order by
+  the last day to pay, the vehicles waited for, "Ceza ve geçiş" and "Araç kârlılığı". The numbers are the same.
+- The header of a vehicle's page keeps its main button on "Hasar": it went into the menu there, and the tabs moved up.
+  Only the sketch being drawn takes its place.
+- A debt written by hand opens as it stands from every row of it in the statement, with its own day; a corrected one
+  showed what it had been, or 0,00 TL. A deleted one opens nothing (`party.charge.get`).
+- What is left to pay is seen whole in the list of sales of a 1280 px window: the vehicle's name stands after the money.
+- The price list left open in its tab is read again when it comes back: after an import it kept the old prices under the
+  words of the new draft, and "Yürürlüğe koy" would have put in force what was not on the screen.
+- A press on the first cell of a list opens the record in Alım ve takas too; there it began typing the plate.
+- The gallery's sample starts with money in the bank: its vehicles are paid for by transfer.
+- A price list put right on the day it was published is in force at once; it had to wait for the next day.
+- A cut taken back from a deposit goes on the customer's account today, not on the day of the cut: the statement of the
+  days before, and what a later one carries over, stay as they were.
+- The appraisals are found by the plate as it is written ("34 TKS 510") and by the customer, as their search box says.
 - A sale whose delivery is taken back keeps what was collected for it: it stood on the buyer's account alone, the sale
   asked for it again, and its cancelling named the down payment only.
 - The km of a vehicle for sale is put right, up or down, on its card and at its delivery (`isKmSure`).

@@ -90,7 +90,7 @@ const DEEDS: Readonly<Record<string, (trip: Trip) => [string, string][]>> = {
   "takes money for a rental": (trip) => {
     const contract = trip
       .list("rental.contract", { limit: 100 })
-      .rows.find(({ open_amount }) => Number(open_amount) > 0) as Row;
+      .rows.find(({ left }) => Number(left) > 0) as Row;
     trip.call("billing.collect", {
       source: source(contract),
       amount: 1_000,
