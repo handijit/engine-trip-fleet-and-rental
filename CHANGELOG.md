@@ -113,7 +113,7 @@ All notable changes to this package are documented here. The format follows
 - A sale under what the vehicle cost says by how much. A sale without a deposit is "Satış açıldı".
 - The size budgets are what was measured and about one percent: `sqlite` 169.2 kB for the steps taken back, discounts,
   the searches of large files, instalments, debts written by hand, the bar and the statement's full rows; `react`
-  131.6 kB for their screens, the tabs and the cells typed in place; the root entry 36.4 kB.
+  132.55 kB for their screens, the tabs and the cells typed in place; the root entry 36.4 kB.
 
 ### Fixed
 
