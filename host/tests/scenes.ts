@@ -2,7 +2,7 @@
 import { expect, test as base } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { ask, button, field } from "./drive";
+import { ask, button, field, seen } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 export type Row = { readonly id: string; readonly version: number };
@@ -30,7 +30,7 @@ export const save = async (
 
 export const next = (page: Page) => button(page, "İleri").click();
 export const fact = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible();
+  expect(seen(page, text)).toBeVisible();
 /** Picks a card in a searched list. */
 export const pickCard = async (
   page: Page,

@@ -18,7 +18,6 @@ import {
   more,
   openRow,
   row,
-  stays,
   tab,
 } from "./drive";
 import {
@@ -173,8 +172,16 @@ test("S01, S11: a rental from its reservation to its closing, without the intern
     const damage = item(/Ezik/);
     await field(damage, "Kiracıdan istenecek").fill("400");
     await choose(damage, "Güvence", /[Ss]ürücü/);
+    // Another page leaves what was typed as it is, in its tab.
     await menu(page, "Takvim");
-    await stays(page);
+    await page
+      .getByRole("navigation", { name: "Açık sekmeler" })
+      .getByRole("button", { name: /^Hesabı kapat/ })
+      .first()
+      .click();
+    await expect(field(item(/Ezik/), "Kiracıdan istenecek")).toHaveValue(
+      "400,00"
+    );
     // The hold pays first, the card the rest; what is cut is told to the renter (md. 14/2).
     await expect(field(page, "Teminattan düşülecek")).toHaveValue(/^3\.?000/);
     await field(page, "Teminattan düşülecek").fill("2500");
@@ -358,6 +365,8 @@ test("S04: a month's tolls out of a file, and a fine", async () => {
   await answerDialogs(app, { open: file, save: file });
   const load = async (): Promise<void> => {
     await menu(page, "Ceza ve geçişler");
+    // The tab stands where it was left; the file is loaded from its first list.
+    await tab(page, /^Eşleşmeyen/);
     await button(page, "Dosya yükle").first().click();
     await button(page, "Dosya seç").click();
     // The file's columns are known: the wizard is at the matching by itself.

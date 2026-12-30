@@ -143,7 +143,12 @@ test("the program is read-only while its license is not valid", async () => {
   await menu(page, "Kasa ve faturalar");
   await greyed("Tahsil et");
   await tab(/^Kasa/);
-  await greyed("Gün sonu");
+  // The day end opens the ones closed before; no new one is made.
+  await page
+    .getByRole("button", { name: "Gün sonu", exact: true })
+    .filter({ visible: true })
+    .click();
+  await greyed("Gün sonu yap");
   await menu(page, "Personel");
   await greyed("Yeni personel");
   await menu(page, "Araçlar");

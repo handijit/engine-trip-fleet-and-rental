@@ -61,6 +61,8 @@ export const passFirstStart = async (
   page: Page,
   { company, isSample }: { company: string; isSample: boolean }
 ): Promise<void> => {
+  // Ayarlar has a box of the same name, which stands until the wiped program has started anew.
+  await page.getByRole("heading", { name: /kurulumu$/ }).waitFor();
   await page.getByRole("textbox", { name: /Firma adı/ }).fill(company);
   await page.getByRole("button", { name: "İleri" }).click();
   await page

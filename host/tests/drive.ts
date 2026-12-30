@@ -34,6 +34,10 @@ export const openRow = (page: Page, text: RegExp): Promise<void> =>
     .first()
     .click();
 
+/** What is written on the page in view: the other tabs' pages stay behind it, unseen. */
+export const seen = (page: Page, text: string | RegExp) =>
+  page.getByText(text).filter({ visible: true }).first();
+
 export const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 export const dialog = (page: Page) => page.getByRole("dialog").last();
@@ -46,6 +50,7 @@ export const field = (scope: Page | Locator, name: string) =>
         new RegExp(`^${escaped(name)}\\s*\\*?\\s*(\\(zorunlu\\))?$`)
       )
     )
+    .filter({ visible: true })
     .first();
 
 /** Fills a dialog's text fields by label and submits it. */
@@ -79,8 +84,8 @@ export const stays = async (page: Page): Promise<void> => {
   const question = page
     .getByRole("dialog")
     .or(page.getByRole("alertdialog"))
-    .filter({ hasText: "Kaydedilmemiş değişiklikler var" });
-  await button(question, "Vazgeç").click();
+    .filter({ hasText: "Yazdıklarınız kaydedilmedi" });
+  await button(question, "Ekranda kal").click();
   await expect(question).toHaveCount(0);
 };
 export const row = (page: Page, text: string | RegExp) =>

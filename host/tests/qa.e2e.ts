@@ -17,6 +17,7 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
+import { pressedOf } from "./buttons";
 import { ask, menu as press, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
@@ -133,6 +134,30 @@ const waiting = async (page: Page): Promise<string> => {
   return out.code;
 };
 const STOCKED = /06 GLR 406/;
+
+type Dialog = ReturnType<typeof dialog>;
+/** A page stays on the tab it was left on: its dialogs are opened from the first, where their buttons are. */
+const fromFirstTab = <
+  R extends {
+    readonly tabs?: readonly string[];
+    readonly dialogs?: readonly Dialog[];
+  },
+>(
+  route: R
+): R => {
+  const [first] = route.tabs ?? [];
+  if (first === undefined || route.dialogs === undefined) return route;
+  return {
+    ...route,
+    dialogs: route.dialogs.map(({ name, open }) => ({
+      name,
+      open: async (page: QaPage): Promise<void> => {
+        await tab(asPage(page), new RegExp(`^${first}`));
+        await open(page);
+      },
+    })),
+  };
+};
 
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
 const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
@@ -392,6 +417,15 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       ],
       dialogs: [dialog("Yeni müşteri")],
     },
+    // Beside a gallery's tabs this one is added when the bar opens it.
+    {
+      name: "Borcumuz olanlar",
+      open: (qaPage: QaPage) =>
+        asPage(qaPage)
+          .getByLabel("Durum çubuğu", { exact: true })
+          .getByRole("button", { name: /^Borç / })
+          .click(),
+    },
     {
       name: "Müşteri",
       open: opening("Müşteriler", /Derya Koç/),
@@ -408,14 +442,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Kasa ve faturalar",
       open: { menu: "Kasa ve faturalar" },
-      tabs: [
-        "Tahsilatlar",
-        "Ödemeler",
-        "Kaporalar",
-        "Teminatlar",
-        "Faturalar",
-        "Kasa",
-      ],
+      tabs: ["Kasa", "Kaporalar", "Teminatlar", "Faturalar"],
       dialogs: [dialog("Tahsil et"), more("Ödeme yap")],
     },
     {
@@ -483,7 +510,9 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
           },
         ]
       : []),
-  ].map((route) => (hasDialogs ? route : { ...route, dialogs: [] }));
+  ].map((route) =>
+    hasDialogs ? fromFirstTab(route) : { ...route, dialogs: [] }
+  );
 
 /** Papers the law and the engine's document name, and a listing's price as listings write it. */
 const allow = [
@@ -504,7 +533,7 @@ const rules = {
 };
 
 /** Where a button lands whose own words are not the screen's name. */
-const TARGETS: Readonly<Record<string, string>> = {
+const NAMED: Readonly<Record<string, string>> = {
   // A tile of Bugün lands on the list its number counts, whatever the number is.
   ...Object.fromEntries(
     Object.entries({
@@ -548,6 +577,19 @@ const TARGETS: Readonly<Record<string, string>> = {
   // What was appraised is bought on the purchase's own screen.
   "Stoğa al": "Araç al",
 };
+/** Where a figure of the bar lands: on its list, whatever it reads that day or if it is hidden. */
+const FIGURES: readonly (readonly [RegExp, string])[] = [
+  [/^(?:Kirada|Boşta) \d/u, "Araçlar"],
+  [/^Bugün dönecek \d/u, "Kiralamalar"],
+  [/^Stoktaki araç \d/u, "Stok araçlar"],
+  [/^(?:Alacak|Borç) [\d−•-]/u, "Müşteriler"],
+  [/^(?:Kasa|Banka) [\d−•-]/u, "Kasa ve faturalar"],
+];
+const TARGETS = new Proxy<Record<string, string>>(NAMED, {
+  get: (named, label) =>
+    named[String(label)] ??
+    FIGURES.find(([begins]) => begins.test(String(label)))?.[1],
+});
 
 test("QA gates", async () => {
   test.setTimeout(60 * 60_000);
@@ -607,8 +649,7 @@ const ALL = routes({ hasDialogs: true }).map((route) => {
     ? { ...route, open: (page: QaPage) => menu(asPage(page), open.menu) }
     : route;
 });
-for (let from = 0; from < ALL.length; from += GROUP) {
-  const group = ALL.slice(from, from + GROUP);
+for (const [at, { buttons, routes: group }] of pressedOf(ALL).entries()) {
   test(`QA buttons: ${group.map(({ name }) => name).join(", ")}`, async () => {
     test.setTimeout(30 * 60_000);
     const { app, page } = await launchHost();
@@ -619,6 +660,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
       allow,
       rules,
       routes: group,
+      buttons,
       targets: TARGETS,
       viewports: [{ width: 1280, height: 800 }],
       themes: ["light"],
@@ -628,7 +670,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
       page,
       { ...qa, genericVerbs: verbs },
       {
-        out: join(REPORTS_FOLDER, `buttons-${from / GROUP}`),
+        out: join(REPORTS_FOLDER, `buttons-${String(at)}`),
         checks: ["buttons"],
       }
     );

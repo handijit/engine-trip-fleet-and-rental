@@ -11,7 +11,7 @@ import {
   IMPORT_FILES,
   typedRow,
 } from "../../__tests__/support/imports";
-import { answerDialogs, ask, button, menu, settings, tab } from "./drive";
+import { answerDialogs, ask, button, menu, seen, settings, tab } from "./drive";
 import { openCompany, start, test } from "./scenes";
 
 const WAYS = ["csv", "xlsx"] as const;
@@ -66,13 +66,13 @@ test("a file of every kind is brought in and taken back, from CSV and Excel", as
         await menu(page, file.menu);
         if (file.tab !== undefined) await tab(page, file.tab);
         // An expense is seen in its vehicle's card, not in a list of its own.
-        const seen = page.getByText(file.seen).first();
+        const listed = seen(page, file.seen);
         const isListed = file.channel !== "vehicles.expense";
-        if (isListed) await expect(seen).toBeVisible();
+        if (isListed) await expect(listed).toBeVisible();
         await button(page, "Geri al").first().click();
         await expect.poll(async () => (await kept()).length).toBe(before);
         // The open list has let it go as well.
-        if (isListed) await expect(seen).toHaveCount(0);
+        if (isListed) await expect(listed).toHaveCount(0);
       });
   await app.close();
 });

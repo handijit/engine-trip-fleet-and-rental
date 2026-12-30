@@ -24,6 +24,7 @@ import {
   slow,
   stays,
   tab,
+  seen,
 } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
@@ -48,6 +49,7 @@ test("a fleet and a gallery from the first start on", async () => {
 
   await test.step("a vehicle is opened", async () => {
     await menu(page, "Araçlar");
+    await tab(page, /^Tümü/);
     await button(page, "Yeni araç").first().click();
     const box = dialog(page);
     await choose(box, "Araç sınıfı", /Ekonomi/);
@@ -66,7 +68,7 @@ test("a fleet and a gallery from the first start on", async () => {
     await expect(
       page.getByRole("heading", { name: "34 ABC 123" }).first()
     ).toBeVisible();
-    await expect(page.getByText(/41\.200 km/).first()).toBeVisible();
+    await expect(seen(page, /41\.200 km/)).toBeVisible();
   });
 
   await test.step("a paper about to end is seen in the list and on Bugün", async () => {
@@ -75,7 +77,7 @@ test("a fleet and a gallery from the first start on", async () => {
       "Muayene bitişi": dayFrom(10),
       "Kasko bitişi": dayFrom(300),
     });
-    await expect(page.getByText(shown(dayFrom(10))).first()).toBeVisible();
+    await expect(seen(page, shown(dayFrom(10)))).toBeVisible();
     await menu(page, "Araçlar");
     await tab(page, /^Evrakı yaklaşan/);
     await expect(row(page, /34 ABC 123/)).toContainText(shown(dayFrom(10)));
@@ -94,9 +96,16 @@ test("a fleet and a gallery from the first start on", async () => {
     await choose(box, "Bölge", /Sol ön kapı/);
     await choose(box, "Hasar türü", /Çizik/);
     await button(box, "Kaydet").click();
-    // Neither the menu, a tab nor Vazgeç drops the drawing without a question.
+    // Another page leaves it as it is in its tab.
+    await menu(page, "Fiyatlar");
+    await page
+      .getByRole("navigation", { name: "Açık sekmeler" })
+      .getByRole("button", { name: /^34 ABC 123/ })
+      .first()
+      .click();
+    await expect(button(page, "Krokiyi kaydet")).toBeVisible();
+    // Neither a tab of the record nor Vazgeç drops the drawing without a question.
     for (const leave of [
-      () => menu(page, "Fiyatlar"),
       () => tab(page, /^Özet/),
       () => button(page, "Vazgeç").first().click(),
     ]) {
@@ -105,21 +114,19 @@ test("a fleet and a gallery from the first start on", async () => {
     }
     await button(page, "Krokiyi kaydet").click();
     await expect(page.getByText("Hasar krokisi kaydedildi.")).toBeVisible();
-    await expect(page.getByText(/Sol ön kapı/).first()).toBeVisible();
+    await expect(seen(page, /Sol ön kapı/)).toBeVisible();
     await button(page, /onarıldı$/i)
       .first()
       .click();
     await fillDialog(page, { "Ne yapıldı?": "Boyandı" }, "Onarıldı");
-    await expect(page.getByText(/Boyandı/).first()).toBeVisible();
+    await expect(seen(page, /Boyandı/)).toBeVisible();
   });
 
   await test.step("it goes to maintenance and comes back with its cost", async () => {
     await tab(page, /^Özet/);
     await more(page, "Bakıma al");
     await fillDialog(page, { Neden: "Periyodik bakım" }, "Bakıma al");
-    await expect(
-      page.getByText("Bakımda", { exact: true }).first()
-    ).toBeVisible();
+    await expect(seen(page, /^Bakımda$/)).toBeVisible();
     await tab(page, /^Bakım/);
     await button(page, "Plan ekle").click();
     await fillDialog(page, { "Kaç km'de bir": "10000" });
@@ -131,9 +138,7 @@ test("a fleet and a gallery from the first start on", async () => {
       "Bakımı kaydet"
     );
     await expect(row(page, /Periyodik bakım/)).toContainText("52.000 km");
-    await expect(
-      page.getByText("Müsait", { exact: true }).first()
-    ).toBeVisible();
+    await expect(seen(page, /^Müsait$/)).toBeVisible();
     await tab(page, /^Masraflar/);
     await expect(row(page, /Bakım/)).toContainText("4.200,00 TL");
   });
@@ -151,8 +156,12 @@ test("a fleet and a gallery from the first start on", async () => {
     await expect(grid.getByRole("row", { name: /Ekonomi/ })).toContainText(
       "1.450,00 TL"
     );
+    // Another page leaves what was typed as it is; another tab of this one asks.
     await menu(page, "Araçlar");
-    await stays(page);
+    await menu(page, "Fiyatlar");
+    await expect(grid.getByRole("row", { name: /Ekonomi/ })).toContainText(
+      "1.450,00 TL"
+    );
     await tab(page, /^Kurallar/);
     await stays(page);
     await button(page, "Yürürlüğe koy").click();
@@ -169,12 +178,14 @@ test("a fleet and a gallery from the first start on", async () => {
       "1.600,00 TL"
     );
     await button(box, "Taslağa yaz").click();
-    await expect(page.getByText(/Bu bir taslak/)).toBeVisible();
+    await expect(seen(page, /Bu bir taslak/)).toBeVisible();
     await expect(grid.getByRole("row", { name: /Ekonomi/ })).toContainText(
       "1.600,00 TL"
     );
     await button(page, "Yürürlüğe koy").click();
-    await expect(page.getByText(/Yeni fiyatlar .* günü başlar/)).toBeVisible();
+    // Put right on the day it was put in force: at once, not the day after.
+    await expect(seen(page, /Bu bir taslak/)).toHaveCount(0);
+    await expect(seen(page, /Yeni fiyatlar yürürlükte/)).toBeVisible();
   });
 
   await test.step("a vehicle is bought for the stock and listed", async () => {
@@ -193,7 +204,7 @@ test("a fleet and a gallery from the first start on", async () => {
       page.getByRole("heading", { name: "06 GLR 401" }).first()
     ).toBeVisible();
     await tab(page, /^Özet ve kâr/);
-    await expect(page.getByText("185.000,00 TL").first()).toBeVisible();
+    await expect(seen(page, "185.000,00 TL")).toBeVisible();
     await tab(page, /^İlan/);
     await expect(page.getByTestId("listing")).toContainText(
       "Volkswagen Passat"
@@ -239,10 +250,10 @@ test("a fleet and a gallery from the first start on", async () => {
     await settings(page, "İçe ve dışa aktarma");
     await button(page, "İçe aktarmayı başlat").click();
     await button(page, "Dosya seç").click();
-    await expect(page.getByText(/· 2 satır/)).toBeVisible();
+    await expect(seen(page, /· 2 satır/)).toBeVisible();
     await button(page, "İleri").click();
     await button(page, "İleri").click();
-    await expect(page.getByText(/2 yeni kayıt eklenecek/)).toBeVisible();
+    await expect(seen(page, /2 yeni kayıt eklenecek/)).toBeVisible();
     await button(page, "İçe aktar").click();
     await button(page, "Geri al").waitFor();
     await menu(page, "Müşteriler");
@@ -323,7 +334,7 @@ test("the known customer is chosen for merging; nothing is saved or merged by th
     .first()
     .click();
   await expect(box).toBeVisible();
-  await expect(field(box, "Birleştirilecek kayıt")).toContainText("Veli Kaya");
+  await expect(field(box, "Birleştirilecek kayıt")).toHaveValue(/Veli Kaya/);
   expect(await all()).toEqual(before);
   await button(box, "Birleştir").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);

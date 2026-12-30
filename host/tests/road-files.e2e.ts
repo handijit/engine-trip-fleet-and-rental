@@ -14,7 +14,7 @@ import {
 import { expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
-import { answerDialogs, ask, button, menu } from "./drive";
+import { answerDialogs, ask, button, menu, tab } from "./drive";
 import { day, DRIVER, openCompany, start, test } from "./scenes";
 
 const PLATE = "34 KRL 501";
@@ -63,6 +63,8 @@ const load = async (
 ): Promise<void> => {
   await answerDialogs(app, { open: file, save: file });
   await menu(page, "Ceza ve geçişler");
+  // The tab stands where it was left; the file is loaded from its first list.
+  await tab(page, /^Eşleşmeyen/);
   await button(page, "Dosya yükle").first().click();
   await button(page, "Dosya seç").click();
   await expect(counts(page)).toBeVisible();

@@ -98,7 +98,14 @@ test("a list's tabs fit a window of 1440, the papers' tab only while it is open"
 for (const { part, names } of [
   {
     part: "rental",
-    names: ["Bireysel", "Kurumsal", "Borçlular", "Riskli", "Tümü"],
+    names: [
+      "Bireysel",
+      "Kurumsal",
+      "Borçlular",
+      "Borcumuz olanlar",
+      "Riskli",
+      "Tümü",
+    ],
   },
   {
     part: "gallery",
