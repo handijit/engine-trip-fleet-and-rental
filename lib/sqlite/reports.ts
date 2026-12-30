@@ -1,4 +1,4 @@
-import { debtorsReport } from "@handijitcom/domain-party";
+import { debtorsReport, PARTY_TEXTS } from "@handijitcom/domain-party";
 import { cashDayReport } from "@handijitcom/domain-treasury";
 import {
   EXPENSE_KINDS,
@@ -331,6 +331,13 @@ const tripReports = ({
     id: "debtors",
     group: "party",
     partyLabel: term("customer"),
+    texts: {
+      ...PARTY_TEXTS,
+      columns: {
+        ...PARTY_TEXTS.columns,
+        accountCode: `${term("customer")} no`,
+      },
+    },
   }),
 ];
 

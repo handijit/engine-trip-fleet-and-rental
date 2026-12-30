@@ -27,7 +27,8 @@ const REPORTS_FOLDER = join(import.meta.dirname, "../qa-report");
 const ENGINE = engineOf(ROOT);
 
 /** Leaves a half-filled screen; it names no screen itself, as "Aç" does not. */
-const LEAVE = "Kaydetmeden devam et";
+const LEAVE = ["Sil ve çık", "Sil ve kapat"];
+const LEAVES = /^Sil ve (?:çık|kapat)$/;
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
@@ -37,7 +38,7 @@ const menu = async (page: Page, item: string): Promise<void> => {
   await press(page, item);
   // The question is drawn with the next frame.
   await page.waitForTimeout(50);
-  const leave = page.getByRole("button", { name: LEAVE });
+  const leave = page.getByRole("button", { name: LEAVES });
   if (await leave.isVisible()) await leave.click();
 };
 
@@ -56,6 +57,25 @@ const click = (page: Page, name: string | RegExp) =>
     .click();
 const tab = (page: Page, name: RegExp) =>
   page.getByRole("tab", { name }).click();
+/** What a button wrote on the page stays in its tab, and keeps "Toplu değiştir" waiting for a save. */
+const leaveUnsaved = async (page: Page, item: string): Promise<void> => {
+  const waits = page
+    .getByTitle("Önce yazdıklarınızı kaydedin.")
+    .filter({ visible: true });
+  if ((await waits.count()) === 0) return;
+  await click(page, `${item} sekmesini kapat`);
+  await click(page, LEAVES);
+  await menu(page, item);
+};
+/** Draws the damage sketch; one left open in the vehicle's tab is open already. */
+const openSketch = async (page: Page): Promise<void> => {
+  const either = page
+    .getByRole("button", { name: /^Krokiyi (?:düzenle|kaydet)$/ })
+    .filter({ visible: true })
+    .first();
+  await either.waitFor();
+  if ((await either.innerText()).includes("düzenle")) await either.click();
+};
 /** Opens the page of the row with `text` in the list of a menu item, on one of its tabs. */
 const opening =
   (item: string, text: RegExp, listTab = /^Tümü/, recordTab?: RegExp) =>
@@ -287,6 +307,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
             name: "Dosya yükle",
             open: async (page: QaPage) => {
               await menu(asPage(page), "Ceza ve geçişler");
+              await tab(asPage(page), /^Eşleşmeyen/);
               await click(asPage(page), "Dosya yükle");
             },
           },
@@ -294,7 +315,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
             name: "Hasar krokisi",
             open: async (page: QaPage) => {
               await opening("Araçlar", CLIO, /^Tümü/, /^Hasar/)(page);
-              await click(asPage(page), "Krokiyi düzenle");
+              await openSketch(asPage(page));
             },
             dialogs: [dialog("Hasar ekle")],
           },
@@ -453,7 +474,15 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         await openRow(asPage(qaPage), /Taslak/);
       },
     },
-    { name: "Gün sonu", open: under("Kasa ve faturalar", "Gün sonu") },
+    {
+      name: "Gün sonu",
+      // A button of the till itself; on the other tabs it is under "Diğer işlemler".
+      open: async (qaPage: QaPage) => {
+        await menu(asPage(qaPage), "Kasa ve faturalar");
+        await tab(asPage(qaPage), /^Kasa/);
+        await click(asPage(qaPage), "Gün sonu");
+      },
+    },
     {
       name: "Geçmiş gün sonları",
       open: under("Kasa ve faturalar", "Geçmiş gün sonları"),
@@ -462,7 +491,15 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Fiyatlar",
       open: { menu: "Fiyatlar" },
       tabs: ["Fiyatlar", "Ek kalemler", "Kurallar"],
-      dialogs: [dialog("Toplu değiştir")],
+      dialogs: [
+        {
+          name: "Toplu değiştir",
+          open: async (qaPage: QaPage): Promise<void> => {
+            await leaveUnsaved(asPage(qaPage), "Fiyatlar");
+            await click(asPage(qaPage), "Toplu değiştir");
+          },
+        },
+      ],
     },
     {
       name: "Fiyatlar: Ek kalemler",
@@ -665,7 +702,7 @@ for (const [at, { buttons, routes: group }] of pressedOf(ALL).entries()) {
       viewports: [{ width: 1280, height: 800 }],
       themes: ["light"],
     });
-    const verbs = [...qa.genericVerbs, LEAVE];
+    const verbs = [...qa.genericVerbs, ...LEAVE];
     const report = await runQa(
       page,
       { ...qa, genericVerbs: verbs },
