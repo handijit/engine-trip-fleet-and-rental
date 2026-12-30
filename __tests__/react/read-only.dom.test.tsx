@@ -89,11 +89,19 @@ const openMenu = async (name: string): Promise<void> => {
   await screen.findByRole("heading", { level: 1, name });
 };
 /** Closed and pressed again: the key answers each time. */
-const pressTwice = async (title: string): Promise<void> => {
+const pressTwice = async (
+  title: string,
+  key = "n",
+  more: KeyboardEventInit = { ctrlKey: true }
+): Promise<void> => {
   for (let time = 0; time < 2; time += 1) {
-    press("n", { ctrlKey: true });
+    press(key, more);
     const dialog = await screen.findByRole("dialog", { name: title });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Vazgeç" }));
+    fireEvent.click(
+      within(dialog).getAllByRole("button", {
+        name: /^(?:Vazgeç|Kapat)$/,
+      })[0] as HTMLElement
+    );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   }
 };
@@ -143,6 +151,11 @@ it.each([
     await pressTwice("Tahsil et");
   }
 );
+
+it("asks what is free with F2, each time", async () => {
+  await start("active");
+  await pressTwice("Müsaitlik sor", "F2", {});
+});
 
 it("opens no form once the license is over, and still answers F2", async () => {
   await start("expired");
