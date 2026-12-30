@@ -123,6 +123,8 @@ All notable changes to this package are documented here. The format follows
 - A gallery's "Borcumuz olanlar" stays among the customers' tabs once the bar has opened it: the others do not move when
   one of them is pressed.
 - An account's running balance is seen whole in a 1280 px window (app-kit 8.36.5).
+- The till narrowed to "Giren" or "Çıkan" says so: "Süzgeci temizle" stands before its search box and takes the word and
+  the kind off together (app-kit 8.36.6).
 - A file of hundreds of thousands of tolls and fines, tens of thousands of vehicles and years of rentals is searched,
   listed and reported in time: the top bar's search, the charges to be collected and those collected, their order by
   the last day to pay, the vehicles waited for, "Ceza ve geçiş" and "Araç kârlılığı". The numbers are the same.
