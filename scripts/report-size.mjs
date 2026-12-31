@@ -8,8 +8,9 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // About 1 % is left above what was measured, for the gzip of the release machine.
 const BUDGETS = {
   "build/index.mjs": 36_400,
-  // 29.12.2026: 165.6 kB; steps taken back, discounts, instalments, debts by hand, the bar, full statement rows.
-  "build/sqlite.mjs": 169_200,
+  // 31.12.2026: 168.6 kB; steps taken back, discounts, instalments, debts by hand, the bar, full statement rows, the
+  // payer kept.
+  "build/sqlite.mjs": 170_300,
   // 29.12.2026: 130.2 kB; the screens of the same, tabs over the pages, cells typed in place.
   "build/react.mjs": 132_550,
   "build/sample.mjs": 12_000,
