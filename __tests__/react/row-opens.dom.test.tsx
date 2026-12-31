@@ -10,9 +10,11 @@ import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { PROGRAM } from "../../host/program";
-import { SAMPLE } from "../../host/sample";
 import type { Route } from "../../lib/react/routes";
+import { openGallery } from "../support/gallery";
+import { openRental } from "../support/rental";
 import { openTrip } from "../support/trip";
+import type { Trip } from "../support/trip";
 import { show } from "../support/window";
 
 // The frame around a program's screens: its updates and licence are other packages' screens.
@@ -33,20 +35,78 @@ vi.mock("@handijitcom/license/react", () => ({
 
 afterEach(cleanup);
 
-const LISTS: readonly (readonly [string, Route])[] = [
-  ["Rezervasyonlar", { view: "rentals", tab: "reservations" }],
-  ["Kiralamalar", { view: "rentals", tab: "all" }],
-  ["Araçlar", { view: "vehicles", tab: "all" }],
-  ["Stok araçlar", { view: "stock", tab: "all" }],
-  ["Alım ve takas", { view: "appraisals", tab: "open" }],
-  ["Satışlar", { view: "deals", tab: "all" }],
-  ["Müşteriler", { view: "customers", tab: "all" }],
+/** Each list with the one record it shows: a whole sample would be written anew for every list. */
+const LISTS: readonly (readonly [string, Route, () => Trip])[] = [
+  [
+    "Rezervasyonlar",
+    { view: "rentals", tab: "reservations" },
+    () => {
+      const rental = openRental();
+      rental.add("rental.reservation", {
+        contact_name: "Veli Kaya",
+        phone: "0532 155 00 01",
+        vehicle_class: rental.economy.id,
+        pickup_at: "2026-12-24T10:00",
+        return_at: "2026-12-26T10:00",
+      });
+      return rental.trip;
+    },
+  ],
+  [
+    "Kiralamalar",
+    { view: "rentals", tab: "all" },
+    () => {
+      const rental = openRental();
+      rental.prices([[rental.economy, [1_200, 1_000, 900, 800, 700]]]);
+      const renter = rental.driver("Veli Kaya");
+      rental.save({
+        customer: renter.id,
+        drivers: [{ customer: renter.id }],
+      });
+      return rental.trip;
+    },
+  ],
+  ["Araçlar", { view: "vehicles", tab: "all" }, () => openRental().trip],
+  [
+    "Stok araçlar",
+    { view: "stock", tab: "all" },
+    () => {
+      const gallery = openGallery();
+      gallery.bought();
+      return gallery.trip;
+    },
+  ],
+  [
+    "Alım ve takas",
+    { view: "appraisals", tab: "open" },
+    () => {
+      const gallery = openGallery();
+      gallery.appraise(gallery.customer("Satan Kişi"));
+      return gallery.trip;
+    },
+  ],
+  [
+    "Satışlar",
+    { view: "deals", tab: "all" },
+    () => {
+      const gallery = openGallery();
+      gallery.open(gallery.bought(), gallery.customer("Ece Kaya"), 900_000);
+      return gallery.trip;
+    },
+  ],
+  [
+    "Müşteriler",
+    { view: "customers", tab: "all" },
+    () => {
+      const trip = openTrip();
+      trip.customer("Ece Kaya");
+      return trip;
+    },
+  ],
 ];
 
-it.each(LISTS)("%s: a row opens its record", async (_, route) => {
-  const trip = openTrip({ sector: { sample: SAMPLE } });
-  trip.call("sample.load");
-  show({ ...trip, program: PROGRAM }, route);
+it.each(LISTS)("%s: a row opens its record", async (_, route, open) => {
+  show({ ...open(), program: PROGRAM }, route);
   await waitFor(() =>
     expect(document.querySelector("tbody tr td, tbody tr th")).not.toBeNull()
   );

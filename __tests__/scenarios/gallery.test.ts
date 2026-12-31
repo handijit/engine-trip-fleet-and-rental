@@ -287,7 +287,7 @@ describe("S08: a shared and a consigned vehicle", () => {
     );
     // Their statement says what they were paid, not what they paid; a buyer's is the other way.
     const statement = g.text(g.print("account-statement", owner.id).html);
-    for (const said of ["Hesap sahibi", "Ödenen", "Alacak", "Kalan"])
+    for (const said of ["Hesap sahibi", "Ödenen", "Alacak", "Bakiye"])
       expect(statement).toContain(said);
     expect(statement).not.toContain("Müşteri");
     expect(g.text(g.print("account-statement", buyer.id).html)).not.toContain(

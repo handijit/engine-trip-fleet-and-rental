@@ -10,8 +10,8 @@ import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { PROGRAM } from "../../host/program";
-import { SAMPLE } from "../../host/sample";
-import { openTrip } from "../support/trip";
+import { openGallery } from "../support/gallery";
+import { tl } from "../support/trip";
 import { show } from "../support/window";
 
 // The frame around a program's screens: its updates and licence are other packages' screens.
@@ -35,16 +35,32 @@ afterEach(cleanup);
 const CLEAR = { name: "Süzgeci temizle" };
 /** The till narrowed to what came in. */
 const openIncome = async () => {
-  const trip = openTrip({ program: PROGRAM, sector: { sample: SAMPLE } });
-  trip.call("sample.load");
-  show(trip, { view: "till", tab: "collections" });
+  const gallery = openGallery({ program: PROGRAM });
+  const deal = gallery.open(
+    gallery.bought(),
+    gallery.customer("Ece Kaya"),
+    900_000
+  );
+  gallery.call("billing.collect", {
+    source: gallery.dealRef(deal),
+    amount: tl(50_000),
+    method: "cash",
+  });
+  const seller = gallery.customer("Araç Sahibi");
+  gallery.bought({ seller: seller.id });
+  gallery.call("billing.pay", {
+    customer: seller.id,
+    amount: tl(20_000),
+    method: "cash",
+  });
+  show(gallery.trip, { view: "till", tab: "collections" });
   await screen.findAllByRole("button", CLEAR);
   const page = within(screen.getByTestId("till"));
   return {
     /** What the list's foot counts: of the kinds named, or of all. */
     movements: (kind?: readonly string[]) =>
       `${String(
-        trip.list("billing.payment", {
+        gallery.list("billing.payment", {
           filters: kind === undefined ? {} : { kind },
         }).total
       )} hareket`,
