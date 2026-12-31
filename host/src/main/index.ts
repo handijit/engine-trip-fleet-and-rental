@@ -3,9 +3,10 @@ import { join } from "node:path";
 
 import { programLicense, startProgram } from "@handijitcom/app-kit/program";
 import type { BuildTarget } from "@handijitcom/electron/build";
+import { endFailedStart } from "@handijitcom/electron/main";
 import { tripProgramOptions } from "@handijitcom/engine-trip-fleet-and-rental/main";
 import { startProgramUpdater } from "@handijitcom/electron/update";
-import { app, dialog } from "electron";
+import { app } from "electron";
 import electronUpdater from "electron-updater";
 
 import { PROGRAM } from "../../program";
@@ -43,8 +44,4 @@ startProgram({
       engine: electronUpdater.autoUpdater as never,
       context,
     }),
-}).catch((error: unknown) => {
-  process.stderr.write(`The host could not start: ${String(error)}\n`);
-  dialog.showErrorBox(`${PROGRAM.name} açılamadı`, String(error));
-  app.exit(1);
-});
+}).catch(endFailedStart(PROGRAM.name));

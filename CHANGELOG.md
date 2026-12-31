@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
 ### Added
 
 - Every screen opens in a tab of its own over the page and stays as it was left; a record's tab is named by it ("34 ABC
@@ -69,6 +71,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- The peers are app-kit 8.38.0, ui 4.35.0, electron 2.10.0 and domain-party 1.28.2. The notices stand in the bottom
+  corner at the end of the window.
 - A vehicle's profit card, "Araç kârlılığı", is of this year until another period is chosen, and the statement's days
   are chosen by the same picker.
 - An invoice writes its discount under its lines, not in them, and has no VAT column: VAT stands in the breakdown.
@@ -117,6 +121,11 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A guided tour opens its screen on the section its step is about; one left on another section passed the step over in
+  silence (app-kit 8.38.0).
+- The strip of figures at the bottom has its name for a screen reader (app-kit 8.38.0).
+- The days of the statement's and the customers' Excel files are dates, sorted as days, and a phone that is no Turkish
+  number is shown as it was typed (domain-party 1.28.2).
 - A window closes on every way out of it: "Müsaitlik sor", "Rezervasyon yap", a charge's panel, a wanted vehicle's and
   "Aynı kişiyi birleştir". It no longer waits over the page in the tab behind, where a filled form could be saved a
   second time.
