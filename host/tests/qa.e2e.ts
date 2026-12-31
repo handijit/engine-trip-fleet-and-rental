@@ -33,13 +33,17 @@ const LEAVES = /^Sil ve (?:çık|kapat)$/;
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
 
-/** A menu item; a screen left with something entered on it asks first. */
-const menu = async (page: Page, item: string): Promise<void> => {
-  await press(page, item);
+/** Leaves what is half written, when the program asks. */
+const answerLeave = async (page: Page): Promise<void> => {
   // The question is drawn with the next frame.
   await page.waitForTimeout(50);
   const leave = page.getByRole("button", { name: LEAVES });
   if (await leave.isVisible()) await leave.click();
+};
+/** A menu item; a screen left with something entered on it asks first. */
+const menu = async (page: Page, item: string): Promise<void> => {
+  await press(page, item);
+  await answerLeave(page);
 };
 
 const section = (name: string) => ({
@@ -173,6 +177,8 @@ const fromFirstTab = <
       name,
       open: async (page: QaPage): Promise<void> => {
         await tab(asPage(page), new RegExp(`^${first}`));
+        // A rule or a line half written on the tab that is left is asked about.
+        await answerLeave(asPage(page));
         await open(page);
       },
     })),
