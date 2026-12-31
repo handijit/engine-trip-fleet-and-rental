@@ -422,7 +422,8 @@ test("S02, S03, S05: a taken vehicle, a young driver, a swap and an extension", 
     await car("34 KRL 502", { km: null }),
   ];
   const veli = await person("Veli Kaya", DRIVER);
-  const young = new Date().getFullYear() - 20;
+  // Twenty on the day of the pickup, which may fall in the next year.
+  const young = Number(day(24).slice(0, 4)) - 20;
   await person("Genç Sürücü", {
     ...DRIVER,
     id_no: "20000000046",
