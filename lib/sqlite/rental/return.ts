@@ -278,6 +278,13 @@ const returnOperations = (
     contracts.update(contract.id, {
       total,
       cut_amount: contract.cut_amount + cut.amount,
+      price_json: JSON.stringify({
+        ...contract.price,
+        beforeCut: {
+          isManual: contract.price_manual === 1,
+          reason: contract.manual_reason,
+        },
+      } satisfies ContractRow["price"]),
       price_manual: true,
       manual_reason: cut.reason,
     });

@@ -220,6 +220,7 @@ const rentalModule = (
       // What was paid for a reservation that ended goes back within seven days (md. 11).
       ...paidAndEnded().flatMap((row): TodayItem[] => {
         const customer = row["customer"] as string | null;
+        // An earlier version let the renter's card be taken off a reservation that was paid for.
         if (customer === null) return [];
         const { balance } = services.party.ledger.accountSummary(
           customer as never

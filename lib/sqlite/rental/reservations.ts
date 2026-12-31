@@ -27,7 +27,7 @@ import { accept, id, reason } from "../input";
 import { money } from "../money";
 import { bookedOf, isReservationRegulated } from "../rental-money";
 import { plateSql } from "../vehicle-card";
-import { takenFor } from "../own-money";
+import { keepPayer, takenFor } from "../own-money";
 import type { Payments } from "../payments";
 import type { TripWorld } from "../world";
 import { refuseBusy, tryQuote } from "./plan";
@@ -110,6 +110,13 @@ const reservationRecord = (world: TripWorld): RecordService => {
           "vehicle"
         );
       const customer = value("customer") as string | null;
+      if (previous !== null)
+        keepPayer(
+          world,
+          [{ type: TRIP_RECORD_TYPES.reservation, id: previous.id }],
+          customer,
+          "customer"
+        );
       refuseBusy(
         checkAvailability(
           {
@@ -188,9 +195,13 @@ const reservationOperations = (
   const { bridge, clock, fleet, operations, services, wallNow } = world;
   const { ledger } = services.party;
 
-  const needOpen = (reservation: string): RecordServiceRow => {
+  const need = (reservation: string): RecordServiceRow => {
     const row = world.record(RESERVATION.id).get(reservation);
     if (row === null) throw tripError("NOT_FOUND", "Rezervasyon bulunamadı.");
+    return row;
+  };
+  const needOpen = (reservation: string): RecordServiceRow => {
+    const row = need(reservation);
     if (row["is_open"] !== true)
       throw tripError("WRONG_STATUS", "Bu rezervasyon zaten kapanmış.");
     return row;
@@ -295,9 +306,7 @@ const reservationOperations = (
         input: z.object({ reservation: id, discount: discountInput }),
         undo: "İskonto değişti",
         run: ({ reservation, discount }) => {
-          const row = world.record(RESERVATION.id).get(reservation);
-          if (row === null)
-            throw tripError("NOT_FOUND", "Rezervasyon bulunamadı.");
+          const row = need(reservation);
           if (row["is_open"] !== true)
             throw tripError(
               "BLOCKED",
@@ -359,9 +368,7 @@ const reservationOperations = (
         input: z.object({ reservation: id }),
         write: true,
         run: ({ reservation }) => {
-          const row = world.record(RESERVATION.id).get(reservation);
-          if (row === null)
-            throw tripError("NOT_FOUND", "Rezervasyon bulunamadı.");
+          const row = need(reservation);
           if (!["cancelled", "no_show"].includes(row["status"] as string))
             throw tripError("WRONG_STATUS", "Bu rezervasyon iptal edilmemiş.");
           const startsAt = row["pickup_at"] as string;

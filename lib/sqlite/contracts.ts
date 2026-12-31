@@ -39,6 +39,8 @@ type ContractPrice = Pick<
   "days" | "extras" | "rental" | "tier"
 > & {
   readonly vehicleClass: string;
+  /** How the price was given before the return took off it: what a return taken back brings back. */
+  readonly beforeCut?: { readonly isManual: boolean; readonly reason: string };
 };
 
 type ContractRow = {

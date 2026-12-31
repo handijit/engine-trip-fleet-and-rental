@@ -51,7 +51,7 @@ import { quoteExtras, quoteRental } from "../quote";
 import { renewDrafts } from "../invoicing";
 import { contractSearch } from "../search";
 import { plateSql } from "../vehicle-card";
-import { takenFor } from "../own-money";
+import { keepPayer, takenFor } from "../own-money";
 import { aroundMoney } from "../payments";
 import type { Payments } from "../payments";
 import type { TripWorld } from "../world";
@@ -457,6 +457,16 @@ const contractOperations = (
       );
   };
 
+  /** Each month is a debt of its own: one of nothing cannot be written when the vehicle leaves. */
+  const refuseFreeMonths = (kind: ContractRow["kind"], net: number): void => {
+    if (kind === "long_term" && net === 0)
+      throw tripError(
+        "INVALID",
+        "Uzun dönem kiralamada iskonto aylık bedelin tamamını alamaz; daha düşük bir yüzde yazın.",
+        "discount"
+      );
+  };
+
   const save = (input: ContractInput): { id: string; code: string } => {
     const { startsAt, endsAt, isConsumer } = input;
     const previous = input.id === null ? null : contracts.need(input.id);
@@ -507,6 +517,20 @@ const contractOperations = (
         "WRONG_STATUS",
         "Bu rezervasyon kapanmış ya da sözleşmesi yapılmış."
       );
+    if (previous !== null)
+      keepPayer(
+        world,
+        contracts.advancesOf(previous.id),
+        input.customer,
+        "customer"
+      );
+    if (booking !== null)
+      keepPayer(
+        world,
+        [{ type: TRIP_RECORD_TYPES.reservation, id: booking.id }],
+        input.customer,
+        "customer"
+      );
     const line = previous === null ? null : contracts.lastLine(previous.id);
     const {
       price,
@@ -539,6 +563,7 @@ const contractOperations = (
       discount,
       input.discount !== undefined
     );
+    refuseFreeMonths(input.kind, net);
 
     // The reservation gives its place up first; a refusal below takes the whole save back.
     if (booking !== null)
@@ -669,6 +694,7 @@ const contractOperations = (
     const { cut_amount: cut } = contract;
     const gross = grossOf(contract);
     const { net, columns } = discounted(gross, discount, true);
+    refuseFreeMonths(contract.kind, net);
     const total = net - cut;
     if (total < 0)
       throw tripError(

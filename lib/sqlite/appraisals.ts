@@ -207,10 +207,11 @@ const appraisalOperations = (
         record: row.id,
         // Named as its page is headed: by the plate, or by the vehicle that has none.
         title: `${String(row["plate"] ?? row["title"])} · ${String(row["customer_name"])}`,
-        text:
+        text: `${row["offered_price"] === null ? "Değerlendirme" : "Verilen değer"} ${
           row["valid_until"] === today
-            ? "Verilen değer bugün geçerliliğini yitiriyor"
-            : `Verilen değer ${(row["valid_until"] as string).split("-").reverse().join(".")} gününe kadar geçerli`,
+            ? "bugün geçerliliğini yitiriyor"
+            : `${(row["valid_until"] as string).split("-").reverse().join(".")} gününe kadar geçerli`
+        }`,
         ...(row["offered_price"] === null
           ? {}
           : { amount: row["offered_price"] as number }),

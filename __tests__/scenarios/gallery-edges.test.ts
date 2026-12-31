@@ -53,6 +53,27 @@ describe("the regulation's report and warranty", () => {
 });
 
 describe("an appraisal", () => {
+  it("without a value or a plate speaks of neither", () => {
+    const g = openGallery();
+    const offer = g.appraise(g.customer("Araç Sahibi"), {
+      offered_price: null,
+      plate: null,
+      valid_until: DAY,
+    });
+    const waiting = itemsOf(g, "appraisals");
+    expect(waiting).toMatchObject([
+      {
+        title: "Renault Clio 2018 · Araç Sahibi",
+        text: "Değerlendirme bugün geçerliliğini yitiriyor",
+      },
+    ]);
+    expect(waiting[0]).not.toHaveProperty("amount");
+    g.change("stock.appraisal", offer, { offered_price: tl(300_000) });
+    expect(
+      g.call("outputs.render", { output: "appraisal-form", record: offer.id })
+    ).toMatchObject({ fileName: { of: "Renault Clio 2018" } });
+  });
+
   it("is kept until its day, changes while it is open and says what the plate was worth", () => {
     const g = openGallery();
     const owner = g.customer("Araç Sahibi");
@@ -658,4 +679,31 @@ describe("a gallery without its later modules", () => {
     expect(trip.today().figures).not.toHaveProperty("openDeals");
     expect(() => trip.refusal("deals.deal:list", {})).toThrow("Unknown");
   });
+});
+
+it("a wrong km put right goes back to the reading that was right", () => {
+  const g = openGallery();
+  const vehicle = g.bought({ km: 90_000 });
+  g.file(vehicle);
+  const card = vehicle["vehicle"] as string;
+  g.call("vehicles.meter.record", { vehicle: card, km: 90_300 });
+  const deal = g.open(vehicle, g.customer("Alan Kişi"), 900_000);
+  expect(
+    g.refusal("deals.deliver", {
+      deal: deal.id,
+      day: DAY,
+      notaryOn: DAY,
+      km: 90_000,
+    })
+  ).toBe("INVALID");
+  g.deliver(deal, { km: 90_000, isKmSure: true });
+  expect(g.get("stock.vehicle", vehicle.id)["km"]).toBe(90_000);
+  // The wrong one is crossed out; the right one is not written twice.
+  expect(
+    g
+      .call<{ rows: { km: number }[] }>("vehicles.meter.history", {
+        vehicle: card,
+      })
+      .rows.map(({ km }) => km)
+  ).toEqual([90_300, 90_000]);
 });

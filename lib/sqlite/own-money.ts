@@ -1,6 +1,8 @@
 import type { Kurus } from "@handijitcom/decimal";
 import type { AccountId, MovementId } from "@handijitcom/domain-party";
+import { tripError } from "@handijitcom/engine-trip-fleet-and-rental";
 
+import { accountName } from "./account";
 import type { SourceRef } from "./money-source";
 import type { TripWorld } from "./world";
 
@@ -106,6 +108,36 @@ const takenFor = (
   refs: readonly SourceRef[]
 ): number =>
   takenRows(books, refs).reduce((sum, { amount }) => sum + amount, 0);
+/**
+ * Money taken for a record stands on the account it was taken from, and pays no debt of another:
+ * while it stands, the record is that customer's.
+ */
+const keepPayer = (
+  world: Pick<TripWorld, "data" | "deposits" | "services">,
+  refs: readonly SourceRef[],
+  customer: string | null,
+  field: string
+): void => {
+  const { ledger } = world.services.party;
+  const payer = [
+    ...takenRows(world, refs)
+      .filter(({ amount }) => amount > 0)
+      .map(
+        ({ credit }) =>
+          (ledger.get(credit as MovementId) as { accountId: string }).accountId
+      ),
+    ...refs.flatMap((ref) => world.deposits.holdersOf(ref)),
+  ].find((account) => account !== customer);
+  if (payer === undefined) return;
+  const { name } = world.data.db
+    .prepare(`SELECT ${accountName("?")} AS name`)
+    .get(payer) as { name: string };
+  throw tripError(
+    "INVALID",
+    `Bu kaydın parası ${name} adına alındı; müşterisi değişecekse önce o tahsilatı ya da teminatı geri alın.`,
+    field
+  );
+};
 /** The account's credits of that money. */
 const creditsFor = (
   books: Pick<TripWorld, "data" | "services">,
@@ -225,7 +257,7 @@ const payOwnFirst = (
         ledger.unallocate(id);
     for (const { movement } of own) {
       const open = (id: string): number =>
-        ledger.get(id as MovementId)?.openAmount ?? 0;
+        (ledger.get(id as MovementId) as { openAmount: number }).openAmount;
       const part = Math.min(open(credit), open(movement.id));
       if (part === 0) continue;
       ledger.allocate(movement.id, credit as MovementId, part as Kurus);
@@ -240,6 +272,7 @@ export {
   creditsFor,
   downPayments,
   heldFor,
+  keepPayer,
   keptPayments,
   takenFor,
   takenRows,

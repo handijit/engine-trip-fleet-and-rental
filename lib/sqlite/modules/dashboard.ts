@@ -54,7 +54,7 @@ const dashboardModule = (world: TripWorld): OperationTable => {
             id: "stock",
             request: { filters: { status: "Satışta" } },
           });
-          return totals?.["capital"]?.value ?? 0;
+          return totals?.["capital"]?.value as number;
         }),
     }),
     /** Bugün: the modules' figures, and what waits, the most pressing first. */

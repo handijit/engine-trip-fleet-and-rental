@@ -20,7 +20,7 @@ type World = Pick<TripWorld, "data" | "hooks" | "program" | "services">;
 const labelOf = (
   options: readonly { readonly value: string; readonly label: string }[],
   value: unknown
-): string => options.find((option) => option.value === value)?.label ?? "";
+): string => options.find((option) => option.value === value)?.label as string;
 /** "Borç", with what was written of it. */
 const chargeName = (description: string | null | undefined): string =>
   ["Borç", description].filter(Boolean).join(" · ");
@@ -29,8 +29,8 @@ const daysText = (from: string, to: string): string =>
 
 /**
  * How a statement names the rows the engine's own records wrote: what each is, its number, the
- * vehicle it is about, what was done, and the record it opens. A record that is gone is named by what
- * its row says.
+ * vehicle it is about, what was done, and the record it opens. A record that was removed keeps its
+ * row in the file, so it is still named.
  */
 const statementSources = (world: World): Map<string, StatementSource> => {
   const { data, services } = world;
@@ -49,7 +49,7 @@ const statementSources = (world: World): Map<string, StatementSource> => {
   });
   const reading = (sql: string) => {
     const read = data.db.prepare(sql);
-    return (id: string) => read.get(id) as Record<string, string> | undefined;
+    return (id: string) => read.get(id) as Record<string, string>;
   };
   const rental = reading(
     "SELECT id, code, starts_at, ends_at FROM trip_rental_contract WHERE id = ?"
@@ -79,26 +79,17 @@ const statementSources = (world: World): Map<string, StatementSource> => {
   );
   const deal = reading("SELECT id, code FROM trip_deal WHERE id = ?");
 
-  /** What a row is called when its record has nothing more to say of it. */
-  const plain = (document: string, id: string, row: AccountRow): Named => ({
-    document,
-    documentId: id,
-    number: row.documentLabel,
-    label: row.documentLabel,
-  });
   const source =
     (
       document: string,
-      read: (id: string) => Record<string, string> | undefined,
+      read: (id: string) => Record<string, string>,
       say: (
         found: Record<string, string>,
         row: AccountRow
       ) => Omit<NonNullable<Named>, "document" | "label">
     ): StatementSource =>
     (id, row) => {
-      const found = read(id);
-      if (found === undefined) return plain(document, id, row);
-      const said = say(found, row);
+      const said = say(read(id), row);
       return {
         ...said,
         document,
@@ -229,7 +220,7 @@ const statementSources = (world: World): Map<string, StatementSource> => {
         type: "Teminattan kesinti",
         number: row.documentLabel.replace(/^Teminattan kesinti ?/u, ""),
         label: row.documentLabel,
-        description: row.description ?? "",
+        description: row.description as string,
       }),
     ],
     // A debt written by hand has no paper and no number: what was written of it is its name.
@@ -261,7 +252,8 @@ const statementSources = (world: World): Map<string, StatementSource> => {
           document: row.credit > 0 ? "collection" : "payment",
           documentId: id,
           type,
-          number: number ?? "",
+          // What moves an account's money always has a number.
+          number: number as string,
           label: [[type, number].filter(Boolean).join(" "), way]
             .filter(Boolean)
             .join(" · "),

@@ -60,13 +60,12 @@ const invoicedOf = (
     .filter(({ finalizedAt }) => !isIssuedOnly || finalizedAt !== null)
     .reduce((whole, { id }) => {
       const { lines, totals } = documents.get(id) as CommercialDocument;
-      const own = lines.filter((line) => line.origin?.id === origin.id);
-      return own.length === 0
-        ? whole
-        : own.reduce(
-            (sum, line) => sum + line.payableAmount + line.allocatedDiscount,
-            whole - totals.documentDiscount
-          );
+      return lines
+        .filter((line) => line.origin?.id === origin.id)
+        .reduce(
+          (sum, line) => sum + line.payableAmount + line.allocatedDiscount,
+          whole - totals.documentDiscount
+        );
     }, 0);
 
 /**

@@ -121,13 +121,13 @@ const takeBackOperations = (
         isTakenBack: true,
       });
     else {
-      for (const { type, id: debt } of debts)
-        if (type !== TRIP_RECORD_TYPES.contract)
-          billingSchedule.reverseAccrual(
-            debt as never,
-            "Teslim geri alındı",
-            clock.today()
-          );
+      // No charge is left on it here: all it owes is its months.
+      for (const { id: month } of debts)
+        billingSchedule.reverseAccrual(
+          month as never,
+          "Teslim geri alındı",
+          clock.today()
+        );
       // It waits with the months it had, so that the days before keep them.
       saveSchedule(world, contract, { status: "paused" });
     }
@@ -150,21 +150,18 @@ const takeBackOperations = (
     if (cut === 0) return;
     const total = contract.total + cut;
     const extras = extrasOf(contract);
-    const isManual =
-      total + contract.discount_amount !== contract.price.rental + extras;
-    const reasons = (
-      JSON.parse(
-        contracts.contracts.require(contract.id)["rent_json"] as string
-      ) as { readonly reason: string }[]
-    ).map(({ reason }) => reason);
-    const reason = isManual
-      ? (reasons.findLast(
-          (each) => each !== "" && each !== contract.manual_reason
-        ) ?? contract.manual_reason)
-      : "";
+    const { beforeCut, ...price } = contract.price;
+    // An earlier version did not write it: the price itself says whether it was by hand.
+    const wasManual =
+      total + contract.discount_amount !== price.rental + extras;
+    const { isManual, reason } = beforeCut ?? {
+      isManual: wasManual,
+      reason: wasManual ? contract.manual_reason : "",
+    };
     contracts.update(contract.id, {
       total,
       cut_amount: 0,
+      price_json: JSON.stringify(price),
       price_manual: isManual,
       manual_reason: reason,
     });

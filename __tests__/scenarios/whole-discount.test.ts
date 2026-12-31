@@ -208,6 +208,78 @@ describe("a discount of a whole rental", () => {
     ).toBe("BLOCKED");
   });
 
+  it("is refused where there is nothing left for it to come off", () => {
+    const { rental, id, give } = rented();
+    rental.sign(rental.out(id));
+    rental.go("2026-12-25T12:00");
+    rental.sign(rental.back(id));
+    rental.call("rental.return.close", {
+      contract: id,
+      rentCut: { amount: tl(1_000), reason: "Erken döndü" },
+    });
+    expect(give({ amount: tl(3_500) })).toMatchObject({
+      code: "INVALID",
+      message:
+        "İskonto ve iadedeki indirim (1.000,00 TL) birlikte toplamı (4.000,00 TL) aşıyor.",
+    });
+    expect(rental.detail(id).total).toBe(tl(3_000));
+
+    const reservation = rental.add("rental.reservation", {
+      contact_name: "Ayşe Kaya",
+      phone: "0532 610 44 18",
+      vehicle_class: rental.economy.id,
+      pickup_at: "2027-01-10T12:00",
+      return_at: "2027-01-12T12:00",
+      channel: "phone",
+    }).id;
+    const book = () =>
+      rental.answer("rental.reservation.discount", {
+        reservation,
+        discount: { rate: 1_000 },
+      });
+    expect(book()).toMatchObject({
+      message:
+        "Rezervasyonun fiyatı yok; Fiyatlar'a bu sınıfın fiyatını yazın.",
+    });
+    rental.call("rental.reservation.cancel", { reservation });
+    expect(book()).toMatchObject({
+      message:
+        "İptal edilen ya da gelinmeyen rezervasyonun iskontosu değişmez.",
+    });
+  });
+
+  it("leaves a long rental a month to pay, so that its vehicle can leave", () => {
+    const { rental, man, id, give } = rented({
+      kind: "long_term",
+      total: tl(20_000),
+      endsAt: "2027-02-22T12:00",
+    });
+    expect(give({ rate: 10_000 })).toMatchObject({
+      code: "INVALID",
+      message:
+        "Uzun dönem kiralamada iskonto aylık bedelin tamamını alamaz; daha düşük bir yüzde yazın.",
+    });
+    give({ rate: 9_000 });
+    rental.sign(rental.out(id));
+    expect(rental.balance(man)).toBe(tl(2_000));
+  });
+
+  it("is in the words of an extension", () => {
+    const rental = openRental();
+    rental.prices([[rental.economy, [1_000, 1_000, 1_000, 1_000, 1_000]]]);
+    const { id } = rental.save({
+      isConsumer: false,
+      customer: rental.customer("Kiracı").id,
+      drivers: [{ customer: rental.driver("Sürücü").id }],
+      discount: { rate: 1_000 },
+    });
+    rental.sign(rental.out(id));
+    rental.call("rental.extend", { contract: id, endsAt: "2026-12-27T12:00" });
+    expect(rental.text(rental.print("rental-contract", id).html)).toContain(
+      "Yeni toplam: ara toplam 5.000,00 TL, İskonto (%10) -500,00 TL, toplam 4.500,00 TL."
+    );
+  });
+
   it("does not lower the deposit asked", () => {
     const { rental, id, give } = rented({ isConsumer: true });
     const before = rental.detail(id).money;
@@ -266,6 +338,58 @@ describe("a discount of a sale", () => {
     expect(give(null)).toMatchObject({ code: "BLOCKED" });
   });
 
+  it("never goes below what the bank and the vehicle given pay, nor hides in the profit", () => {
+    const { g, buyer, vehicle } = sold(1_000_000);
+    const other = g.bought();
+    g.file(other);
+    const offer = g.appraise(buyer);
+    const deal = g.open(other, buyer, 900_000, {
+      payment_way: "credit",
+      credit_bank: "Banka",
+      credit_amount: tl(400_000),
+      tradein: offer.id,
+      tradein_value: tl(300_000),
+    });
+    const give = (lira: number) =>
+      g.answer<{ code?: string; message?: string }>("deals.discount", {
+        deal: deal.id,
+        discount: { amount: tl(lira) },
+      });
+    expect(give(200_001)).toMatchObject({
+      message:
+        "İskontodan sonra kalan 699.999,00 TL, kredi ve takas toplamının (700.000,00 TL) altında.",
+    });
+    expect(give(50_000).code).toBeUndefined();
+    expect(vehicle.id).not.toBe(other.id);
+    g.deliver(deal);
+    const paper = g.text(g.print("profit-statement", deal.id).html);
+    for (const part of [
+      "Ara toplam 900.000,00",
+      "50.000,00",
+      "Satış bedeli 850.000,00",
+    ])
+      expect(paper).toContain(part);
+  });
+
+  it("after the whole price was paid leaves the rest on the buyer's account", () => {
+    const { g, buyer, deal, give } = sold(900_000);
+    for (const method of ["card", "wire_transfer"])
+      g.call("billing.collect", {
+        source: g.dealRef(deal),
+        amount: tl(450_000),
+        method,
+      });
+    give({ amount: tl(450_000) }, "Anlaştık");
+    g.deliver(deal);
+    expect(g.balance(buyer)).toBe(-tl(450_000));
+    expect(g.detail(deal).money).toMatchObject({
+      taken: tl(900_000),
+      advance: tl(450_000),
+      elsewhere: tl(450_000),
+      open: 0,
+    });
+  });
+
   it("asks why under the least price, and may sell under the purchase price", () => {
     const { g, deal, give } = sold(900_000, { min_price: tl(850_000) });
     expect(give({ amount: tl(120_000) })).toMatchObject({ code: "INVALID" });
@@ -318,6 +442,63 @@ describe("what is left of a sale in parts", () => {
       0,
       tl(300_000),
       tl(300_000),
+    ]);
+  });
+
+  it("is late once its day went by, the rest due with the vehicle", () => {
+    const { g, buyer, deal, write, parts, waiting } = parted();
+    const [first, second] = [
+      { dueOn: "2026-12-24", amount: tl(300_000) },
+      { dueOn: "2027-01-22", amount: tl(300_000) },
+    ];
+    write([first, second]);
+    g.days(4);
+    g.deliver(deal, { day: "2026-12-26", notaryOn: "2026-12-26" });
+    expect(g.balance(buyer)).toBe(tl(900_000));
+    // What is in no part, and the part whose day went by before the vehicle was given.
+    expect(waiting()).toMatchObject([
+      { text: "Taksit günü bugün", amount: tl(600_000), due: "2026-12-26" },
+    ]);
+    g.days(1);
+    expect(waiting()).toMatchObject([
+      { text: "Taksit gecikti (26.12.2026)", amount: tl(600_000) },
+    ]);
+    g.days(27);
+    expect(waiting()).toMatchObject([
+      { text: "2 taksit gecikti (26.12.2026)", amount: tl(900_000) },
+    ]);
+    g.call("billing.collect", {
+      source: g.dealRef(deal),
+      amount: tl(600_000),
+      method: "card",
+    });
+    expect(waiting()).toMatchObject([
+      { text: "Taksit gecikti (22.01.2027)", amount: tl(300_000) },
+    ]);
+    expect(parts().map(({ open }) => open)).toEqual([0, tl(300_000)]);
+  });
+
+  it("is written after the delivery too, over what is still open", () => {
+    const { g, buyer, deal, write, parts, waiting } = parted();
+    g.deliver(deal);
+    g.call("billing.collect", {
+      source: g.dealRef(deal),
+      amount: tl(300_000),
+      method: "card",
+    });
+    expect(write(PARTS)).toBe("INVALID");
+    expect(write([{ dueOn: "2026-12-21", amount: tl(1) }])).toBe("INVALID");
+    expect(write(PARTS.slice(0, 2))).toBeUndefined();
+    expect(g.balance(buyer)).toBe(tl(600_000));
+    // The money taken closes what is in no part first.
+    expect(parts().map(({ open }) => open)).toEqual([
+      0,
+      tl(300_000),
+      tl(300_000),
+    ]);
+    g.days(31);
+    expect(waiting()).toMatchObject([
+      { text: "Taksit günü bugün", amount: tl(300_000) },
     ]);
   });
 

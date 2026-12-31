@@ -67,10 +67,7 @@ const bookedOf = (row: RecordServiceRow): Booked => {
       price.days ??
       rentalDays(row["pickup_at"] as string, row["return_at"] as string, 0),
     // What the renter pays for the days: the most a cancellation may keep is counted from it.
-    rent: Math.max(
-      0,
-      (price.rental ?? 0) - ((row["discount_amount"] ?? 0) as number)
-    ),
+    rent: Math.max(0, (price.rental ?? 0) - (row["discount_amount"] as number)),
   };
 };
 
@@ -276,7 +273,7 @@ const registerRentalMoney = (world: TripWorld, contracts: Contracts): void => {
       sourceId as string
     );
     // A month of fewer days has its part of the discount.
-    const off = total === 0 ? 0 : Math.round((amount * taken) / total);
+    const off = Math.round((amount * taken) / total);
     return {
       lines: [
         invoiceLine(

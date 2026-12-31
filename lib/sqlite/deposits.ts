@@ -49,6 +49,8 @@ type Deposits = {
   readonly sourceOf: (ref: SourceRef) => MoneySource;
   /** What a record still holds, for its page, its papers and its closing. */
   readonly heldOf: (ref: SourceRef) => number;
+  /** Whose money is held for a record. */
+  readonly holdersOf: (ref: SourceRef) => readonly string[];
   /** What a deposit may be cut for now. */
   readonly owed: (ref: SourceRef) => number;
   readonly take: (deposit: TakeDeposit) => string;
@@ -338,13 +340,9 @@ const createDeposits = ({
       const credit = ledger.findBySource(
         TRIP_RECORD_TYPES.depositCapture,
         last.id
-      ) as { id: MovementId; date: string };
+      ) as { id: MovementId };
       // Today, as the money's own row: the days before keep what they were told by.
-      const today = clock.today();
-      ledger.reverse(credit.id, {
-        reason: why,
-        date: today < credit.date ? credit.date : today,
-      });
+      ledger.reverse(credit.id, { reason: why, date: clock.today() });
     }
     change(
       row,
@@ -371,6 +369,10 @@ const createDeposits = ({
         undoLast(id, why);
       });
     },
+    holdersOf: (ref) =>
+      ofSource(ref)
+        .filter(({ status }) => HELD.includes(status))
+        .map(({ account_id: account }) => account),
     heldOf: (ref: SourceRef): number =>
       ofSource(ref)
         .filter(({ status }) => HELD.includes(status))

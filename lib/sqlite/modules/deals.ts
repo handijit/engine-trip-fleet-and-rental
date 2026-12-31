@@ -48,7 +48,7 @@ import {
 } from "../input";
 import { draftInvoice } from "../invoicing";
 import { money } from "../money";
-import { payOwnFirst } from "../own-money";
+import { keepPayer, payOwnFirst } from "../own-money";
 import { TRIP_TABLE } from "../schema";
 import { hasDeal, plateSql, withStatus } from "../vehicle-card";
 import type { TodayItem } from "../hooks";
@@ -165,6 +165,13 @@ const dealsModule = (
             "Satışın aracı değişmez; bunu iptal edip yeni satış açın.",
             "vehicle"
           );
+        if (previous !== null)
+          keepPayer(
+            world,
+            [refOf(previous.id)],
+            value("buyer") as string,
+            "buyer"
+          );
         const vehicle = world
           .record(STOCK_VEHICLE.id)
           .get(vehicleId) as RecordServiceRow;
@@ -255,7 +262,7 @@ const dealsModule = (
 
   // --- What is left, in parts --------------------------------------------------------------------
   const planOf = (deal: Readonly<Record<string, unknown>>): Installment[] =>
-    JSON.parse((deal["installments_json"] ?? "[]") as string) as Installment[];
+    JSON.parse(deal["installments_json"] as string) as Installment[];
   /** The parts once the sale costs so much: what it costs less comes off the last of them. */
   const installmentsKept = (
     deal: RecordServiceRow,

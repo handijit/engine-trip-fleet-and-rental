@@ -122,6 +122,13 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A record that money was taken for stays with the customer it was taken from: another one is refused on the form of the
+  reservation, the rental and the sale, with whose money it is. It was saved before, and the vehicle could then not be
+  given. A record an earlier version left so is put right by choosing that customer again.
+- A discount cannot take the whole of a long rental's month: a month of nothing kept its vehicle from being given.
+- "İadeyi geri al" brings back the reason a price was written by hand with, also when the return took off the rent on
+  the day of the delivery.
+- An appraisal without a value is not said to have one whose day is near.
 - A guided tour opens its screen on the section its step is about; one left on another section passed the step over in
   silence (app-kit 8.38.0).
 - The strip of figures at the bottom has its name for a screen reader (app-kit 8.38.0).

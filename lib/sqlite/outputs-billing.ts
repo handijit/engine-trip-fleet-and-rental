@@ -61,11 +61,10 @@ const registerBillingOutputs = (world: TripWorld): void => {
   const live = (movementId: string) =>
     receiptLiveData(treasury.receiptData(movementId as never));
 
+  /** Every receipt is of an account's money: an expense has none. */
   const phoneOf = (account: string | null): string | null =>
-    account === null
-      ? null
-      : ((world.record(CUSTOMER.id).get(account)?.["phone"] as
-          string | null | undefined) ?? null);
+    world.record(CUSTOMER.id).get(account as string)?.["phone"] as
+      string | null;
 
   outputs.register({
     code: "payment",
@@ -149,7 +148,8 @@ const registerBillingOutputs = (world: TripWorld): void => {
     fileName: (documentId) => {
       const document = documentOf(documentId);
       return {
-        of: document.party?.name ?? null,
+        // Every invoice is made out to a card, whose name it carries.
+        of: (document.party as { name: string }).name,
         document: invoiceName(document),
         // A draft has no number yet: its day.
         detail: document.number ?? document.date,
