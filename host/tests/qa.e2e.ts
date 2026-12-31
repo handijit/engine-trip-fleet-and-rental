@@ -179,6 +179,24 @@ const fromFirstTab = <
   };
 };
 
+/** A way in that gets stuck leaves a picture of what stood in its way (`qa-report/stuck`). */
+const pictured =
+  (name: string, open: (page: QaPage) => Promise<void>) =>
+  async (page: QaPage): Promise<void> => {
+    try {
+      await open(page);
+    } catch (cause) {
+      await asPage(page).screenshot({
+        path: join(
+          REPORTS_FOLDER,
+          "stuck",
+          `${name.replace(/\W+/gu, "-")}.png`
+        ),
+      });
+      throw cause;
+    }
+  };
+
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
 const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   [
@@ -682,9 +700,19 @@ const GROUP = 5;
 // is how qa knows where Back must return to.
 const ALL = routes({ hasDialogs: true }).map((route) => {
   const { open } = route;
-  return typeof open === "object"
-    ? { ...route, open: (page: QaPage) => menu(asPage(page), open.menu) }
-    : route;
+  return {
+    ...route,
+    open: pictured(
+      route.name,
+      typeof open === "object"
+        ? (page: QaPage) => menu(asPage(page), open.menu)
+        : open
+    ),
+    dialogs: (route.dialogs ?? []).map((each) => ({
+      ...each,
+      open: pictured(`${route.name} ${each.name}`, each.open),
+    })),
+  };
 });
 for (const [at, { buttons, routes: group }] of pressedOf(ALL).entries()) {
   test(`QA buttons: ${group.map(({ name }) => name).join(", ")}`, async () => {
