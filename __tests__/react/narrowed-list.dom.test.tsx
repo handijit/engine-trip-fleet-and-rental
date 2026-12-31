@@ -52,8 +52,9 @@ const openIncome = async () => {
     search: page.getByRole("searchbox"),
   };
 };
-const press = (): void =>
+const press = (): void => {
   fireEvent.click(screen.getAllByRole("button", CLEAR)[0] as HTMLElement);
+};
 
 it("shows every movement again", async () => {
   const { movements, page } = await openIncome();

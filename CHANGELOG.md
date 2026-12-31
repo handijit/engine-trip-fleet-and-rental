@@ -71,8 +71,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- The peers are app-kit 8.38.0, ui 4.35.0, electron 2.10.0 and domain-party 1.28.2. The notices stand in the bottom
-  corner at the end of the window.
+- The peers are app-kit 8.39.0, ui 4.35.1, electron 2.10.0 and domain-party 1.28.2. The notices stand in the bottom
+  corner at the end of the window, every open tab has an edge of its own, and "Yeni kiralama", "Araç al", "Araç
+  değerlendir", a handover and "Dosya yükle" have their name over their fields, not in the top bar.
 - A vehicle's profit card, "Araç kârlılığı", is of this year until another period is chosen, and the statement's days
   are chosen by the same picker.
 - An invoice writes its discount under its lines, not in them, and has no VAT column: VAT stands in the breakdown.
