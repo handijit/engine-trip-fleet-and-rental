@@ -74,7 +74,9 @@ const usePaymentColumns = (
       ? []
       : [
           {
+            // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
             key: "party",
+            isWrapped: true,
             label: "Kim",
             isAlwaysVisible: true,
             render: (row: PaymentRow) =>
@@ -100,6 +102,7 @@ const usePaymentColumns = (
     },
     {
       key: "description",
+      isWrapped: true,
       label: "Açıklama",
       render: (row) => row.description || "–",
     },
@@ -270,7 +273,9 @@ const TillPage = ({
             },
             columns: [
               {
+                // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                 key: "party",
+                isWrapped: true,
                 label: "Kim",
                 isAlwaysVisible: true,
                 render: (row) => (
@@ -282,6 +287,7 @@ const TillPage = ({
               },
               {
                 key: "reference",
+                isWrapped: true,
                 label: "Ne için",
                 render: (row) => row.reference,
               },
