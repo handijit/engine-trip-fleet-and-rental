@@ -463,6 +463,7 @@ const RentalForm = ({
                     columns={[
                       {
                         key: "name",
+                        isWrapped: true,
                         label: "Ek kalem",
                         isAlwaysVisible: true,
                         render: (row) => row.name,

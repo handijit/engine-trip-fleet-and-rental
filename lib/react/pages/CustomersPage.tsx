@@ -40,12 +40,14 @@ type Debtor = Omit<DebtorRow, "account"> & {
 const COLUMNS: readonly DataTableColumn<CustomerRow>[] = [
   {
     key: "name",
+    isWrapped: true,
     label: "Ad",
     isAlwaysVisible: true,
     render: (row) => row.name,
   },
   {
     key: "last_vehicle",
+    isWrapped: true,
     label: "Son aracı",
     render: (row) => row.last_vehicle ?? "–",
   },

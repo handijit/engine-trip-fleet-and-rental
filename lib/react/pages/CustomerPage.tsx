@@ -763,6 +763,7 @@ const AccountTab = ({
             columns={readOnlyAs("computed", [
               {
                 key: "label",
+                isWrapped: true,
                 label: "Belge",
                 isAlwaysVisible: true,
                 render: (row) => row.label,

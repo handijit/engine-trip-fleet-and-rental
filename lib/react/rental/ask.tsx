@@ -356,6 +356,7 @@ const AskDialog = ({
                 columns={readOnlyAs("computed", [
                   {
                     key: "name",
+                    isWrapped: true,
                     label: "Sınıf",
                     isAlwaysVisible: true,
                     render: (row) => row.name,

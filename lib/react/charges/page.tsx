@@ -88,11 +88,13 @@ const columns: readonly DataTableColumn<Charge>[] = [
   },
   {
     key: "vehicle_name",
+    isWrapped: true,
     label: "Marka ve model",
     render: (row) => row.vehicle_name || "–",
   },
   {
     key: "party_name",
+    isWrapped: true,
     label: "Kiracı",
     isAlwaysVisible: true,
     render: (row) => row.party_name ?? "–",
@@ -126,7 +128,12 @@ const columns: readonly DataTableColumn<Charge>[] = [
     label: "Son gün",
     render: (row) => dayText(row.due_on) ?? "–",
   },
-  { key: "place", label: "Yer", render: (row) => row.place ?? "–" },
+  {
+    key: "place",
+    isWrapped: true,
+    label: "Yer",
+    render: (row) => row.place ?? "–",
+  },
   {
     key: "phone",
     label: "Telefon",

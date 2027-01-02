@@ -181,7 +181,12 @@ const ExpensesTab = ({
               isAlwaysVisible: true,
               render: (row) => labelIn(EXPENSE_KINDS, row.expense_kind) ?? "–",
             },
-            { key: "note", label: "Not", render: (row) => row.note ?? "–" },
+            {
+              key: "note",
+              isWrapped: true,
+              label: "Not",
+              render: (row) => row.note ?? "–",
+            },
             moneyColumn("total", "Toplam", (row) => row.total),
             {
               key: "paid_from",
@@ -192,6 +197,7 @@ const ExpensesTab = ({
             },
             {
               key: "supplier",
+              isWrapped: true,
               label: "Tedarikçi",
               render: (row) =>
                 row.supplier === null ? (

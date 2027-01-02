@@ -73,6 +73,7 @@ const contractColumns = (
         },
         {
           key: "vehicle_name",
+          isWrapped: true,
           label: "Marka ve model",
           isAlwaysVisible: true,
           render: (row: ContractRow) => row.vehicle_name || "–",
@@ -83,6 +84,7 @@ const contractColumns = (
     : [
         {
           key: "party_name",
+          isWrapped: true,
           label: "Kiracı",
           isAlwaysVisible: true,
           render: (row: ContractRow) => row.party_name,
@@ -114,6 +116,7 @@ const contractColumns = (
 const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
   {
     key: "contact_name",
+    isWrapped: true,
     label: "Ad soyad",
     readOnly: "page",
     isAlwaysVisible: true,
@@ -121,12 +124,14 @@ const RESERVATION_COLUMNS: readonly DataTableColumn<ReservationRow>[] = [
   },
   {
     key: "vehicle",
+    isWrapped: true,
     label: "Araç",
     isAlwaysVisible: true,
     render: (row) => row.vehicle_name ?? "–",
   },
   {
     key: "vehicle_title",
+    isWrapped: true,
     label: "Marka ve model",
     render: (row) => row.vehicle_title ?? "–",
   },

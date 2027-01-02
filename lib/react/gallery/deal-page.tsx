@@ -632,6 +632,7 @@ const MoneyTab = ({
             },
             {
               key: "what",
+              isWrapped: true,
               label: "Ne için",
               render: (row) => (row.isAdvance ? "Kapora" : "Tahsilat"),
             },
@@ -776,6 +777,7 @@ const SharesTab = ({ deal }: { readonly deal: string }): ReactElement => {
           columns={readOnlyAs("computed", [
             {
               key: "role",
+              isWrapped: true,
               label: "Kimin",
               isAlwaysVisible: true,
               render: (row) =>
@@ -790,6 +792,7 @@ const SharesTab = ({ deal }: { readonly deal: string }): ReactElement => {
             },
             {
               key: "kind",
+              isWrapped: true,
               label: "Pay",
               render: (row) => ROLES[row.role] ?? row.role,
             },

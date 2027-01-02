@@ -35,6 +35,7 @@ const LAST_DELIVERED = 20;
 
 const VEHICLE: DataTableColumn<Deal> = {
   key: "title",
+  isWrapped: true,
   label: "Araç",
   isAlwaysVisible: true,
   render: (row) => row.title,
@@ -54,6 +55,7 @@ const dealColumns = (
     : [
         {
           key: "buyer_name",
+          isWrapped: true,
           label: "Alıcı",
           isAlwaysVisible: true,
           render: (row: Deal) => row.buyer_name,

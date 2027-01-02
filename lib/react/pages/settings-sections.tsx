@@ -500,6 +500,7 @@ const ClassSettings = (): ReactElement => {
         columns={[
           {
             key: "name",
+            isWrapped: true,
             label: "Ad",
             isAlwaysVisible: true,
             render: (row) => row.name,
@@ -551,6 +552,7 @@ const ExtraSettings = (): ReactElement => {
       columns={[
         {
           key: "name",
+          isWrapped: true,
           label: "Ad",
           isAlwaysVisible: true,
           render: (row) => row.name,

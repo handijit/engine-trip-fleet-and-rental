@@ -328,6 +328,7 @@ const ChargesImportPage = (): ReactElement => {
                     },
                     {
                       key: "place",
+                      isWrapped: true,
                       label: "Yer",
                       render: (row) => row.place || "–",
                     },

@@ -82,6 +82,7 @@ const COLUMNS: readonly DataTableColumn<StockRow>[] = [
   },
   {
     key: "title",
+    isWrapped: true,
     label: "Araç",
     render: (row) => row.title,
   },

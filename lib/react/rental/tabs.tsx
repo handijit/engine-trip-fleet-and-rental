@@ -531,6 +531,7 @@ const AccountTab = ({
               },
               {
                 key: "note",
+                isWrapped: true,
                 label: "Açıklama",
                 render: (row) => row.note || "–",
               },

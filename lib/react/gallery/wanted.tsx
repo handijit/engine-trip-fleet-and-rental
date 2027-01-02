@@ -92,6 +92,7 @@ const wantedColumns = (
     : [
         {
           key: "customer_name",
+          isWrapped: true,
           label: "Müşteri",
           isAlwaysVisible: true,
           render: (row: Wanted) => row.customer_name,
@@ -99,6 +100,7 @@ const wantedColumns = (
       ]),
   {
     key: "sought",
+    isWrapped: true,
     label: "Aranan",
     isAlwaysVisible: true,
     render: (row) => row.sought,
@@ -136,7 +138,12 @@ const wantedColumns = (
           render: (row: Wanted) => phoneText(row.phone) ?? "–",
         },
       ]),
-  { key: "note", label: "Not", render: (row) => row.note ?? "–" },
+  {
+    key: "note",
+    isWrapped: true,
+    label: "Not",
+    render: (row) => row.note ?? "–",
+  },
 ];
 
 const isClosed = ({ state }: Wanted): boolean => state === "closed";
@@ -351,6 +358,7 @@ const WantedPanel = ({
           columns={readOnlyAs("page", [
             {
               key: "vehicle",
+              isWrapped: true,
               label: "Uyan araç",
               isAlwaysVisible: true,
               render: (vehicle) => (
@@ -500,6 +508,7 @@ const WaitingFor = ({
           columns={readOnlyAs("page", [
             {
               key: "name",
+              isWrapped: true,
               label: "Müşteri",
               isAlwaysVisible: true,
               render: (row) => (
@@ -509,7 +518,12 @@ const WaitingFor = ({
                 />
               ),
             },
-            { key: "sought", label: "Aranan", render: (row) => row.sought },
+            {
+              key: "sought",
+              isWrapped: true,
+              label: "Aranan",
+              render: (row) => row.sought,
+            },
             {
               key: "budget",
               label: "Bütçe",

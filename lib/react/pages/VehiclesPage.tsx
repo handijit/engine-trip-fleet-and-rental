@@ -124,6 +124,7 @@ const columnsOf = (
       ? [
           {
             key: "status_note",
+            isWrapped: true,
             label: "Durum notu",
             render: (row: VehicleRow) => row.status_note ?? "–",
           },
@@ -133,6 +134,7 @@ const columnsOf = (
       ? [
           {
             key: "renter_name",
+            isWrapped: true,
             label: "Kiracı",
             render: (row: VehicleRow) => row.renter_name ?? "–",
           },

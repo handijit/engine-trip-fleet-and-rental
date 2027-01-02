@@ -123,7 +123,12 @@ const DayEndsPage = (): ReactElement => {
                   ? `Fazla ${formatMoney(row.difference)}`
                   : `Eksik ${formatMoney(-row.difference)}`,
           },
-          { key: "note", label: "Not", render: (row) => row.note ?? "–" },
+          {
+            key: "note",
+            isWrapped: true,
+            label: "Not",
+            render: (row) => row.note ?? "–",
+          },
         ])}
       />
     </ListPage>

@@ -120,12 +120,14 @@ const columns: readonly DataTableColumn<Appraisal>[] = [
   },
   {
     key: "title",
+    isWrapped: true,
     label: "Araç",
     isAlwaysVisible: true,
     render: (row) => row.title,
   },
   {
     key: "customer",
+    isWrapped: true,
     label: "Kimden",
     isAlwaysVisible: true,
     render: (row) => row.customer_name,
@@ -251,7 +253,12 @@ const EarlierTable = ({
               />
             ),
           },
-          { key: "who", label: "Kimden", render: (row) => row.customer },
+          {
+            key: "who",
+            isWrapped: true,
+            label: "Kimden",
+            render: (row) => row.customer,
+          },
           { key: "km", label: "Km", render: (row) => kmText(row.km) ?? "–" },
           {
             key: "status",

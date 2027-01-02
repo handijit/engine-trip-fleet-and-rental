@@ -583,6 +583,7 @@ const SummaryTab = ({
             columns={[
               {
                 key: "name",
+                isWrapped: true,
                 label: "Ortak",
                 isAlwaysVisible: true,
                 render: (share) => (
@@ -786,6 +787,7 @@ const InterestsTab = ({
           },
           {
             key: "name",
+            isWrapped: true,
             label: "Kim",
             isAlwaysVisible: true,
             render: (row) => (
